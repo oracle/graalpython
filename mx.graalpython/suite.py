@@ -367,6 +367,7 @@ suite = {
                 "truffle:TRUFFLE_API",
                 "tools:TRUFFLE_PROFILER",
                 "sdk:POLYGLOT",
+                "sdk:WORD",
                 "truffle:TRUFFLE_XZ",
                 "truffle:TRUFFLE_ICU4J",
                 "regex:TREGEX",
@@ -950,6 +951,7 @@ suite = {
                 # From mx.graalpython/native-image.properties
                 "--add-exports", "org.graalvm.nativeimage/org.graalvm.nativeimage.impl=ALL-UNNAMED",
                 "--add-exports", "org.graalvm.py/com.oracle.graal.python.builtins.objects.ssl=ALL-UNNAMED",
+                "--add-exports", "jdk.graal.compiler/jdk.graal.compiler.word=org.graalvm.py",
                 "-R:StackSize=16777216",
                 "-H:+AddAllCharsets",
                 "-H:IncludeLocales=no,be,ro,ru,es,se,in,ka,hu,hr,bg,is,mk,da,nn,cs,sq,fr,pl,fo,bs,kl,fa,sv,it,uk,af,tg,ps,de",
@@ -1178,6 +1180,7 @@ suite = {
                 "sdk:POLYGLOT",
                 "sdk:NATIVEIMAGE",
                 "sdk:COLLECTIONS",
+                "sdk:WORD",
                 "truffle:TRUFFLE_ICU4J",
                 "truffle:TRUFFLE_XZ",
             ],

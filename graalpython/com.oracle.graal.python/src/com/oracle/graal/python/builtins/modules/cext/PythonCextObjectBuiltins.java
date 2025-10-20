@@ -70,6 +70,9 @@ import java.io.PrintWriter;
 import java.lang.ref.Reference;
 import java.util.logging.Level;
 
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import org.graalvm.nativeimage.ImageInfo;
+
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApi5BuiltinNode;
@@ -195,6 +198,7 @@ public abstract class PythonCextObjectBuiltins {
             assert !HandlePointerConverter.pointsToPyIntHandle(pointer);
             assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
             assert CApiTransitions.readNativeRefCount(HandlePointerConverter.pointerToStub(pointer)) == refCount;
+            assert GraalPyVarObject.verifyRefcount(pointer, refCount);
             // refcounting on an immortal object should be a NOP
             assert refCount != PythonObject.IMMORTAL_REFCNT;
             HandleContext handleContext = PythonContext.get(null).handleContext;
@@ -241,6 +245,7 @@ public abstract class PythonCextObjectBuiltins {
             HandleContext handleContext = PythonContext.get(inliningTarget).handleContext;
             for (int i = 0; i < resolved.length; i++) {
                 long refCount = CApiTransitions.readNativeRefCount(pointers[i]);
+                assert GraalPyVarObject.verifyRefcount(pointers[i], refCount);
                 // refcounting on an immortal object should be a NOP
                 assert refCount != PythonObject.IMMORTAL_REFCNT;
                 int hti = CStructAccess.readIntField(pointers[i], CFields.GraalPyObject__handle_table_index);

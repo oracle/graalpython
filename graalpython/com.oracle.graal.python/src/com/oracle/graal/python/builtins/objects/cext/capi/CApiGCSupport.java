@@ -47,6 +47,8 @@ import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.free;
 
 import java.util.logging.Level;
 
+import org.graalvm.nativeimage.ImageInfo;
+
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupportFactory.GCListRemoveNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupportFactory.PyObjectGCDelNodeGen;
@@ -298,7 +300,8 @@ public abstract class CApiGCSupport {
             long gcUntagged = gcListRemoveNode.execute(inliningTarget, opUntagged);
 
             // GCState *gcstate = get_gc_state();
-            long gcState = PythonContext.get(inliningTarget).getCApiContext().getGCState();
+            CApiContext cApiContext = PythonContext.get(inliningTarget).getCApiContext();
+            long gcState = cApiContext.getGCState();
             assert gcState != 0L;
             // compute start address of embedded array; essentially '&gcstate->generations[0]'
             long generations = CStructAccess.getFieldPtr(gcState, CFields.GCState__generations);
@@ -309,8 +312,16 @@ public abstract class CApiGCSupport {
                 CStructAccess.writeStructArrayIntField(generations, 0, CFields.GCGeneration__count, count - 1);
             }
 
-            // PyObject_Free(((char *)op)-presize)
-            free(gcUntagged);
+            if (ImageInfo.inImageRuntimeCode()) {
+                GraalPyVarObject graalPyVarObject = GraalPyVarObject.fromTaggedPointer(cApiContext, op);
+                // unpinning the object makes it free for collection
+                graalPyVarObject.pinned.close();
+                graalPyVarObject.pinned = null;
+                graalPyVarObject.wrapper = null;
+            } else {
+                // PyObject_Free(((char *)op)-presize)
+                free(gcUntagged);
+            }
         }
     }
 }

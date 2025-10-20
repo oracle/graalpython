@@ -76,6 +76,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 
 import org.graalvm.collections.Pair;
+import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.shadowed.com.ibm.icu.impl.Punycode;
 import org.graalvm.shadowed.com.ibm.icu.text.StringPrepParseException;
 
@@ -93,8 +94,8 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
@@ -364,6 +365,8 @@ public final class CApiContext {
     private Thread backgroundGCTaskThread;
     private final ReferenceQueueWatcherTask referenceQueueWatcherTask;
 
+    public final int obRefcntOffset;
+
     public static TruffleLogger getLogger(Class<?> clazz) {
         return PythonLanguage.getLogger(LOGGER_CAPI_NAME + "." + clazz.getSimpleName());
     }
@@ -375,6 +378,7 @@ public final class CApiContext {
 
         this.nativeCAPISymbols = new NativeFunctionPointer[NativeCAPISymbol.values().length];
         this.nativeLibraryLocator = locator;
+        this.obRefcntOffset = GraalPyVarObject.init(context);
 
         // initialize singleton native pointers array
         singletonNativePtrs = new long[CONTEXT_INSENSITIVE_SINGLETONS.length];
@@ -385,7 +389,7 @@ public final class CApiContext {
     }
 
     @TruffleBoundary
-    public static Object asHex(Object ptr) {
+    public static String asHex(Object ptr) {
         if (ptr instanceof Number) {
             return "0x" + Long.toHexString(((Number) ptr).longValue());
         }
@@ -499,10 +503,12 @@ public final class CApiContext {
             singletonNativePtrs[i] = PythonObject.NATIVE_POINTER_FREED;
             // It may be that the singleton was never used in native and there is nothing to free.
             if (pointer != PythonObject.UNINITIALIZED) {
-                assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-                int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
-                assert CApiTransitions.nativeStubLookupGet(handleContext, pointer, handleTableIndex) instanceof PythonAbstractObject : "immortal objects should not have a weak ref";
-                CApiTransitions.nativeStubLookupRemove(handleContext, handleTableIndex);
+                if (!ImageInfo.inImageRuntimeCode()) {
+                    assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
+                    int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
+                    assert CApiTransitions.nativeStubLookupGet(handleContext, pointer, handleTableIndex) instanceof PythonAbstractObject : "immortal objects should not have a weak ref";
+                    CApiTransitions.nativeStubLookupRemove(handleContext, handleTableIndex);
+                }
                 CApiTransitions.releaseNativeWrapper(pointer);
             }
         }
@@ -1042,6 +1048,7 @@ public final class CApiContext {
                 initLock.unlock();
             }
         }
+        GraalPyVarObject.verify();
         return context.getCApiContext();
     }
 
@@ -1376,7 +1383,7 @@ public final class CApiContext {
                 // Now we can clear all native memory that was simply allocated from Java. This
                 // must be done after the singleton wrappers were cleared because they might
                 // also end up in the lookup table and may otherwise be double-freed.
-                CApiTransitions.freeNativeObjectStubs(handleContext);
+                CApiTransitions.freeNativeObjectStubs(context);
                 CApiTransitions.freeNativeReplacementStructs(context, handleContext);
                 CApiTransitions.freeNativeStorages(handleContext);
                 freeSingletonArrays();

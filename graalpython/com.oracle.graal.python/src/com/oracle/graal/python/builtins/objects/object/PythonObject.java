@@ -33,6 +33,7 @@ import java.util.List;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
@@ -222,9 +223,11 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
+        assert GraalPyVarObject.verifyRefcount(getNativePointer(), refCount);
         assert refCount >= MANAGED_REFCNT : "invalid refcnt " + refCount + " during incRef in " + Long.toHexString(nativePointer);
         if (refCount != IMMORTAL_REFCNT) {
             CApiTransitions.writeNativeRefCount(pointer, refCount + 1);
+            assert GraalPyVarObject.verifyRefcount(getNativePointer(), refCount + 1);
             return refCount + 1;
         }
         return IMMORTAL_REFCNT;
@@ -234,10 +237,12 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
+        assert GraalPyVarObject.verifyRefcount(getNativePointer(), refCount);
         if (refCount != IMMORTAL_REFCNT) {
             long updatedRefCount = refCount - 1;
             CApiTransitions.writeNativeRefCount(pointer, updatedRefCount);
             assert updatedRefCount >= MANAGED_REFCNT : "invalid refcnt " + updatedRefCount + " during decRef in " + Long.toHexString(nativePointer);
+            assert GraalPyVarObject.verifyRefcount(getNativePointer(), updatedRefCount);
             return updatedRefCount;
         }
         return refCount;

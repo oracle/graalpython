@@ -86,6 +86,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 
+import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
@@ -106,6 +107,7 @@ import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
 import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper.ToNativeStorageNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
@@ -182,6 +184,7 @@ import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.exception.ExceptionUtils;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.exception.PythonExitException;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.PSequence;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
@@ -1400,13 +1403,22 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
     abstract static class GetHandleTableID extends PythonUnaryBuiltinNode {
         @Specialization
         @TruffleBoundary
-        static int doManaged(Object object) {
+        static Object doManaged(Object object) {
+            if (ImageInfo.inImageCode()) {
+                if (object instanceof PythonObject pythonObject) {
+                    assert HandlePointerConverter.pointsToPyHandleSpace(pythonObject.getNativePointer());
+                    PythonContext context = PythonContext.get(null);
+                    assert GraalPyVarObject.fromTaggedPointer(context.getCApiContext(), pythonObject.getNativePointer()) != null;
+                    return pythonObject.getNativePointer();
+                }
+                return NativeMemory.NULLPTR;
+            }
             if (object instanceof PythonAbstractNativeObject) {
                 return -1;
             }
             if (object instanceof PythonObject pythonObject) {
                 long untagged = HandlePointerConverter.pointerToStub(pythonObject.getNativePointer());
-                return CStructAccess.readIntField(untagged, CFields.GraalPyObject__handle_table_index);
+                return CStructAccess.readIntField(untagged, CFields.GraalPyObject__handle_table_index__i);
             }
             return -1;
         }
@@ -1417,8 +1429,25 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
     abstract static class IsWeakHandleTableRef extends PythonUnaryBuiltinNode {
         @Specialization
         @TruffleBoundary
-        static boolean doGeneric(int id) {
-            CApiNativeStub ref = CApiTransitions.nativeStubLookupGet(PythonContext.get(null).handleContext, 0, id);
+        static boolean doGeneric(Object arg,
+                        @Bind Node node) {
+            PythonContext context = PythonContext.get(null);
+            if (ImageInfo.inImageCode()) {
+                if (!(arg instanceof Long l)) {
+                    throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
+                }
+
+                GraalPyVarObject graalPyVarObject = GraalPyVarObject.fromTaggedPointer(context.getCApiContext(), l);
+                Object managedObject = graalPyVarObject.wrapper;
+                if (managedObject instanceof PythonObjectReference pythonObjectReference) {
+                    return pythonObjectReference.isStrongReference();
+                }
+                return managedObject != null;
+            }
+            if (!(arg instanceof Integer id)) {
+                throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
+            }
+            CApiNativeStub ref = CApiTransitions.nativeStubLookupGet(context.handleContext, 0, id);
             return ref instanceof PythonAbstractObject || ref instanceof PythonObjectReference pythonObjectReference && pythonObjectReference.isStrongReference();
         }
     }
