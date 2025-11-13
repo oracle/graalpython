@@ -44,7 +44,6 @@ import static com.oracle.graal.python.PythonLanguage.CONTEXT_INSENSITIVE_SINGLET
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.SystemError;
 import static com.oracle.graal.python.builtins.objects.PythonAbstractObject.UNINITIALIZED;
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.drainReferenceQueueNow;
-import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
 import static com.oracle.graal.python.builtins.objects.object.PythonObject.IMMORTAL_REFCNT;
 import static com.oracle.graal.python.nodes.BuiltinNames.T___GRAALPYTHON__;
@@ -76,7 +75,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 
 import org.graalvm.collections.Pair;
-import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.shadowed.com.ibm.icu.impl.Punycode;
 import org.graalvm.shadowed.com.ibm.icu.text.StringPrepParseException;
 
@@ -94,8 +92,8 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
@@ -493,7 +491,7 @@ public final class CApiContext {
      * must therefore be explicitly free'd. This method modifies the
      * {@link HandleContext#nativeStubLookup stub lookup table} but runs not guest code.
      */
-    private void freeSingletonNativeWrappers(HandleContext handleContext) {
+    private void freeSingletonNativeWrappers() {
         CompilerAsserts.neverPartOfCompilation();
         // TODO(fa): this should not require the GIL (GR-51314)
         assert getContext().ownsGil();
@@ -503,13 +501,7 @@ public final class CApiContext {
             singletonNativePtrs[i] = PythonObject.NATIVE_POINTER_FREED;
             // It may be that the singleton was never used in native and there is nothing to free.
             if (pointer != PythonObject.UNINITIALIZED) {
-                if (!ImageInfo.inImageRuntimeCode()) {
-                    assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-                    int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
-                    assert CApiTransitions.nativeStubLookupGet(handleContext, pointer, handleTableIndex) instanceof PythonAbstractObject : "immortal objects should not have a weak ref";
-                    CApiTransitions.nativeStubLookupRemove(handleContext, handleTableIndex);
-                }
-                CApiTransitions.releaseNativeWrapper(pointer);
+                CApiTransitions.releaseNativeWrapper(getContext(), pointer);
             }
         }
     }
@@ -1376,7 +1368,7 @@ public final class CApiContext {
                     CApiTransitions.deallocNativeReplacements(context, handleContext);
                 }
                 // The singletons can be freed now
-                freeSingletonNativeWrappers(handleContext);
+                freeSingletonNativeWrappers();
                 // Thread-state singleton fields point to handle-table stubs. Clear those roots
                 // before the generic native stub cleanup below frees the stubs.
                 context.clearNativeThreadStateSingletons();

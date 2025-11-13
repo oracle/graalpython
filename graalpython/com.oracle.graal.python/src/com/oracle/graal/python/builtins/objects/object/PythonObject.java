@@ -95,6 +95,7 @@ public class PythonObject extends PythonAbstractObject {
 
     private long nativePointer = UNINITIALIZED;
     public PythonObjectReference ref;
+    public GraalPyVarObject nativeCompanion;
 
     @SuppressWarnings("this-escape") // escapes in the assertion
     public PythonObject(Object pythonClass, Shape instanceShape) {

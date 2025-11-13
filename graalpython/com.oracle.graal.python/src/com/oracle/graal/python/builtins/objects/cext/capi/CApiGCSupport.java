@@ -129,6 +129,7 @@ public abstract class CApiGCSupport {
         @Specialization
         static void doGeneric(Node inliningTarget, long gc) {
             assert PythonLanguage.get(inliningTarget).getEngineOption(PythonOptions.PythonGC);
+            assert PythonContext.get(inliningTarget).ownsGil();
 
             long gcUntagged = HandlePointerConverter.pointerToStub(gc);
             // #define _PyObject_GC_IS_TRACKED(o) (_PyGCHead_UNTAG(_Py_AS_GC(o))->_gc_next != 0)
@@ -190,6 +191,10 @@ public abstract class CApiGCSupport {
 
         public static long executeUncached(long opUntagged) {
             return GCListRemoveNodeGen.getUncached().execute(null, opUntagged);
+        }
+
+        public static void executeOpUncached(long op) {
+            GCListRemoveNodeGen.getUncached().executeOp(null, op);
         }
 
         /**
@@ -290,6 +295,9 @@ public abstract class CApiGCSupport {
                 GC_LOGGER.fine(PythonUtils.formatJString("releasing native object stub 0x%x", op));
             }
 
+            // should never be reached on Native Image
+            assert !ImageInfo.inImageRuntimeCode();
+
             /*
              * We expect a tagged pointer here because otherwise, the native 'PyObject_GC_Del'
              * function should be used.
@@ -312,16 +320,8 @@ public abstract class CApiGCSupport {
                 CStructAccess.writeStructArrayIntField(generations, 0, CFields.GCGeneration__count, count - 1);
             }
 
-            if (ImageInfo.inImageRuntimeCode()) {
-                GraalPyVarObject graalPyVarObject = GraalPyVarObject.fromTaggedPointer(cApiContext, op);
-                // unpinning the object makes it free for collection
-                graalPyVarObject.pinned.close();
-                graalPyVarObject.pinned = null;
-                graalPyVarObject.wrapper = null;
-            } else {
-                // PyObject_Free(((char *)op)-presize)
-                free(gcUntagged);
-            }
+            // PyObject_Free(((char *)op)-presize)
+            free(gcUntagged);
         }
     }
 }

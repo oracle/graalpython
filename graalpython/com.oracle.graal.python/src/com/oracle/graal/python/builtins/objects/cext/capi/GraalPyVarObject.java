@@ -41,22 +41,20 @@
 
 package com.oracle.graal.python.builtins.objects.cext.capi;
 
-import java.lang.invoke.VarHandle;
 import java.util.logging.Level;
 
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
-import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
-import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.nativeimage.PinnedObject;
 import org.graalvm.word.Pointer;
 import org.graalvm.word.WordFactory;
 
+import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
@@ -73,8 +71,7 @@ public final class GraalPyVarObject {
      * NOTE: all fields must be registered for reflective access since some of them are not accessed
      * from Java and may be removed which results in an incompatible layout.
      */
-    public Object wrapper;
-    public PinnedObject pinned;
+    public PythonAbstractObject wrapper;
     public long gcNext;
     public long gcPrev;
     public long obRefcnt;
@@ -83,29 +80,74 @@ public final class GraalPyVarObject {
     public long obSize;
     public long obItem;
 
-    public GraalPyVarObject(long gcNext, long gcPrev, long obRefcnt, long obType, long hti, long obSize, long obItem) {
+// public GraalPyVarObject(long gcNext, long gcPrev, long obRefcnt, long obType, long hti, long
+// obSize, long obItem) {
+// if (!ImageInfo.inImageRuntimeCode()) {
+// throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native
+// Image");
+// }
+// this.gcNext = gcNext;
+// this.gcPrev = gcPrev;
+// this.obRefcnt = obRefcnt;
+// this.obType = obType;
+// this.handleTableIndex = hti;
+// this.obSize = obSize;
+// this.obItem = obItem;
+// }
+
+    public static GraalPyVarObject createPyObject(long initialRefCnt, long obType) {
         if (!ImageInfo.inImageRuntimeCode()) {
             throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
         }
-        this.gcNext = gcNext;
-        this.gcPrev = gcPrev;
-        this.obRefcnt = obRefcnt;
-        this.obType = obType;
-        this.handleTableIndex = hti;
-        this.obSize = obSize;
-        this.obItem = obItem;
+        Object allocate = allocate(GraalPyVarObject.class);
+        if (allocate instanceof GraalPyVarObject graalPyVarObject) {
+            graalPyVarObject.obRefcnt = initialRefCnt;
+            graalPyVarObject.obType = obType;
+            return graalPyVarObject;
+        }
+        CompilerDirectives.transferToInterpreterAndInvalidate();
+        throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
     }
 
-    public static GraalPyVarObject createPyObject(long initialRefCnt, long obType) {
-        return new GraalPyVarObject(0, 0, initialRefCnt, obType, 0, 0, 0);
+    private static <T> T allocate(Class<T> clazz) {
+        try {
+            return PinnedObject.allocateInstance(clazz);
+        } catch (InstantiationException e) {
+            throw CompilerDirectives.shouldNotReachHere();
+        }
     }
 
+    @TruffleBoundary
     public static GraalPyVarObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
-        return new GraalPyVarObject(0, 0, initialRefCnt, obType, 0, Double.doubleToRawLongBits(obFval), 0);
+        if (!ImageInfo.inImageRuntimeCode()) {
+            throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
+        }
+        Object allocate = allocate(GraalPyVarObject.class);
+        if (allocate instanceof GraalPyVarObject graalPyVarObject) {
+            graalPyVarObject.obRefcnt = initialRefCnt;
+            graalPyVarObject.obType = obType;
+            graalPyVarObject.obSize = Double.doubleToRawLongBits(obFval);
+            return graalPyVarObject;
+        }
+        CompilerDirectives.transferToInterpreterAndInvalidate();
+        throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
     }
 
+    @TruffleBoundary
     public static GraalPyVarObject createPyVarObject(long initialRefCnt, long obType, long obSize, long obItem) {
-        return new GraalPyVarObject(0, 0, initialRefCnt, obType, 0, obSize, obItem);
+        if (!ImageInfo.inImageRuntimeCode()) {
+            throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
+        }
+        Object allocate = allocate(GraalPyVarObject.class);
+        if (allocate instanceof GraalPyVarObject graalPyVarObject) {
+            graalPyVarObject.obRefcnt = initialRefCnt;
+            graalPyVarObject.obType = obType;
+            graalPyVarObject.obSize = obSize;
+            graalPyVarObject.obItem = obItem;
+            return graalPyVarObject;
+        }
+        CompilerDirectives.transferToInterpreterAndInvalidate();
+        throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
     }
 
     @TruffleBoundary
@@ -192,24 +234,22 @@ public final class GraalPyVarObject {
         }
     }
 
-    @TruffleBoundary(allowInlining = true)
-    public static void setManagedObject(GraalPyVarObject pod, Object managedObject) {
+    public static void setSpecialSingleton(GraalPyVarObject companion, PythonAbstractObject managedObject) {
         assert ImageInfo.inImageRuntimeCode();
-        pod.wrapper = managedObject;
-        VarHandle.storeStoreFence();
+        assert !(managedObject instanceof PythonObject);
+        assert CApiContext.isSpecialSingleton(managedObject);
+        companion.wrapper = managedObject;
     }
 
-    @TruffleBoundary(allowInlining = true)
+    public static void setManagedObject(GraalPyVarObject companion, PythonObject managedObject) {
+        assert ImageInfo.inImageRuntimeCode();
+        managedObject.nativeCompanion = companion;
+        companion.wrapper = managedObject;
+    }
+
     public static long graalPyVarObjectToTaggedPointer(CApiContext context, GraalPyVarObject graalPyVarObject) {
         assert ImageInfo.inImageRuntimeCode();
-        PinnedObject pinnedObject = PinnedObject.create(graalPyVarObject);
-        /*
-         * We need to keep the pinned object in the GraalPyVarObject because if the managed object
-         * dies, we still need to be able to unpin the object. So, it must not be part of the
-         * managed object.
-         */
-        graalPyVarObject.pinned = pinnedObject;
-        long pinnedObjectPointer = pinnedObject.addressOfObject().rawValue();
+        long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(graalPyVarObject).rawValue();
         return HandlePointerConverter.stubToPointer(pinnedObjectPointer + context.obRefcntOffset);
     }
 
@@ -228,16 +268,7 @@ public final class GraalPyVarObject {
     }
 
     public static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
-        GraalPyVarObject graalPyVarObject = fromTaggedPointer(cApiContext, taggedPointer);
-        Object delegate = graalPyVarObject.wrapper;
-        if (delegate instanceof PythonAbstractObject pythonAbstractObject) {
-            return pythonAbstractObject;
-        } else if (delegate instanceof PythonObjectReference pythonObjectReference) {
-            return pythonObjectReference.get();
-        }
-        CompilerDirectives.transferToInterpreterAndInvalidate();
-        throw CompilerDirectives.shouldNotReachHere(
-                        "pointer " + CApiContext.asHex(taggedPointer) + " should refer to a PythonNativeWrapper but was " + (delegate != null ? delegate.getClass() : null));
+        return fromTaggedPointer(cApiContext, taggedPointer).wrapper;
     }
 
     @TruffleBoundary
@@ -248,11 +279,12 @@ public final class GraalPyVarObject {
         return fromTaggedPointer(PythonContext.get(null).getCApiContext(), pointer).obRefcnt == expectedRefcount;
     }
 
-    @TruffleBoundary
-    public static boolean hasPinnedObject(long pointer) {
-        if (!ImageInfo.inImageRuntimeCode() || !HandlePointerConverter.pointsToPyHandleSpace(pointer)) {
-            return true;
-        }
-        return fromTaggedPointer(PythonContext.get(null).getCApiContext(), pointer).pinned != null;
+    public static boolean isStrongReference(GraalPyVarObject graalPyVarObject) {
+        /*
+         * If the native companion object has a handle table index, it was put into the keep-alive
+         * list which means that the native companion object is held alive in a global list and
+         * therefore also keeps the Python object alive.
+         */
+        return HandleContext.isValidHandleTableIndex(graalPyVarObject.handleTableIndex);
     }
 }
