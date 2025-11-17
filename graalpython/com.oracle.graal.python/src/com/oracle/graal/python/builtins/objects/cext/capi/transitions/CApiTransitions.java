@@ -1339,13 +1339,18 @@ public abstract class CApiTransitions {
     private static int resizeNativeStubLookupTable(HandleContext context) throws OverflowException {
         int oldSize = context.nativeStubLookup.length;
         // exponentially grow until 1 MB; then linearly grow by 1 MB
-        int newSize = oldSize >= HandleContext.LINEAR_THRESHOLD ? PythonUtils.addExact(oldSize, HandleContext.LINEAR_THRESHOLD) : PythonUtils.multiplyExact(oldSize, 2);
+        int newSize;
+        if (oldSize < HandleContext.DEFAULT_CAPACITY) {
+            newSize = HandleContext.DEFAULT_CAPACITY;
+        } else {
+            newSize = oldSize >= HandleContext.LINEAR_THRESHOLD ? PythonUtils.addExact(oldSize, HandleContext.LINEAR_THRESHOLD) : PythonUtils.multiplyExact(oldSize, 2);
+        }
         assert newSize != oldSize;
         if (LOGGER.isLoggable(Level.FINE)) {
             LOGGER.fine(String.format("Resizing native stub lookup table: %d -> %d", oldSize, newSize));
         }
         context.nativeStubLookup = Arrays.copyOf(context.nativeStubLookup, newSize);
-        context.nativeStubLookupFreeStack.pushRange(oldSize, newSize);
+        context.nativeStubLookupFreeStack.pushRange(Math.max(oldSize, HandleContext.FIRST_VALID_INDEX), newSize);
         return context.nativeStubLookupFreeStack.pop();
     }
 
