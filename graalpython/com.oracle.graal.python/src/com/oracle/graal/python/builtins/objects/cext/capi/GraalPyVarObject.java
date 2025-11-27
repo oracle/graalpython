@@ -43,6 +43,7 @@ package com.oracle.graal.python.builtins.objects.cext.capi;
 
 import java.util.logging.Level;
 
+import com.oracle.graal.python.runtime.PythonContext.CApiState;
 import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.nativeimage.PinnedObject;
 import org.graalvm.word.Pointer;
@@ -201,7 +202,11 @@ public final class GraalPyVarObject {
 
     @TruffleBoundary
     public static void verify() {
-        assert PythonContext.get(null).isCApiInitialized();
+        if (!ImageInfo.inImageRuntimeCode()) {
+            return;
+        }
+
+        assert PythonContext.get(null).getCApiState() == CApiState.INITIALIZED;
         int preSize = CStructs.PyGC_Head.size();
         int requiredSize = CStructs.GraalPyVarObject.size() + preSize;
         int requiredLongFields = requiredSize / Long.BYTES;

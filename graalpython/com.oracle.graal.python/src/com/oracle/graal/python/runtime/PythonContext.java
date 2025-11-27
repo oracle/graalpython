@@ -538,7 +538,7 @@ public final class PythonContext extends Python3Core {
             this.contextVarsContext = contextVarsContext;
         }
 
-        public void dispose(boolean clearNativeThreadLocalVarPointer, boolean markShuttingDown) {
+        public void dispose(PythonContext context, boolean clearNativeThreadLocalVarPointer, boolean markShuttingDown) {
             // This method may be called twice on the same object.
 
             /*
@@ -548,7 +548,7 @@ public final class PythonContext extends Python3Core {
              */
             if (dict != null) {
                 if (dict.isNative() && dict.ref == null) {
-                    CApiTransitions.releaseNativeWrapper(dict.getNativePointer());
+                    CApiTransitions.releaseNativeWrapper(context, dict.getNativePointer());
                 }
                 dict = null;
             }
@@ -1962,7 +1962,7 @@ public final class PythonContext extends Python3Core {
         Thread currentThread = Thread.currentThread();
         synchronized (this) {
             for (Map.Entry<Thread, PythonThreadState> entry : threadStateMapping.entrySet()) {
-                entry.getValue().dispose(true, entry.getKey() == currentThread);
+                entry.getValue().dispose(this, true, entry.getKey() == currentThread);
             }
             threadStateMapping.clear();
         }
@@ -2534,7 +2534,7 @@ public final class PythonContext extends Python3Core {
             }
             threadStateMapping.remove(thread);
         }
-        ts.dispose(thread == Thread.currentThread(), markShuttingDown);
+        ts.dispose(this, thread == Thread.currentThread(), markShuttingDown);
         releaseSentinelLock(ts.sentinelLock);
     }
 

@@ -70,7 +70,6 @@ import java.io.PrintWriter;
 import java.lang.ref.Reference;
 import java.util.logging.Level;
 
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
@@ -93,17 +92,18 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateHandleTableReferenceNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
@@ -202,7 +202,7 @@ public abstract class PythonCextObjectBuiltins {
             // refcounting on an immortal object should be a NOP
             assert refCount != PythonObject.IMMORTAL_REFCNT;
             HandleContext handleContext = PythonContext.get(null).handleContext;
-            int hti = CStructAccess.readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
+            int hti = CStructAccess.readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
             /*
              * The handle table index may be 0. This means that the managed object was already
              * collected but the native companion was still not freed because its refcount was not
@@ -210,7 +210,7 @@ public abstract class PythonCextObjectBuiltins {
              * 'CApiTransitions.pollReferenceQueue' (in the branch where
              * 'CFields.GraalPyObject__handle_table_index' is set to 0).
              */
-            if (hti != 0) {
+            if (ImageInfo.inImageCode() || hti != 0) {
                 UpdateHandleTableReferenceNode.executeUncached(handleContext, pointer, hti, refCount);
             }
         } finally {
@@ -248,7 +248,7 @@ public abstract class PythonCextObjectBuiltins {
                 assert GraalPyVarObject.verifyRefcount(pointers[i], refCount);
                 // refcounting on an immortal object should be a NOP
                 assert refCount != PythonObject.IMMORTAL_REFCNT;
-                int hti = CStructAccess.readIntField(pointers[i], CFields.GraalPyObject__handle_table_index);
+                int hti = CStructAccess.readIntField(pointers[i], CFields.GraalPyObject__handle_table_index__i);
                 /*
                  * The handle table index may be 0. This means that the managed object was already
                  * collected but the native companion was still not freed because its refcount was
@@ -256,7 +256,7 @@ public abstract class PythonCextObjectBuiltins {
                  * 'CApiTransitions.pollReferenceQueue' (in the branch where
                  * 'CFields.GraalPyObject__handle_table_index' is set to 0).
                  */
-                if (hti != 0) {
+                if (ImageInfo.inImageCode() || hti != 0) {
                     updateRefNode.execute(inliningTarget, handleContext, pointers[i], hti, refCount);
                 }
             }
@@ -752,9 +752,10 @@ public abstract class PythonCextObjectBuiltins {
         @Specialization
         static int doLong(long pointer,
                         @Bind Node inliningTarget) {
+            assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
             assert !HandlePointerConverter.pointsToPyIntHandle(pointer);
             assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
-            int handleTableIndex = CStructAccess.readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
+            int handleTableIndex = CStructAccess.readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
             Object reference = CApiTransitions.nativeStubLookupGet(PythonContext.get(inliningTarget).handleContext, pointer, handleTableIndex);
             Object referent;
             if (reference instanceof PythonObjectReference pythonObjectReference) {
