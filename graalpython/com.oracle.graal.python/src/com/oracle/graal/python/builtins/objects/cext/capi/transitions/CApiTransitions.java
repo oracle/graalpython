@@ -3299,7 +3299,10 @@ public abstract class CApiTransitions {
             boolean isStrong = GraalPyVarObject.isStrongReference(nativeCompanion);
             if (setStrong && !isStrong) {
                 try {
-                    CApiTransitions.keepAliveListPut(context.handleContext, nativeCompanion);
+                    if (nativeCompanion.handleTableIndex == 0) {
+                        CApiTransitions.keepAliveListPut(context.handleContext, nativeCompanion);
+                    }
+                    nativeCompanion.makeStrongReferent();
                     assert GraalPyVarObject.isStrongReference(nativeCompanion);
                 } catch (OverflowException e) {
                     throw CompilerDirectives.shouldNotReachHere(e);
@@ -3322,11 +3325,15 @@ public abstract class CApiTransitions {
                  * to remove the native companion from any GC list here because it is now no longer
                  * under our control when it will be collected.
                  */
-                if (!keepInGcList && nativeCompanion.gcNext != 0) {
-                    assert (GetTypeFlagsNode.executeUncached(GetClassNode.executeUncached(nativeCompanion.wrapper)) & TypeFlags.HAVE_GC) != 0;
-                    gcListRemoveNode.executeOp(inliningTarget, taggedPointer);
+                if (keepInGcList) {
+                    nativeCompanion.makeWeakReferent();
+                } else {
+                    if (nativeCompanion.gcNext != 0) {
+                        assert (GetTypeFlagsNode.executeUncached(GetClassNode.executeUncached(nativeCompanion.wrapper)) & TypeFlags.HAVE_GC) != 0;
+                        gcListRemoveNode.executeOp(inliningTarget, taggedPointer);
+                    }
+                    CApiTransitions.keepAliveListRemove(context.handleContext, nativeCompanion);
                 }
-                CApiTransitions.keepAliveListRemove(context.handleContext, nativeCompanion);
                 assert !GraalPyVarObject.isStrongReference(nativeCompanion);
             }
         }

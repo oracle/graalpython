@@ -41,6 +41,7 @@
 
 package com.oracle.graal.python.builtins.objects.cext.capi;
 
+import java.lang.ref.WeakReference;
 import java.util.logging.Level;
 
 import com.oracle.graal.python.runtime.PythonContext.CApiState;
@@ -72,7 +73,7 @@ public final class GraalPyVarObject {
      * NOTE: all fields must be registered for reflective access since some of them are not accessed
      * from Java and may be removed which results in an incompatible layout.
      */
-    public PythonAbstractObject wrapper;
+    public Object wrapper;
     public long gcNext;
     public long gcPrev;
     public long obRefcnt;
@@ -252,6 +253,19 @@ public final class GraalPyVarObject {
         companion.wrapper = managedObject;
     }
 
+    public void makeStrongReferent() {
+        assert ImageInfo.inImageRuntimeCode();
+        if (wrapper instanceof WeakReference<?> weakReference) {
+            wrapper = weakReference.get();
+        }
+    }
+
+    public void makeWeakReferent() {
+        assert ImageInfo.inImageRuntimeCode();
+        assert wrapper instanceof PythonAbstractObject;
+        wrapper = new WeakReference<>(wrapper);
+    }
+
     public static long graalPyVarObjectToTaggedPointer(CApiContext context, GraalPyVarObject graalPyVarObject) {
         assert ImageInfo.inImageRuntimeCode();
         long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(graalPyVarObject).rawValue();
@@ -273,7 +287,12 @@ public final class GraalPyVarObject {
     }
 
     public static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
-        return fromTaggedPointer(cApiContext, taggedPointer).wrapper;
+        Object wrapper = fromTaggedPointer(cApiContext, taggedPointer).wrapper;
+        if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, wrapper instanceof PythonAbstractObject)) {
+            return (PythonAbstractObject) wrapper;
+        }
+        assert wrapper instanceof WeakReference<?>;
+        return (PythonAbstractObject) ((WeakReference<?>) wrapper).get();
     }
 
     @TruffleBoundary
@@ -290,6 +309,6 @@ public final class GraalPyVarObject {
          * list which means that the native companion object is held alive in a global list and
          * therefore also keeps the Python object alive.
          */
-        return HandleContext.isValidHandleTableIndex(graalPyVarObject.handleTableIndex);
+        return HandleContext.isValidHandleTableIndex(graalPyVarObject.handleTableIndex) && graalPyVarObject.wrapper instanceof PythonAbstractObject;
     }
 }
