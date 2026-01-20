@@ -73,7 +73,7 @@ public final class GraalPyVarObject {
      * NOTE: all fields must be registered for reflective access since some of them are not accessed
      * from Java and may be removed which results in an incompatible layout.
      */
-    public Object wrapper;
+    public Object managedObject;
     public long gcNext;
     public long gcPrev;
     public long obRefcnt;
@@ -240,35 +240,35 @@ public final class GraalPyVarObject {
         }
     }
 
-    public static void setSpecialSingleton(GraalPyVarObject companion, PythonAbstractObject managedObject) {
+    public void setSpecialSingleton(PythonAbstractObject managedObject) {
         assert ImageInfo.inImageRuntimeCode();
         assert !(managedObject instanceof PythonObject);
         assert CApiContext.isSpecialSingleton(managedObject);
-        companion.wrapper = managedObject;
+        this.managedObject = managedObject;
     }
 
-    public static void setManagedObject(GraalPyVarObject companion, PythonObject managedObject) {
+    public void setManagedObject(PythonObject managedObject) {
         assert ImageInfo.inImageRuntimeCode();
-        managedObject.nativeCompanion = companion;
-        companion.wrapper = managedObject;
+        managedObject.nativeCompanion = this;
+        this.managedObject = managedObject;
     }
 
     public void makeStrongReferent() {
         assert ImageInfo.inImageRuntimeCode();
-        if (wrapper instanceof WeakReference<?> weakReference) {
-            wrapper = weakReference.get();
+        if (managedObject instanceof WeakReference<?> weakReference) {
+            managedObject = weakReference.get();
         }
     }
 
     public void makeWeakReferent() {
         assert ImageInfo.inImageRuntimeCode();
-        assert wrapper instanceof PythonAbstractObject;
-        wrapper = new WeakReference<>(wrapper);
+        assert managedObject instanceof PythonAbstractObject;
+        managedObject = new WeakReference<>(managedObject);
     }
 
-    public static long graalPyVarObjectToTaggedPointer(CApiContext context, GraalPyVarObject graalPyVarObject) {
+    public long graalPyVarObjectToTaggedPointer(CApiContext context) {
         assert ImageInfo.inImageRuntimeCode();
-        long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(graalPyVarObject).rawValue();
+        long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(this).rawValue();
         return HandlePointerConverter.stubToPointer(pinnedObjectPointer + context.obRefcntOffset);
     }
 
@@ -287,7 +287,7 @@ public final class GraalPyVarObject {
     }
 
     public static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
-        Object wrapper = fromTaggedPointer(cApiContext, taggedPointer).wrapper;
+        Object wrapper = fromTaggedPointer(cApiContext, taggedPointer).managedObject;
         if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, wrapper instanceof PythonAbstractObject)) {
             return (PythonAbstractObject) wrapper;
         }
@@ -303,12 +303,12 @@ public final class GraalPyVarObject {
         return fromTaggedPointer(PythonContext.get(null).getCApiContext(), pointer).obRefcnt == expectedRefcount;
     }
 
-    public static boolean isStrongReference(GraalPyVarObject graalPyVarObject) {
+    public boolean isStrongReference() {
         /*
          * If the native companion object has a handle table index, it was put into the keep-alive
          * list which means that the native companion object is held alive in a global list and
          * therefore also keeps the Python object alive.
          */
-        return HandleContext.isValidHandleTableIndex(graalPyVarObject.handleTableIndex) && graalPyVarObject.wrapper instanceof PythonAbstractObject;
+        return HandleContext.isValidHandleTableIndex(handleTableIndex) && managedObject instanceof PythonAbstractObject;
     }
 }
