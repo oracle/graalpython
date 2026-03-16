@@ -74,11 +74,13 @@ public final class GraalPyVarObject {
      * from Java and may be removed which results in an incompatible layout.
      */
     public Object managedObject;
+    public GraalPyVarObject next;
+    public GraalPyVarObject prev;
     public long gcNext;
     public long gcPrev;
     public long obRefcnt;
     public long obType;
-    public long handleTableIndex;
+    public long handleTableIndex; /* unused */
     public long obSize;
     public long obItem;
 
@@ -309,6 +311,6 @@ public final class GraalPyVarObject {
          * list which means that the native companion object is held alive in a global list and
          * therefore also keeps the Python object alive.
          */
-        return HandleContext.isValidHandleTableIndex(handleTableIndex) && managedObject instanceof PythonAbstractObject;
+        return next != null && managedObject instanceof PythonAbstractObject;
     }
 }

@@ -213,6 +213,11 @@ public abstract class CApiTransitions {
             nativeStubLookupFreeStack = new HandleStack(DEFAULT_CAPACITY);
             nativeStubLookupFreeStack.pushRange(FIRST_VALID_INDEX, DEFAULT_CAPACITY);
             nativeTypeLookup = new IdReference<?>[DEFAULT_CAPACITY];
+
+            GraalPyVarObject head = new GraalPyVarObject();
+            head.prev = head;
+            head.next = head;
+            keepAliveListHead = head;
         }
 
         public final ArrayList<Long> referencesToBeFreed = new ArrayList<>();
@@ -224,6 +229,7 @@ public abstract class CApiTransitions {
         private final HashMap<Long, CApiNativeStub> nativeStubLookupShadowTable;
         public CApiNativeStub[] nativeStubLookup;
         public final HandleStack nativeStubLookupFreeStack;
+        public final GraalPyVarObject keepAliveListHead;
 
         public final Set<NativeStorageReference> nativeStorageReferences = new HashSet<>();
         public final Set<PyCapsuleReference> pyCapsuleReferences = new HashSet<>();
@@ -1043,9 +1049,8 @@ public abstract class CApiTransitions {
     }
 
     /**
-     * Deallocates any native object stub that is still reachable via the
-     * {@link HandleContext#nativeStubLookup lookup table}. This method modifies the
-     * {@link HandleContext#nativeStubLookup stub lookup table} but runs no guest code.
+     * Releases native object stubs retained by the handle table or the pinned companion keep-alive
+     * list. This method clears the corresponding roots but runs no guest code.
      */
     public static void freeNativeObjectStubs(PythonContext context) {
         CompilerAsserts.neverPartOfCompilation();
@@ -1055,14 +1060,16 @@ public abstract class CApiTransitions {
         HandleContext handleContext = context.handleContext;
 
         if (ImageInfo.inImageRuntimeCode()) {
-            for (int i = HandleContext.FIRST_VALID_INDEX; i < handleContext.nativeStubLookup.length; i++) {
-                if (handleContext.nativeStubLookup[i] instanceof GraalPyVarObject nativeCompanion) {
-                    assert nativeCompanion.handleTableIndex == i;
-                    if (nativeCompanion.gcNext != 0 && nativeCompanion.managedObject instanceof PythonObject pythonObject) {
-                        GCListRemoveNode.executeOpUncached(pythonObject.getNativePointer());
-                    }
-                    handleContext.nativeStubLookup[i] = null;
+            GraalPyVarObject head = handleContext.keepAliveListHead;
+            while (head.next != head) {
+                GraalPyVarObject nativeCompanion = head.next;
+                // Unlink the native GC entry before releasing the Java root. The referent may
+                // already be weak or collected, so derive the pointer from the companion itself.
+                if (nativeCompanion.gcNext != 0) {
+                    GCListRemoveNode.executeOpUncached(nativeCompanion.graalPyVarObjectToTaggedPointer(context.getCApiContext()));
                 }
+                keepAliveListRemove(handleContext, nativeCompanion);
+                nativeCompanion.managedObject = null;
             }
             return;
         }
@@ -1371,18 +1378,19 @@ public abstract class CApiTransitions {
         return idx;
     }
 
-    private static int keepAliveListPut(HandleContext context, GraalPyVarObject value) throws OverflowException {
+    private static void keepAliveListPut(HandleContext context, GraalPyVarObject value) {
         assert ImageInfo.inImageRuntimeCode() : "keep alive list is only used on Native Image";
-        int idx = nativeStubLookupReserve(context);
-        assert idx >= HandleContext.FIRST_VALID_INDEX;
-        value.handleTableIndex = idx;
-        assert context.nativeStubLookup[idx] == null || context.nativeStubLookup[idx] == value;
         if (LOGGER.isLoggable(Level.FINER)) {
             LOGGER.finer(PythonUtils.formatJString("Putting GraalPyVarObject 0x%x into keep-alive list",
                             value.graalPyVarObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
         }
-        context.nativeStubLookup[idx] = value;
-        return idx;
+        assert context.keepAliveListHead != null;
+        GraalPyVarObject tail = context.keepAliveListHead.prev;
+        assert tail.next == context.keepAliveListHead;
+        value.next = tail.next;
+        tail.next = value;
+        value.prev = tail;
+        context.keepAliveListHead.prev = value;
     }
 
     private static void keepAliveListRemove(HandleContext context, GraalPyVarObject value) {
@@ -1394,19 +1402,16 @@ public abstract class CApiTransitions {
                             value.graalPyVarObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
         }
 
-        int idx = (int) value.handleTableIndex;
-        assert idx >= HandleContext.FIRST_VALID_INDEX;
+        value.prev.next = value.next;
+        value.next.prev = value.prev;
+        value.prev = null;
+        value.next = null;
 
         /*
          * If we remove the companion from the keep-alive list, it is no longer under our control
          * when it will be collected. It may therefore not be part of any Python GC list.
          */
         assert value.gcNext == 0;
-
-        assert context.nativeStubLookup[idx] == value;
-        context.nativeStubLookup[idx] = null;
-        context.nativeStubLookupFreeStack.push(idx);
-        value.handleTableIndex = 0;
     }
 
     private static void nativeStubLookupReplaceByWeak(HandleContext context, int idx, PythonObjectReference value, long pointer) {
@@ -1573,12 +1578,8 @@ public abstract class CApiTransitions {
                  * pinned) when there are no more references from Java. However, C exts could still
                  * use the pointer.
                  */
-                try {
-                    CApiTransitions.keepAliveListPut(context.handleContext, graalPyVarObject);
-                    assert graalPyVarObject.isStrongReference();
-                } catch (OverflowException e) {
-                    throw CompilerDirectives.shouldNotReachHere(e);
-                }
+                CApiTransitions.keepAliveListPut(context.handleContext, graalPyVarObject);
+                assert graalPyVarObject.isStrongReference();
                 return pointer;
             }
             return AllocateNativeObjectStubNodeGen.getUncached().execute(inliningTarget, singletonObject, type, CStructs.GraalPyObject, IMMORTAL_REFCNT, false, 0);
@@ -1635,12 +1636,8 @@ public abstract class CApiTransitions {
                      * However, C exts could still use the pointer.
                      */
                     HandleContext handleContext = pythonContext.handleContext;
-                    try {
-                        CApiTransitions.keepAliveListPut(handleContext, graalPyVarObject);
-                        assert graalPyVarObject.isStrongReference();
-                    } catch (OverflowException e) {
-                        throw CompilerDirectives.shouldNotReachHere(e);
-                    }
+                    CApiTransitions.keepAliveListPut(handleContext, graalPyVarObject);
+                    assert graalPyVarObject.isStrongReference();
                     if (gc) {
                         // adjust allocation count of generation
                         // GCState *gcstate = get_gc_state();
@@ -3298,15 +3295,11 @@ public abstract class CApiTransitions {
 
             boolean isStrong = nativeCompanion.isStrongReference();
             if (setStrong && !isStrong) {
-                try {
-                    if (nativeCompanion.handleTableIndex == 0) {
-                        CApiTransitions.keepAliveListPut(context.handleContext, nativeCompanion);
-                    }
-                    nativeCompanion.makeStrongReferent();
-                    assert nativeCompanion.isStrongReference();
-                } catch (OverflowException e) {
-                    throw CompilerDirectives.shouldNotReachHere(e);
+                if (nativeCompanion.next == null) {
+                    CApiTransitions.keepAliveListPut(context.handleContext, nativeCompanion);
                 }
+                nativeCompanion.makeStrongReferent();
+                assert nativeCompanion.isStrongReference();
                 if (isLoggable) {
                     LOGGER.finer(PythonUtils.formatJString("Change reference 0x%x to object %s from weak to strong", taggedPointer, nativeCompanion.managedObject));
                 }
