@@ -48,6 +48,8 @@ import org.graalvm.nativeimage.hosted.Feature;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
 
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+
 public final class PythonCryptoFeature implements Feature {
 
     private static final String[] HKDF_REFLECTIVE_CLASSES = {
@@ -63,6 +65,13 @@ public final class PythonCryptoFeature implements Feature {
     public void afterRegistration(AfterRegistrationAccess access) {
         registerHkdfReflection();
         registerOptionalBouncyCastleSupport();
+        /*
+         * All fields of GraalPyVarObject may be accessed from C extensions via offsets. We
+         * register them for reflective access to ensure that they are preserved even if there
+         * is no direct access in Java code.
+         */
+        RuntimeReflection.register(GraalPyVarObject.class.getFields());
+        RuntimeReflection.registerForReflectiveInstantiation(GraalPyVarObject.class);
     }
 
     private static void registerHkdfReflection() {

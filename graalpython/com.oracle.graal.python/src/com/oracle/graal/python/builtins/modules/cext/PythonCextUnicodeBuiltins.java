@@ -73,6 +73,7 @@ import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.Gra
 import static com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.getByteArray;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writePtrField;
+import static com.oracle.graal.python.builtins.objects.object.PythonObject.MANAGED_REFCNT;
 import static com.oracle.graal.python.lib.PyUnicodeFSDecoderNode.SURROGATE_ESCAPE_FROM_UTF8_TRANSCODING_ERROR_HANDLER;
 import static com.oracle.graal.python.nodes.ErrorMessages.BAD_ARG_TYPE_FOR_BUILTIN_OP;
 import static com.oracle.graal.python.nodes.ErrorMessages.PRECISION_TOO_LARGE;
@@ -90,6 +91,8 @@ import static com.oracle.truffle.api.strings.TruffleString.Encoding.US_ASCII;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_16LE;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_32LE;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_8;
+
+import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.PythonOS;
@@ -115,6 +118,7 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.UnicodeObjectNodes.UnicodeAsWideCharNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
@@ -145,6 +149,7 @@ import com.oracle.graal.python.builtins.objects.str.StringBuiltins.PrefixSuffixN
 import com.oracle.graal.python.builtins.objects.str.StringBuiltins.RFindNode;
 import com.oracle.graal.python.builtins.objects.str.StringBuiltins.ReplaceNode;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.StringMaterializeNode;
+import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
 import com.oracle.graal.python.lib.PyNumberIndexNode;
 import com.oracle.graal.python.lib.PyObjectIsTrueNode;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
@@ -905,6 +910,30 @@ public final class PythonCextUnicodeBuiltins {
         long extraSize = size + charSize;
         PString s = PFactory.createString(PythonLanguage.get(null), null);
         long initialRefCount = FirstToNativeNode.getInitialRefcnt(true, false);
+        if (ImageInfo.inImageRuntimeCode()) {
+            PythonContext context = PythonContext.get(null);
+            PythonBuiltinClass clazz = context.lookupType(PythonBuiltinClassType.PString);
+            long obType = PythonToNativeInternalNode.executeUncached(clazz, true);
+            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, nChars, size, charSize,
+                            CApiTransitions.createGraalPyUnicodeObjectState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED));
+            CApiTransitions.registerNativeStorage(context, graalPyVarObject, graalPyVarObject.data, (int) graalPyVarObject.obItem);
+            graalPyVarObject.setManagedObject(s);
+            long taggedPointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(context.getCApiContext());
+            s.setNativePointer(taggedPointer);
+//            if (LOGGER.isLoggable(Level.FINER)) {
+//                LOGGER.finer(PythonUtils.formatJString("Creating GraalPyVarObject 0x%x for object %s", taggedPointer, pythonObject));
+//            }
+            assert initialRefCount > MANAGED_REFCNT;
+            /*
+             * If we need a strong ref, we need to explicitly keep the native companion
+             * object alive in a global list. This is because the companion will be
+             * collected (even if pinned) when there are no more references from Java.
+             * However, C exts could still use the pointer.
+             */
+            CApiTransitions.keepAliveListPut(context.handleContext, graalPyVarObject);
+            assert graalPyVarObject.isStrongReference();
+            return taggedPointer;
+        }
         long taggedPointer = AllocateNativeObjectStubNode.executeUncached(s, PythonBuiltinClassType.PString, CStructs.GraalPyUnicodeObject, initialRefCount, false, extraSize);
         s.setNativePointer(taggedPointer);
         long realPointer = HandlePointerConverter.pointerToStub(taggedPointer);

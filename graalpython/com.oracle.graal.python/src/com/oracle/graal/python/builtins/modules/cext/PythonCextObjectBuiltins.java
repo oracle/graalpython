@@ -752,6 +752,9 @@ public abstract class PythonCextObjectBuiltins {
         @Specialization
         static int doLong(long pointer,
                         @Bind Node inliningTarget) {
+            if (ImageInfo.inImageRuntimeCode()) {
+                return 0;
+            }
             assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
             assert !HandlePointerConverter.pointsToPyIntHandle(pointer);
             assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);

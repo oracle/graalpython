@@ -422,16 +422,20 @@ public abstract class CApiTransitions {
         }
     }
 
-    public static final class NativeStorageReference extends IdReference<NativeSequenceStorage> {
+    public static final class NativeStorageReference extends IdReference<Object> {
         private final SequenceStorage.StorageType type;
         private long ptr;
         private int size;
 
         public NativeStorageReference(HandleContext handleContext, NativeSequenceStorage storage) {
-            super(handleContext, storage);
-            type = storage.getElementType();
-            ptr = storage.getPtr();
-            size = storage.length();
+            this(handleContext, storage, storage.getElementType(), storage.getPtr(), storage.length());
+        }
+
+        public NativeStorageReference(HandleContext handleContext, Object referent, SequenceStorage.StorageType type, long ptr, int size) {
+            super(handleContext, referent);
+            this.type = type;
+            this.ptr = ptr;
+            this.size = size;
             if (LOGGER.isLoggable(Level.FINE)) {
                 LOGGER.fine(PythonUtils.formatJString("new %s", toString()));
             }
@@ -465,8 +469,17 @@ public abstract class CApiTransitions {
         assert PythonContext.get(null).ownsGil();
         HandleContext handleContext = getContext();
         NativeStorageReference ref = new NativeStorageReference(handleContext, storage);
-        storage.setReference(ref);
         handleContext.nativeStorageReferences.add(ref);
+        storage.setReference(ref);
+    }
+
+    @TruffleBoundary
+    public static NativeStorageReference registerNativeStorage(PythonContext context, Object referent, long ptr, int size) {
+        assert context.ownsGil();
+        HandleContext handleContext = context.handleContext;
+        NativeStorageReference ref = new NativeStorageReference(handleContext, referent, StorageType.Byte, ptr, size);
+        handleContext.nativeStorageReferences.add(ref);
+        return ref;
     }
 
     public static final class PyCapsuleReference extends IdReference<PyCapsule> {
@@ -851,7 +864,7 @@ public abstract class CApiTransitions {
                     int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(nativePointer), CFields.GraalPyObject__handle_table_index__i);
                     CApiTransitions.nativeStubLookupRemove(context.handleContext, handleTableIndex);
                     // In this case, we are up to free a native object stub.
-                assert tableEntryRemoved(context.handleContext, nativePointer);
+                    assert tableEntryRemoved(context.handleContext, nativePointer);
                     freeNativeStub(cApiContext, nativePointer, false);
                 }
             } else {
@@ -1378,7 +1391,7 @@ public abstract class CApiTransitions {
         return idx;
     }
 
-    private static void keepAliveListPut(HandleContext context, GraalPyVarObject value) {
+    public static void keepAliveListPut(HandleContext context, GraalPyVarObject value) {
         assert ImageInfo.inImageRuntimeCode() : "keep alive list is only used on Native Image";
         if (LOGGER.isLoggable(Level.FINER)) {
             LOGGER.finer(PythonUtils.formatJString("Putting GraalPyVarObject 0x%x into keep-alive list",
@@ -1605,6 +1618,7 @@ public abstract class CApiTransitions {
             Object type = getClassNode.execute(inliningTarget, pythonObject);
             boolean gc = isGcProfile.profile(inliningTarget, (getTypeFlagsNode.execute(type) & TypeFlags.HAVE_GC) != 0);
             if (ImageInfo.inImageRuntimeCode()) {
+                PythonContext pythonContext = PythonContext.get(inliningTarget);
                 long obType = toNative.execute(type);
                 GraalPyVarObject graalPyVarObject;
                 if (isVarObjectProfile.profile(inliningTarget, pythonObject instanceof PTuple)) {
@@ -1617,12 +1631,42 @@ public abstract class CApiTransitions {
                 } else if (isFloatObjectProfile.profile(inliningTarget, pythonObject instanceof PFloat)) {
                     double fval = ((PFloat) pythonObject).getValue();
                     graalPyVarObject = GraalPyVarObject.createPyFloatObject(initialRefCount, obType, fval);
+                } else if (isStringObjectProfile.profile(inliningTarget, pythonObject instanceof PString)) {
+                    PString stringObject = (PString) pythonObject;
+                    if (!stringObject.isMaterialized()) {
+                        throw CompilerDirectives.shouldNotReachHere("unmaterialized PString should already have a native unicode stub");
+                    }
+                    TruffleString.Encoding unicodeEncoding;
+                    int unicodeCharSize;
+                    boolean isAscii = false;
+                    long unicodeByteLength;
+                    TruffleString unicodeString = stringObject.getMaterialized();
+                    TruffleString.CodeRange range = getCodeRangeNode.execute(unicodeString, PythonUtils.TS_ENCODING);
+                    if (range == TruffleString.CodeRange.ASCII) {
+                        isAscii = true;
+                        unicodeCharSize = 1;
+                        unicodeEncoding = TruffleString.Encoding.US_ASCII;
+                    } else if (range.isSubsetOf(TruffleString.CodeRange.LATIN_1)) {
+                        unicodeCharSize = 1;
+                        unicodeEncoding = TruffleString.Encoding.ISO_8859_1;
+                    } else if (range.isSubsetOf(TruffleString.CodeRange.BMP)) {
+                        unicodeCharSize = 2;
+                        unicodeEncoding = TruffleString.Encoding.UTF_16;
+                    } else {
+                        unicodeCharSize = 4;
+                        unicodeEncoding = TruffleString.Encoding.UTF_32;
+                    }
+                    unicodeString = switchEncodingNode.execute(unicodeString, unicodeEncoding);
+                    unicodeByteLength = unicodeString.byteLength(unicodeEncoding);
+                    graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, unicodeByteLength / unicodeCharSize, unicodeByteLength, unicodeCharSize,
+                                    createGraalPyUnicodeObjectState(unicodeCharSize, isAscii, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED));
+                    registerNativeStorage(pythonContext, graalPyVarObject, graalPyVarObject.data, (int) graalPyVarObject.obItem);
+                    writeTruffleStringNode.write(graalPyVarObject.data, unicodeString, unicodeEncoding);
                 } else {
                     graalPyVarObject = GraalPyVarObject.createPyObject(initialRefCount, obType);
                 }
                 graalPyVarObject.setManagedObject(pythonObject);
 
-                PythonContext pythonContext = PythonContext.get(inliningTarget);
                 CApiContext cApiContext = pythonContext.getCApiContext();
                 long pointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(cApiContext);
                 if (LOGGER.isLoggable(Level.FINER)) {
@@ -3251,7 +3295,7 @@ public abstract class CApiTransitions {
 
             PythonContext context = PythonContext.get(inliningTarget);
             if (release) {
-               if (pythonObject instanceof PString stringObject && !stringObject.isMaterialized()) {
+                if (pythonObject instanceof PString stringObject && !stringObject.isMaterialized()) {
                     /*
                      * The native companion is about to be released, so materialization must not
                      * keep a view of GraalPyUnicodeObject.data.

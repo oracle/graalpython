@@ -44,20 +44,20 @@ package com.oracle.graal.python.builtins.objects.cext.capi;
 import java.lang.ref.WeakReference;
 import java.util.logging.Level;
 
-import com.oracle.graal.python.runtime.PythonContext.CApiState;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.nativeimage.PinnedObject;
 import org.graalvm.word.Pointer;
 import org.graalvm.word.WordFactory;
 
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.runtime.PythonContext;
+import com.oracle.graal.python.runtime.PythonContext.CApiState;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -81,8 +81,11 @@ public final class GraalPyVarObject {
     public long obRefcnt;
     public long obType;
     public long handleTableIndex; /* unused */
-    public long obSize;
-    public long obItem;
+    public long obSize; /* unicode: length */
+    public long obItem; /* unicode: byte_length */
+    public long hash; /* unicode-only */
+    public long state; /* unicode-only */
+    public long data; /* unicode-only */
 
 // public GraalPyVarObject(long gcNext, long gcPrev, long obRefcnt, long obType, long hti, long
 // obSize, long obItem) {
@@ -113,6 +116,7 @@ public final class GraalPyVarObject {
         throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
     }
 
+    @TruffleBoundary(allowInlining = true)
     private static <T> T allocate(Class<T> clazz) {
         try {
             return PinnedObject.allocateInstance(clazz);
@@ -131,6 +135,26 @@ public final class GraalPyVarObject {
             graalPyVarObject.obRefcnt = initialRefCnt;
             graalPyVarObject.obType = obType;
             graalPyVarObject.obSize = Double.doubleToRawLongBits(obFval);
+            return graalPyVarObject;
+        }
+        CompilerDirectives.transferToInterpreterAndInvalidate();
+        throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
+    }
+
+    @TruffleBoundary
+    public static GraalPyVarObject createPyUnicodeObject(long initialRefCnt, long obType, long length, long byteLength, long charSize, long state) {
+        if (!ImageInfo.inImageRuntimeCode()) {
+            throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
+        }
+        Object allocate = allocate(GraalPyVarObject.class);
+        if (allocate instanceof GraalPyVarObject graalPyVarObject) {
+            graalPyVarObject.obRefcnt = initialRefCnt;
+            graalPyVarObject.obType = obType;
+            graalPyVarObject.obSize = length;
+            graalPyVarObject.obItem = byteLength;
+            graalPyVarObject.hash = -1;
+            graalPyVarObject.state = state;
+            graalPyVarObject.data = NativeMemory.calloc(byteLength + charSize);
             return graalPyVarObject;
         }
         CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -184,6 +208,9 @@ public final class GraalPyVarObject {
                 long handleTableIndexOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("handleTableIndex"));
                 long obSizeOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("obSize"));
                 long obItemOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("obItem"));
+                long hashOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("hash"));
+                long stateOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("state"));
+                long dataOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("data"));
 
                 assert gcNextOffset + 8 == gcPrevOffset;
                 assert gcPrevOffset + 8 == obRefcntOffset;
@@ -191,6 +218,9 @@ public final class GraalPyVarObject {
                 assert obTypeOffset + 8 == handleTableIndexOffset;
                 assert handleTableIndexOffset + 8 == obSizeOffset;
                 assert obSizeOffset + 8 == obItemOffset;
+                assert obItemOffset + 8 == hashOffset;
+                assert hashOffset + 8 == stateOffset;
+                assert stateOffset + 8 == dataOffset;
 
                 if (!PInt.isIntRange(obRefcntOffset)) {
                     throw CompilerDirectives.shouldNotReachHere();
@@ -268,6 +298,7 @@ public final class GraalPyVarObject {
         managedObject = new WeakReference<>(managedObject);
     }
 
+    @TruffleBoundary(allowInlining = true)
     public long graalPyVarObjectToTaggedPointer(CApiContext context) {
         assert ImageInfo.inImageRuntimeCode();
         long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(this).rawValue();
