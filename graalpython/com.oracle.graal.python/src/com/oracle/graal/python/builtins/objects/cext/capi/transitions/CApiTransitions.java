@@ -1000,7 +1000,8 @@ public abstract class CApiTransitions {
         assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
         boolean isLoggable = LOGGER.isLoggable(Level.FINE);
         long rawPointer = HandlePointerConverter.pointerToStub(pointer);
-        if (GraalPyUnicodeObjectUtil.isGraalPyUnicodeObject(rawPointer)) {
+        // On Native Image, we use pinned objects for the unicode object's data as well. Those must not be free'd like off-heap memory. The GC will take care of it.
+        if (!ImageInfo.inImageRuntimeCode() && GraalPyUnicodeObjectUtil.isGraalPyUnicodeObject(rawPointer)) {
             if (!GraalPyUnicodeObjectUtil.isCompact(rawPointer)) {
                 if (isLoggable) {
                     LOGGER.fine(PythonUtils.formatJString("releasing native non-compact GraalPyUnicodeObject stub 0x%x", rawPointer));
@@ -1636,32 +1637,7 @@ public abstract class CApiTransitions {
                     if (!stringObject.isMaterialized()) {
                         throw CompilerDirectives.shouldNotReachHere("unmaterialized PString should already have a native unicode stub");
                     }
-                    TruffleString.Encoding unicodeEncoding;
-                    int unicodeCharSize;
-                    boolean isAscii = false;
-                    long unicodeByteLength;
-                    TruffleString unicodeString = stringObject.getMaterialized();
-                    TruffleString.CodeRange range = getCodeRangeNode.execute(unicodeString, PythonUtils.TS_ENCODING);
-                    if (range == TruffleString.CodeRange.ASCII) {
-                        isAscii = true;
-                        unicodeCharSize = 1;
-                        unicodeEncoding = TruffleString.Encoding.US_ASCII;
-                    } else if (range.isSubsetOf(TruffleString.CodeRange.LATIN_1)) {
-                        unicodeCharSize = 1;
-                        unicodeEncoding = TruffleString.Encoding.ISO_8859_1;
-                    } else if (range.isSubsetOf(TruffleString.CodeRange.BMP)) {
-                        unicodeCharSize = 2;
-                        unicodeEncoding = TruffleString.Encoding.UTF_16;
-                    } else {
-                        unicodeCharSize = 4;
-                        unicodeEncoding = TruffleString.Encoding.UTF_32;
-                    }
-                    unicodeString = switchEncodingNode.execute(unicodeString, unicodeEncoding);
-                    unicodeByteLength = unicodeString.byteLength(unicodeEncoding);
-                    graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, unicodeByteLength / unicodeCharSize, unicodeByteLength, unicodeCharSize,
-                                    createGraalPyUnicodeObjectState(unicodeCharSize, isAscii, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED));
-                    registerNativeStorage(pythonContext, graalPyVarObject, graalPyVarObject.data, (int) graalPyVarObject.obItem);
-                    writeTruffleStringNode.write(graalPyVarObject.data, unicodeString, unicodeEncoding);
+                    graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, codePointLengthNode.execute(stringObject.getMaterialized(), PythonUtils.TS_ENCODING));
                 } else {
                     graalPyVarObject = GraalPyVarObject.createPyObject(initialRefCount, obType);
                 }

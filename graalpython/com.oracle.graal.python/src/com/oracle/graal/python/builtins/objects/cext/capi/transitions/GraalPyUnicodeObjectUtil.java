@@ -98,7 +98,7 @@ public final class GraalPyUnicodeObjectUtil {
     }
 
     // Keep in sync with unicodeobject.c:GraalPyUnicodeObject_CreateState.
-    private static long createState(int charSize, boolean isAscii, int interned, boolean compact) {
+    public static long createState(int charSize, boolean isAscii, int interned, boolean compact) {
         assert (charSize & ~GRAALPY_UNICODE_KIND_MASK) == 0;
         return charSize | encodeAscii(isAscii) | encodeInterned(interned) | encodeCompact(compact);
     }

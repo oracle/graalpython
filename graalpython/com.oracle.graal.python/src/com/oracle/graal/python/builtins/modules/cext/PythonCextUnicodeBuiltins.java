@@ -122,6 +122,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.UnicodeObjectNodes.UnicodeAsWideCharNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.AllocateNativeObjectStubNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
@@ -903,20 +904,21 @@ public final class PythonCextUnicodeBuiltins {
             throw PRaiseNode.raiseStatic(null, MemoryError);
         }
         long size = nChars * charSize;
-        if (!PInt.isIntRange(size)) {
-            throw PRaiseNode.raiseStatic(null, MemoryError);
-        }
         // the extra 'charSize' accounts for the NUL char
         long extraSize = size + charSize;
+        if (!PInt.isIntRange(extraSize)) {
+            throw PRaiseNode.raiseStatic(null, MemoryError);
+        }
         PString s = PFactory.createString(PythonLanguage.get(null), null);
         long initialRefCount = FirstToNativeNode.getInitialRefcnt(true, false);
         if (ImageInfo.inImageRuntimeCode()) {
             PythonContext context = PythonContext.get(null);
             PythonBuiltinClass clazz = context.lookupType(PythonBuiltinClassType.PString);
             long obType = PythonToNativeInternalNode.executeUncached(clazz, true);
-            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, nChars, size, charSize,
-                            CApiTransitions.createGraalPyUnicodeObjectState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED));
-            CApiTransitions.registerNativeStorage(context, graalPyVarObject, graalPyVarObject.data, (int) graalPyVarObject.obItem);
+            // This always uses 'compact = false' because we cannot over-allocate pinned objects.
+            long unicodeState = GraalPyUnicodeObjectUtil.createState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, false);
+            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, (int) extraSize);
+
             graalPyVarObject.setManagedObject(s);
             long taggedPointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(context.getCApiContext());
             s.setNativePointer(taggedPointer);

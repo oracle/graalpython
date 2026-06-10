@@ -44,7 +44,7 @@ package com.oracle.graal.python.builtins.objects.cext.capi;
 import java.lang.ref.WeakReference;
 import java.util.logging.Level;
 
-import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.nativeimage.PinnedObject;
 import org.graalvm.word.Pointer;
@@ -65,7 +65,7 @@ import com.oracle.truffle.api.TruffleLogger;
 
 import sun.misc.Unsafe;
 
-public final class GraalPyVarObject {
+public final class GraalPyVarObject implements CApiNativeStub {
 
     private static final TruffleLogger LOGGER = CApiContext.getLogger(GraalPyVarObject.class);
 
@@ -74,6 +74,7 @@ public final class GraalPyVarObject {
      * from Java and may be removed which results in an incompatible layout.
      */
     public Object managedObject;
+    public long[] jdata; /* unicode-only: ref to pinned unicode data array */
     public GraalPyVarObject next;
     public GraalPyVarObject prev;
     public long gcNext;
@@ -82,9 +83,10 @@ public final class GraalPyVarObject {
     public long obType;
     public long handleTableIndex; /* unused */
     public long obSize; /* unicode: length */
-    public long obItem; /* unicode: byte_length */
-    public long hash; /* unicode-only */
+    public long obItem; /* unicode: hash */
     public long state; /* unicode-only */
+    public long utf8Length; /* unicode-only */
+    public long utf8; /* unicode-only */
     public long data; /* unicode-only */
 
 // public GraalPyVarObject(long gcNext, long gcPrev, long obRefcnt, long obType, long hti, long
@@ -125,6 +127,15 @@ public final class GraalPyVarObject {
         }
     }
 
+    @TruffleBoundary(allowInlining = true)
+    private static long[] allocateLongArray(int n) {
+        try {
+            return (long[]) PinnedObject.allocateArray(long.class, n);
+        } catch (InstantiationException e) {
+            throw CompilerDirectives.shouldNotReachHere();
+        }
+    }
+
     @TruffleBoundary
     public static GraalPyVarObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
         if (!ImageInfo.inImageRuntimeCode()) {
@@ -142,7 +153,7 @@ public final class GraalPyVarObject {
     }
 
     @TruffleBoundary
-    public static GraalPyVarObject createPyUnicodeObject(long initialRefCnt, long obType, long length, long byteLength, long charSize, long state) {
+    public static GraalPyVarObject createPyUnicodeObject(long initialRefCnt, long obType, long length) {
         if (!ImageInfo.inImageRuntimeCode()) {
             throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
         }
@@ -151,10 +162,27 @@ public final class GraalPyVarObject {
             graalPyVarObject.obRefcnt = initialRefCnt;
             graalPyVarObject.obType = obType;
             graalPyVarObject.obSize = length;
-            graalPyVarObject.obItem = byteLength;
-            graalPyVarObject.hash = -1;
+            return graalPyVarObject;
+        }
+        CompilerDirectives.transferToInterpreterAndInvalidate();
+        throw CompilerDirectives.shouldNotReachHere("expected " + GraalPyVarObject.class.getName() + " but was " + allocate.getClass().getName());
+    }
+
+    @TruffleBoundary
+    public static GraalPyVarObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, int dataLength) {
+        if (!ImageInfo.inImageRuntimeCode()) {
+            throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
+        }
+        Object allocate = allocate(GraalPyVarObject.class);
+        if (allocate instanceof GraalPyVarObject graalPyVarObject) {
+            // graalPyVarObject.jdata = GraalPyVarObject.allocateLongArray((int) (byteLength + charSize + Long.BYTES - 1) / Long.BYTES);
+            graalPyVarObject.jdata = GraalPyVarObject.allocateLongArray((dataLength + Long.BYTES - 1) / Long.BYTES);
+            graalPyVarObject.obRefcnt = initialRefCnt;
+            graalPyVarObject.obType = obType;
+            graalPyVarObject.obSize = length;
+            graalPyVarObject.obItem = -1; // hash
             graalPyVarObject.state = state;
-            graalPyVarObject.data = NativeMemory.calloc(byteLength + charSize);
+            graalPyVarObject.data = PinnedObject.addressOfPinnedArrayElement(graalPyVarObject.jdata, 0).rawValue();
             return graalPyVarObject;
         }
         CompilerDirectives.transferToInterpreterAndInvalidate();
