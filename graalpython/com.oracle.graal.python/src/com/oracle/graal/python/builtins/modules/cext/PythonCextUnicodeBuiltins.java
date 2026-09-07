@@ -915,9 +915,12 @@ public final class PythonCextUnicodeBuiltins {
             PythonContext context = PythonContext.get(null);
             PythonBuiltinClass clazz = context.lookupType(PythonBuiltinClassType.PString);
             long obType = PythonToNativeInternalNode.executeUncached(clazz, true);
-            // This always uses 'compact = false' because we cannot over-allocate pinned objects.
-            long unicodeState = GraalPyUnicodeObjectUtil.createState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, false);
-            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, (int) extraSize);
+            /*
+             * Handle-space Unicode objects use the data field even for logically compact storage,
+             * so the pinned array does not need to be adjacent to the native companion.
+             */
+            long unicodeState = GraalPyUnicodeObjectUtil.createState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, true);
+            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, extraSize);
 
             graalPyVarObject.setManagedObject(s);
             long taggedPointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(context.getCApiContext());
@@ -1298,7 +1301,12 @@ public final class PythonCextUnicodeBuiltins {
                 TruffleString utf8Str = encodeNativeStringNode.execute(UTF_8, s, T_STRICT);
                 int iLen = utf8Str.byteLength(UTF_8);
                 len = iLen;
-                mem = NativeMemory.malloc(iLen + 1);
+                if (ImageInfo.inImageRuntimeCode()) {
+                    assert s.nativeCompanion != null;
+                    mem = s.nativeCompanion.allocateUnicodeUtf8((long) iLen + 1);
+                } else {
+                    mem = NativeMemory.malloc(iLen + 1);
+                }
                 NativeMemory.writeByte(mem + len, (byte) 0);
                 copyToNativeMemoryNode.execute(utf8Str, 0, mem, 0, iLen, UTF_8);
                 writeTruffleStringNode.write(mem, utf8Str, UTF_8);
@@ -1511,7 +1519,13 @@ public final class PythonCextUnicodeBuiltins {
             assert HandlePointerConverter.pointsToPyHandleSpace(taggedPointer);
             long rawPointer = HandlePointerConverter.pointerToStub(taggedPointer);
             long hash = CStructAccess.readLongField(rawPointer, CFields.GraalPyUnicodeObject__hash);
-            long data = NativeMemory.malloc(dataSize);
+            long data;
+            if (ImageInfo.inImageRuntimeCode()) {
+                assert stringObject.nativeCompanion != null;
+                data = stringObject.nativeCompanion.allocateUnicodeData(dataSize);
+            } else {
+                data = NativeMemory.malloc(dataSize);
+            }
 
             // unicode object may have been interned already
             int interned = GraalPyUnicodeObjectUtil.getInterned(rawPointer);

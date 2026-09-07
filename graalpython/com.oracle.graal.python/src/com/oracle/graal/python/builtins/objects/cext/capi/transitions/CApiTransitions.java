@@ -1000,7 +1000,7 @@ public abstract class CApiTransitions {
         assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
         boolean isLoggable = LOGGER.isLoggable(Level.FINE);
         long rawPointer = HandlePointerConverter.pointerToStub(pointer);
-        // On Native Image, we use pinned objects for the unicode object's data as well. Those must not be free'd like off-heap memory. The GC will take care of it.
+        // Native Image Unicode buffers are pinned arrays owned by the native companion.
         if (!ImageInfo.inImageRuntimeCode() && GraalPyUnicodeObjectUtil.isGraalPyUnicodeObject(rawPointer)) {
             if (!GraalPyUnicodeObjectUtil.isCompact(rawPointer)) {
                 if (isLoggable) {
@@ -2751,6 +2751,9 @@ public abstract class CApiTransitions {
                     pythonObject = (PythonObject) GraalPyVarObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
                 } else {
                     int idx = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
+                    if (idx == 0) {
+                        return null;
+                    }
                     CApiNativeStub reference = nativeStubLookupGet(handleContext, pointer, idx);
                     if (reference instanceof PythonObject) {
                         pythonObject = (PythonObject) reference;
@@ -2758,12 +2761,7 @@ public abstract class CApiTransitions {
                         pythonObject = pythonObjectReference.get();
                     } else {
                         assert reference == null;
-                        /*
-                         * This should really not happen since it most likely means that we accessed
-                         * free'd memory to read the handle table index.
-                         */
-                        CompilerDirectives.transferToInterpreterAndInvalidate();
-                        throw CompilerDirectives.shouldNotReachHere("reference was freed: " + Long.toHexString(pointer));
+                        return null;
                     }
                 }
                 return pythonObject;
@@ -3340,6 +3338,9 @@ public abstract class CApiTransitions {
                  */
                 if (keepInGcList) {
                     nativeCompanion.makeWeakReferent();
+                    if (nativeCompanion.obRefcnt == MANAGED_REFCNT) {
+                        CApiTransitions.keepAliveListRemove(context.handleContext, nativeCompanion);
+                    }
                 } else {
                     if (nativeCompanion.gcNext != 0) {
                         assert (GetTypeFlagsNode.executeUncached(GetClassNode.executeUncached(nativeCompanion.managedObject)) & TypeFlags.HAVE_GC) != 0;
@@ -3348,6 +3349,15 @@ public abstract class CApiTransitions {
                     CApiTransitions.keepAliveListRemove(context.handleContext, nativeCompanion);
                 }
                 assert !nativeCompanion.isStrongReference();
+            } else if (!setStrong && !keepInGcList && nativeCompanion.next != null) {
+                /*
+                 * A GC cycle may have made the referent weak while native references still kept
+                 * the companion alive. Once those references are released, the refcount reaches
+                 * MANAGED_REFCNT and we can safely unlink the already untracked companion.
+                 */
+                assert nativeCompanion.gcNext == 0;
+                assert nativeCompanion.obRefcnt == MANAGED_REFCNT;
+                CApiTransitions.keepAliveListRemove(context.handleContext, nativeCompanion);
             }
         }
 

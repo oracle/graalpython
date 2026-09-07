@@ -75,6 +75,7 @@ public final class GraalPyVarObject implements CApiNativeStub {
      */
     public Object managedObject;
     public long[] jdata; /* unicode-only: ref to pinned unicode data array */
+    public long[] jutf8; /* unicode-only: ref to pinned UTF-8 data array */
     public GraalPyVarObject next;
     public GraalPyVarObject prev;
     public long gcNext;
@@ -136,6 +137,31 @@ public final class GraalPyVarObject implements CApiNativeStub {
         }
     }
 
+    private static int longArrayLength(long byteLength) {
+        assert byteLength > 0;
+        return Math.toIntExact((byteLength - 1) / Long.BYTES + 1);
+    }
+
+    private static long addressOfPinnedArray(long[] array) {
+        return PinnedObject.addressOfPinnedArrayElement(array, 0).rawValue();
+    }
+
+    @TruffleBoundary
+    public long allocateUnicodeData(long byteLength) {
+        assert ImageInfo.inImageRuntimeCode();
+        assert jdata == null;
+        jdata = allocateLongArray(longArrayLength(byteLength));
+        return addressOfPinnedArray(jdata);
+    }
+
+    @TruffleBoundary
+    public long allocateUnicodeUtf8(long byteLength) {
+        assert ImageInfo.inImageRuntimeCode();
+        assert jutf8 == null;
+        jutf8 = allocateLongArray(longArrayLength(byteLength));
+        return addressOfPinnedArray(jutf8);
+    }
+
     @TruffleBoundary
     public static GraalPyVarObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
         if (!ImageInfo.inImageRuntimeCode()) {
@@ -162,6 +188,7 @@ public final class GraalPyVarObject implements CApiNativeStub {
             graalPyVarObject.obRefcnt = initialRefCnt;
             graalPyVarObject.obType = obType;
             graalPyVarObject.obSize = length;
+            graalPyVarObject.obItem = -1; // hash
             return graalPyVarObject;
         }
         CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -169,20 +196,18 @@ public final class GraalPyVarObject implements CApiNativeStub {
     }
 
     @TruffleBoundary
-    public static GraalPyVarObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, int dataLength) {
+    public static GraalPyVarObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, long dataLength) {
         if (!ImageInfo.inImageRuntimeCode()) {
             throw CompilerDirectives.shouldNotReachHere("GraalPyVarObject is only for usage on Native Image");
         }
         Object allocate = allocate(GraalPyVarObject.class);
         if (allocate instanceof GraalPyVarObject graalPyVarObject) {
-            // graalPyVarObject.jdata = GraalPyVarObject.allocateLongArray((int) (byteLength + charSize + Long.BYTES - 1) / Long.BYTES);
-            graalPyVarObject.jdata = GraalPyVarObject.allocateLongArray((dataLength + Long.BYTES - 1) / Long.BYTES);
             graalPyVarObject.obRefcnt = initialRefCnt;
             graalPyVarObject.obType = obType;
             graalPyVarObject.obSize = length;
             graalPyVarObject.obItem = -1; // hash
             graalPyVarObject.state = state;
-            graalPyVarObject.data = PinnedObject.addressOfPinnedArrayElement(graalPyVarObject.jdata, 0).rawValue();
+            graalPyVarObject.data = graalPyVarObject.allocateUnicodeData(dataLength);
             return graalPyVarObject;
         }
         CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -236,8 +261,9 @@ public final class GraalPyVarObject implements CApiNativeStub {
                 long handleTableIndexOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("handleTableIndex"));
                 long obSizeOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("obSize"));
                 long obItemOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("obItem"));
-                long hashOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("hash"));
                 long stateOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("state"));
+                long utf8LengthOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("utf8Length"));
+                long utf8Offset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("utf8"));
                 long dataOffset = unsafe.objectFieldOffset(GraalPyVarObject.class.getField("data"));
 
                 assert gcNextOffset + 8 == gcPrevOffset;
@@ -246,9 +272,10 @@ public final class GraalPyVarObject implements CApiNativeStub {
                 assert obTypeOffset + 8 == handleTableIndexOffset;
                 assert handleTableIndexOffset + 8 == obSizeOffset;
                 assert obSizeOffset + 8 == obItemOffset;
-                assert obItemOffset + 8 == hashOffset;
-                assert hashOffset + 8 == stateOffset;
-                assert stateOffset + 8 == dataOffset;
+                assert obItemOffset + 8 == stateOffset;
+                assert stateOffset + 8 == utf8LengthOffset;
+                assert utf8LengthOffset + 8 == utf8Offset;
+                assert utf8Offset + 8 == dataOffset;
 
                 if (!PInt.isIntRange(obRefcntOffset)) {
                     throw CompilerDirectives.shouldNotReachHere();

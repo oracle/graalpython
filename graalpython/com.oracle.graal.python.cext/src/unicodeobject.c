@@ -15680,7 +15680,7 @@ void* GraalPyUnicode_NONCOMPACT_DATA(PyObject* op) {
 
 void* GraalPyUnicode_COMPACT_DATA(PyObject* op) {
     if (points_to_py_handle_space(op)) {
-        return _Py_STATIC_CAST(void*, GraalpyUnicodeObject_EnsureNativeData(op) + 1);
+        return GraalpyUnicodeObject_EnsureNativeData(op)->data;
     }
     if (PyUnicode_IS_ASCII(op)) {
         return _Py_STATIC_CAST(void*, (_PyASCIIObject_CAST(op) + 1));
