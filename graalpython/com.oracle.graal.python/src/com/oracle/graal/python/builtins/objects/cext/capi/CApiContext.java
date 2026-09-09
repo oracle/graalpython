@@ -376,7 +376,7 @@ public final class CApiContext {
 
         this.nativeCAPISymbols = new NativeFunctionPointer[NativeCAPISymbol.values().length];
         this.nativeLibraryLocator = locator;
-        this.obRefcntOffset = GraalPyVarObject.init(context);
+        this.obRefcntOffset = PinnedGraalPyObject.init(context);
 
         // initialize singleton native pointers array
         singletonNativePtrs = new long[CONTEXT_INSENSITIVE_SINGLETONS.length];
@@ -1015,6 +1015,7 @@ public final class CApiContext {
                 boolean prevAllowSideEffects = safepoint.setAllowSideEffects(false);
                 try {
                     CApiContext cApiContext = loadCApi(node, context, name, path, reason);
+                    PinnedGraalPyObject.verify(context);
                     assert context.getCApiState() == PythonContext.CApiState.INITIALIZING;
                     initializeThreadStateCurrentForAttachedThreads(context);
                     CApiTransitions.initializeReferenceQueuePolling(context.handleContext);
@@ -1040,7 +1041,6 @@ public final class CApiContext {
                 initLock.unlock();
             }
         }
-        GraalPyVarObject.verify();
         return context.getCApiContext();
     }
 

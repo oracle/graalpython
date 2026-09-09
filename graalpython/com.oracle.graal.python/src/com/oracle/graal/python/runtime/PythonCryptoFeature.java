@@ -42,13 +42,14 @@ package com.oracle.graal.python.runtime;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Modifier;
 import java.security.Security;
 
 import org.graalvm.nativeimage.hosted.Feature;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
 
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 
 public final class PythonCryptoFeature implements Feature {
 
@@ -66,12 +67,18 @@ public final class PythonCryptoFeature implements Feature {
         registerHkdfReflection();
         registerOptionalBouncyCastleSupport();
         /*
-         * All fields of GraalPyVarObject may be accessed from C extensions via offsets. We
-         * register them for reflective access to ensure that they are preserved even if there
-         * is no direct access in Java code.
+         * All fields of the pinned native companion layouts may be accessed from C extensions. We
+         * register the classes and their declared fields for reflective access to ensure that they
+         * are preserved even if there is no direct access in Java code. The abstract Unicode
+         * projection is registered for its fields but cannot be instantiated.
          */
-        RuntimeReflection.register(GraalPyVarObject.class.getFields());
-        RuntimeReflection.registerForReflectiveInstantiation(GraalPyVarObject.class);
+        for (Class<?> clazz : PinnedGraalPyObject.getNativeImageLayoutClasses()) {
+            RuntimeReflection.register(clazz);
+            RuntimeReflection.register(clazz.getDeclaredFields());
+            if (!Modifier.isAbstract(clazz.getModifiers())) {
+                RuntimeReflection.registerForReflectiveInstantiation(clazz);
+            }
+        }
     }
 
     private static void registerHkdfReflection() {

@@ -90,7 +90,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObject
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.NativeCAPISymbol;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitionsFactory.AllocateNativeObjectStubNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitionsFactory.FirstToNativeNodeGen;
@@ -214,7 +214,7 @@ public abstract class CApiTransitions {
             nativeStubLookupFreeStack.pushRange(FIRST_VALID_INDEX, DEFAULT_CAPACITY);
             nativeTypeLookup = new IdReference<?>[DEFAULT_CAPACITY];
 
-            GraalPyVarObject head = new GraalPyVarObject();
+            PinnedGraalPyObject head = new PinnedGraalPyObject();
             head.prev = head;
             head.next = head;
             keepAliveListHead = head;
@@ -229,7 +229,7 @@ public abstract class CApiTransitions {
         private final HashMap<Long, CApiNativeStub> nativeStubLookupShadowTable;
         public CApiNativeStub[] nativeStubLookup;
         public final HandleStack nativeStubLookupFreeStack;
-        public final GraalPyVarObject keepAliveListHead;
+        public final PinnedGraalPyObject keepAliveListHead;
 
         public final Set<NativeStorageReference> nativeStorageReferences = new HashSet<>();
         public final Set<PyCapsuleReference> pyCapsuleReferences = new HashSet<>();
@@ -855,7 +855,7 @@ public abstract class CApiTransitions {
                 }
                 CApiContext cApiContext = context.getCApiContext();
                 if (ImageInfo.inImageRuntimeCode()) {
-                    GraalPyVarObject nativeCompanion = GraalPyVarObject.fromTaggedPointer(cApiContext, nativePointer);
+                    PinnedGraalPyObject nativeCompanion = PinnedGraalPyObject.fromTaggedPointer(cApiContext, nativePointer);
                     if (nativeCompanion.isStrongReference()) {
                         assert nativeCompanion.managedObject != null;
                         freeNativeStub(cApiContext, nativePointer, false);
@@ -1031,7 +1031,7 @@ public abstract class CApiTransitions {
                 LOGGER.fine(PythonUtils.formatJString("releasing native object stub 0x%x", rawPointer));
             }
             if (ImageInfo.inImageRuntimeCode()) {
-                GraalPyVarObject graalPyVarObject = GraalPyVarObject.fromTaggedPointer(cApiContext, pointer);
+                PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.fromTaggedPointer(cApiContext, pointer);
                 assert graalPyVarObject.isStrongReference();
                 CApiTransitions.keepAliveListRemove(cApiContext.getContext().handleContext, graalPyVarObject);
                 graalPyVarObject.managedObject = null;
@@ -1074,13 +1074,13 @@ public abstract class CApiTransitions {
         HandleContext handleContext = context.handleContext;
 
         if (ImageInfo.inImageRuntimeCode()) {
-            GraalPyVarObject head = handleContext.keepAliveListHead;
+            PinnedGraalPyObject head = handleContext.keepAliveListHead;
             while (head.next != head) {
-                GraalPyVarObject nativeCompanion = head.next;
+                PinnedGraalPyObject nativeCompanion = head.next;
                 // Unlink the native GC entry before releasing the Java root. The referent may
                 // already be weak or collected, so derive the pointer from the companion itself.
                 if (nativeCompanion.gcNext != 0) {
-                    GCListRemoveNode.executeOpUncached(nativeCompanion.graalPyVarObjectToTaggedPointer(context.getCApiContext()));
+                    GCListRemoveNode.executeOpUncached(nativeCompanion.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext()));
                 }
                 keepAliveListRemove(handleContext, nativeCompanion);
                 nativeCompanion.managedObject = null;
@@ -1392,14 +1392,14 @@ public abstract class CApiTransitions {
         return idx;
     }
 
-    public static void keepAliveListPut(HandleContext context, GraalPyVarObject value) {
+    public static void keepAliveListPut(HandleContext context, PinnedGraalPyObject value) {
         assert ImageInfo.inImageRuntimeCode() : "keep alive list is only used on Native Image";
         if (LOGGER.isLoggable(Level.FINER)) {
-            LOGGER.finer(PythonUtils.formatJString("Putting GraalPyVarObject 0x%x into keep-alive list",
-                            value.graalPyVarObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
+            LOGGER.finer(PythonUtils.formatJString("Putting pinned native companion 0x%x into keep-alive list",
+                            value.pinnedGraalPyObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
         }
         assert context.keepAliveListHead != null;
-        GraalPyVarObject tail = context.keepAliveListHead.prev;
+        PinnedGraalPyObject tail = context.keepAliveListHead.prev;
         assert tail.next == context.keepAliveListHead;
         value.next = tail.next;
         tail.next = value;
@@ -1407,13 +1407,13 @@ public abstract class CApiTransitions {
         context.keepAliveListHead.prev = value;
     }
 
-    private static void keepAliveListRemove(HandleContext context, GraalPyVarObject value) {
+    private static void keepAliveListRemove(HandleContext context, PinnedGraalPyObject value) {
         assert ImageInfo.inImageRuntimeCode() : "keep alive list is only used on Native Image";
         assert PInt.isIntRange(value.handleTableIndex);
 
         if (LOGGER.isLoggable(Level.FINER)) {
-            LOGGER.finer(PythonUtils.formatJString("Removing GraalPyVarObject 0x%x from keep-alive list",
-                            value.graalPyVarObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
+            LOGGER.finer(PythonUtils.formatJString("Removing pinned native companion 0x%x from keep-alive list",
+                            value.pinnedGraalPyObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
         }
 
         value.prev.next = value.next;
@@ -1580,11 +1580,11 @@ public abstract class CApiTransitions {
             if (ImageInfo.inImageRuntimeCode()) {
                 PythonContext context = PythonContext.get(null);
                 long obType = PythonToNativeInternalNode.executeUncached(EnsurePythonObjectNode.executeUncached(context, type), true);
-                GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyObject(initialRefCount, obType);
+                PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.createPyObject(initialRefCount, obType);
                 graalPyVarObject.setSpecialSingleton(singletonObject);
-                long pointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(context.getCApiContext());
+                long pointer = graalPyVarObject.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext());
                 if (LOGGER.isLoggable(Level.FINER)) {
-                    LOGGER.finer(PythonUtils.formatJString("Creating GraalPyVarObject 0x%x for special singleton %s", pointer, singletonObject));
+                    LOGGER.finer(PythonUtils.formatJString("Creating pinned native companion 0x%x for special singleton %s", pointer, singletonObject));
                 }
                 /*
                  * If we need a strong ref, we need to explicitly keep the native companion object
@@ -1621,32 +1621,32 @@ public abstract class CApiTransitions {
             if (ImageInfo.inImageRuntimeCode()) {
                 PythonContext pythonContext = PythonContext.get(inliningTarget);
                 long obType = toNative.execute(type);
-                GraalPyVarObject graalPyVarObject;
+                PinnedGraalPyObject graalPyVarObject;
                 if (isVarObjectProfile.profile(inliningTarget, pythonObject instanceof PTuple)) {
                     SequenceStorage sequenceStorage = ((PTuple) pythonObject).getSequenceStorage();
                     long obItemPtr = NULLPTR;
                     if (sequenceStorage instanceof NativeSequenceStorage nativeSequenceStorage) {
                         obItemPtr = nativeSequenceStorage.getPtr();
                     }
-                    graalPyVarObject = GraalPyVarObject.createPyVarObject(initialRefCount, obType, sequenceStorage.length(), obItemPtr);
+                    graalPyVarObject = PinnedGraalPyObject.createPyVarObject(initialRefCount, obType, sequenceStorage.length(), obItemPtr);
                 } else if (isFloatObjectProfile.profile(inliningTarget, pythonObject instanceof PFloat)) {
                     double fval = ((PFloat) pythonObject).getValue();
-                    graalPyVarObject = GraalPyVarObject.createPyFloatObject(initialRefCount, obType, fval);
+                    graalPyVarObject = PinnedGraalPyObject.createPyFloatObject(initialRefCount, obType, fval);
                 } else if (isStringObjectProfile.profile(inliningTarget, pythonObject instanceof PString)) {
                     PString stringObject = (PString) pythonObject;
                     if (!stringObject.isMaterialized()) {
                         throw CompilerDirectives.shouldNotReachHere("unmaterialized PString should already have a native unicode stub");
                     }
-                    graalPyVarObject = GraalPyVarObject.createPyUnicodeObject(initialRefCount, obType, codePointLengthNode.execute(stringObject.getMaterialized(), PythonUtils.TS_ENCODING));
+                    graalPyVarObject = PinnedGraalPyObject.createPyUnicodeObject(initialRefCount, obType, codePointLengthNode.execute(stringObject.getMaterialized(), PythonUtils.TS_ENCODING));
                 } else {
-                    graalPyVarObject = GraalPyVarObject.createPyObject(initialRefCount, obType);
+                    graalPyVarObject = PinnedGraalPyObject.createPyObject(initialRefCount, obType);
                 }
                 graalPyVarObject.setManagedObject(pythonObject);
 
                 CApiContext cApiContext = pythonContext.getCApiContext();
-                long pointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(cApiContext);
+                long pointer = graalPyVarObject.pinnedGraalPyObjectToTaggedPointer(cApiContext);
                 if (LOGGER.isLoggable(Level.FINER)) {
-                    LOGGER.finer(PythonUtils.formatJString("Creating GraalPyVarObject 0x%x for object %s", pointer, pythonObject));
+                    LOGGER.finer(PythonUtils.formatJString("Creating pinned native companion 0x%x for object %s", pointer, pythonObject));
                 }
                 if (initialRefCount > MANAGED_REFCNT) {
                     /*
@@ -2460,7 +2460,7 @@ public abstract class CApiTransitions {
                     return HandlePointerConverter.pointerToDouble(pointer);
                 }
                 if (ImageInfo.inImageRuntimeCode()) {
-                    result = GraalPyVarObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
+                    result = PinnedGraalPyObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
                 } else {
                     int idx = CStructAccess.readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
                     CApiNativeStub reference = nativeStubLookupGet(handleContext, pointer, idx);
@@ -2662,7 +2662,7 @@ public abstract class CApiTransitions {
                     return HandlePointerConverter.pointerToDouble(pointer);
                 }
                 if (ImageInfo.inImageRuntimeCode()) {
-                    pythonAbstractObject = GraalPyVarObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
+                    pythonAbstractObject = PinnedGraalPyObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
                 } else {
                     int idx = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
                     CApiNativeStub reference = nativeStubLookupGet(handleContext, pointer, idx);
@@ -2748,7 +2748,7 @@ public abstract class CApiTransitions {
                 }
                 PythonObject pythonObject;
                 if (ImageInfo.inImageRuntimeCode()) {
-                    pythonObject = (PythonObject) GraalPyVarObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
+                    pythonObject = (PythonObject) PinnedGraalPyObject.loadManagedObject(pythonContext.getCApiContext(), pointer);
                 } else {
                     int idx = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
                     if (idx == 0) {
@@ -3180,7 +3180,7 @@ public abstract class CApiTransitions {
 
             if (ImageInfo.inImageCode()) {
                 PythonContext context = PythonContext.get(inliningTarget);
-                GraalPyVarObject nativeCompanion = GraalPyVarObject.fromTaggedPointer(context.getCApiContext(), taggedPointer);
+                PinnedGraalPyObject nativeCompanion = PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), taggedPointer);
                 handleNativeCompanion(inliningTarget, context, nativeCompanion, taggedPointer,
                                 setStrong, keepInGcList, isLoggable,
                                 getClassNode, getTypeFlagsNode, gcTrackNode, gcListRemoveNode);
@@ -3302,14 +3302,14 @@ public abstract class CApiTransitions {
             }
         }
 
-        static void handleNativeCompanion(Node inliningTarget, PythonContext context, GraalPyVarObject nativeCompanion, long taggedPointer,
+        static void handleNativeCompanion(Node inliningTarget, PythonContext context, PinnedGraalPyObject nativeCompanion, long taggedPointer,
                         boolean setStrong, boolean keepInGcList, boolean isLoggable,
                         GetPythonObjectClassNode getClassNode,
                         GetTypeFlagsNode getTypeFlagsNode,
                         PyObjectGCTrackNode gcTrackNode,
                         GCListRemoveNode gcListRemoveNode) {
             assert ImageInfo.inImageCode();
-            assert nativeCompanion.graalPyVarObjectToTaggedPointer(context.getCApiContext()) == taggedPointer;
+            assert nativeCompanion.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext()) == taggedPointer;
 
             boolean isStrong = nativeCompanion.isStrongReference();
             if (setStrong && !isStrong) {

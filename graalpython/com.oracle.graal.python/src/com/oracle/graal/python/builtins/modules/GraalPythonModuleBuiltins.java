@@ -107,7 +107,7 @@ import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
 import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper.ToNativeStorageNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
@@ -1408,7 +1408,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
                 if (object instanceof PythonObject pythonObject) {
                     assert HandlePointerConverter.pointsToPyHandleSpace(pythonObject.getNativePointer());
                     PythonContext context = PythonContext.get(null);
-                    assert GraalPyVarObject.fromTaggedPointer(context.getCApiContext(), pythonObject.getNativePointer()) != null;
+                    assert PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), pythonObject.getNativePointer()) != null;
                     return pythonObject.getNativePointer();
                 }
                 return NativeMemory.NULLPTR;
@@ -1436,7 +1436,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
                 if (!(arg instanceof Long l)) {
                     throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
                 }
-                GraalPyVarObject graalPyVarObject = GraalPyVarObject.fromTaggedPointer(context.getCApiContext(), l);
+                PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), l);
                 return graalPyVarObject.isStrongReference();
             }
             if (!(arg instanceof Integer id)) {

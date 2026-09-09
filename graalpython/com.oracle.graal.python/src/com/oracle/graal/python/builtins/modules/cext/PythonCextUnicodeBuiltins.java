@@ -118,7 +118,7 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.UnicodeObjectNodes.UnicodeAsWideCharNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
@@ -920,13 +920,13 @@ public final class PythonCextUnicodeBuiltins {
              * so the pinned array does not need to be adjacent to the native companion.
              */
             long unicodeState = GraalPyUnicodeObjectUtil.createState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, true);
-            GraalPyVarObject graalPyVarObject = GraalPyVarObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, extraSize);
+            PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, extraSize);
 
             graalPyVarObject.setManagedObject(s);
-            long taggedPointer = graalPyVarObject.graalPyVarObjectToTaggedPointer(context.getCApiContext());
+            long taggedPointer = graalPyVarObject.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext());
             s.setNativePointer(taggedPointer);
 //            if (LOGGER.isLoggable(Level.FINER)) {
-//                LOGGER.finer(PythonUtils.formatJString("Creating GraalPyVarObject 0x%x for object %s", taggedPointer, pythonObject));
+//                LOGGER.finer(PythonUtils.formatJString("Creating pinned native companion 0x%x for object %s", taggedPointer, pythonObject));
 //            }
             assert initialRefCount > MANAGED_REFCNT;
             /*

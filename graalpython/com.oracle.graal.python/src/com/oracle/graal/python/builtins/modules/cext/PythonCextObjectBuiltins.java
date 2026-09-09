@@ -92,7 +92,7 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.GraalPyVarObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
@@ -198,7 +198,7 @@ public abstract class PythonCextObjectBuiltins {
             assert !HandlePointerConverter.pointsToPyIntHandle(pointer);
             assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
             assert CApiTransitions.readNativeRefCount(HandlePointerConverter.pointerToStub(pointer)) == refCount;
-            assert GraalPyVarObject.verifyRefcount(pointer, refCount);
+            assert PinnedGraalPyObject.verifyRefcount(pointer, refCount);
             // refcounting on an immortal object should be a NOP
             assert refCount != PythonObject.IMMORTAL_REFCNT;
             HandleContext handleContext = PythonContext.get(null).handleContext;
@@ -245,7 +245,7 @@ public abstract class PythonCextObjectBuiltins {
             HandleContext handleContext = PythonContext.get(inliningTarget).handleContext;
             for (int i = 0; i < resolved.length; i++) {
                 long refCount = CApiTransitions.readNativeRefCount(pointers[i]);
-                assert GraalPyVarObject.verifyRefcount(pointers[i], refCount);
+                assert PinnedGraalPyObject.verifyRefcount(pointers[i], refCount);
                 // refcounting on an immortal object should be a NOP
                 assert refCount != PythonObject.IMMORTAL_REFCNT;
                 int hti = CStructAccess.readIntField(pointers[i], CFields.GraalPyObject__handle_table_index__i);
