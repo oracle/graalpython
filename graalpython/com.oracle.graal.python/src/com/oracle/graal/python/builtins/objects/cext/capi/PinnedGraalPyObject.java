@@ -44,6 +44,12 @@ package com.oracle.graal.python.builtins.objects.cext.capi;
 import java.lang.ref.WeakReference;
 import java.util.logging.Level;
 
+import org.graalvm.nativeimage.ImageInfo;
+import org.graalvm.nativeimage.ImageSingletons;
+import org.graalvm.nativeimage.impl.PinnedObjectSupport;
+import org.graalvm.word.Pointer;
+import org.graalvm.word.WordFactory;
+
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
@@ -56,11 +62,6 @@ import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleLogger;
-
-import org.graalvm.nativeimage.ImageInfo;
-import org.graalvm.nativeimage.PinnedObject;
-import org.graalvm.word.Pointer;
-import org.graalvm.word.WordFactory;
 
 import sun.misc.Unsafe;
 
@@ -196,18 +197,14 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     @TruffleBoundary
     private static <T> T allocate(Class<T> clazz) {
         try {
-            return PinnedObject.allocateInstance(clazz);
+            return ImageSingletons.lookup(PinnedObjectSupport.class).allocateInstance(clazz);
         } catch (InstantiationException e) {
             throw CompilerDirectives.shouldNotReachHere(e);
         }
     }
 
     private static long[] allocateLongArray(int n) {
-        try {
-            return (long[]) PinnedObject.allocateArray(long.class, n);
-        } catch (InstantiationException e) {
-            throw new RuntimeException(e);
-        }
+        return (long[]) ImageSingletons.lookup(PinnedObjectSupport.class).newArray(long.class, n);
     }
 
     private static void checkImageRuntime() {
@@ -222,7 +219,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     private static long addressOfPinnedArray(long[] array) {
-        return PinnedObject.addressOfPinnedArrayElement(array, 0).rawValue();
+        return ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedArrayElement(array, 0).rawValue();
     }
 
     private static RuntimeException invalidUnicodeStorage(String message) {
@@ -412,7 +409,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     public long pinnedGraalPyObjectToTaggedPointer(CApiContext context) {
         assert ImageInfo.inImageRuntimeCode();
-        long pinnedObjectPointer = PinnedObject.addressOfPinnedObject(this).rawValue();
+        long pinnedObjectPointer = ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedObject(this).rawValue();
         return HandlePointerConverter.stubToPointer(pinnedObjectPointer + context.obRefcntOffset);
     }
 
