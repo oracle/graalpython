@@ -1000,7 +1000,8 @@ public abstract class CApiTransitions {
         assert !HandlePointerConverter.pointsToPyFloatHandle(pointer);
         boolean isLoggable = LOGGER.isLoggable(Level.FINE);
         long rawPointer = HandlePointerConverter.pointerToStub(pointer);
-        // Native Image Unicode buffers are pinned arrays owned by the native companion.
+        // Native Image Unicode buffers are owned by the native companion. Off-heap fallbacks are
+        // registered separately as NativeStorageReferences.
         if (!ImageInfo.inImageRuntimeCode() && GraalPyUnicodeObjectUtil.isGraalPyUnicodeObject(rawPointer)) {
             if (!GraalPyUnicodeObjectUtil.isCompact(rawPointer)) {
                 if (isLoggable) {

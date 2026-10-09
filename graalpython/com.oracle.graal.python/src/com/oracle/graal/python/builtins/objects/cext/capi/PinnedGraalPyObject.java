@@ -51,13 +51,16 @@ import org.graalvm.word.Pointer;
 import org.graalvm.word.WordFactory;
 
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeStorageReference;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.runtime.PythonContext;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -109,6 +112,19 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     private static final class PinnedGraalPyUnicodeObjectRefs extends PinnedGraalPyUnicodeObject {
+        /*-
+         * Stable states after buffer allocation (data and utf8 are native pointer fields):
+         *
+         * auxiliaryStorage       data    utf8    Retained buffer owners
+         * null                   0       0       none
+         * single owner           != 0    0       data
+         * single owner           0       != 0    UTF-8
+         * UnicodeBufferOwners    != 0    != 0    data and UTF-8
+         *
+         * Each owner is a pinned long[] or an off-heap NativeStorageReference. A single owner
+         * is stored directly; the pointer fields identify its role. The pair is allocated only
+         * for the second buffer, and its data/utf8 fields retain owners rather than addresses.
+         */
         private Object auxiliaryStorage;
 
         @TruffleBoundary
@@ -116,24 +132,22 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         public long allocateUnicodeData(long byteLength) {
             assert ImageInfo.inImageRuntimeCode();
             assert PythonContext.get(null).ownsGil();
-            long[] array = allocateLongArray(longArrayLength(byteLength));
             if (auxiliaryStorage == null) {
                 if (data != 0 || utf8 != 0) {
                     throw invalidUnicodeStorage("no storage but a Unicode buffer pointer is set");
                 }
-                auxiliaryStorage = array;
-            } else if (auxiliaryStorage instanceof long[] firstArray) {
-                if (data == 0 && utf8 != 0) {
-                    auxiliaryStorage = new UnicodeNativeStorage(array, firstArray);
-                } else {
+            } else if (isUnicodeBufferStorage(auxiliaryStorage)) {
+                if (data != 0 || utf8 == 0) {
                     throw invalidUnicodeStorage("data buffer was allocated more than once or the direct buffer role is invalid");
                 }
-            } else if (auxiliaryStorage instanceof UnicodeNativeStorage) {
+            } else if (auxiliaryStorage instanceof UnicodeBufferOwners) {
                 throw invalidUnicodeStorage("data buffer was allocated more than once");
             } else {
                 throw invalidUnicodeStorage("unknown auxiliary storage");
             }
-            data = addressOfPinnedArray(array);
+            Object storage = allocateUnicodeBuffer(byteLength);
+            auxiliaryStorage = auxiliaryStorage == null ? storage : new UnicodeBufferOwners(storage, auxiliaryStorage);
+            data = addressOfUnicodeBuffer(storage);
             return data;
         }
 
@@ -142,33 +156,66 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         public long allocateUnicodeUtf8(long byteLength) {
             assert ImageInfo.inImageRuntimeCode();
             assert PythonContext.get(null).ownsGil();
-            long[] array = allocateLongArray(longArrayLength(byteLength));
             if (auxiliaryStorage == null) {
                 if (data != 0 || utf8 != 0) {
                     throw invalidUnicodeStorage("no storage but a Unicode buffer pointer is set");
                 }
-                auxiliaryStorage = array;
-            } else if (auxiliaryStorage instanceof long[] firstArray) {
-                if (data != 0 && utf8 == 0) {
-                    auxiliaryStorage = new UnicodeNativeStorage(firstArray, array);
-                } else {
+            } else if (isUnicodeBufferStorage(auxiliaryStorage)) {
+                if (data == 0 || utf8 != 0) {
                     throw invalidUnicodeStorage("UTF-8 buffer was allocated more than once or the direct buffer role is invalid");
                 }
-            } else if (auxiliaryStorage instanceof UnicodeNativeStorage) {
+            } else if (auxiliaryStorage instanceof UnicodeBufferOwners) {
                 throw invalidUnicodeStorage("UTF-8 buffer was allocated more than once");
             } else {
                 throw invalidUnicodeStorage("unknown auxiliary storage");
             }
-            utf8 = addressOfPinnedArray(array);
+            Object storage = allocateUnicodeBuffer(byteLength);
+            auxiliaryStorage = auxiliaryStorage == null ? storage : new UnicodeBufferOwners(auxiliaryStorage, storage);
+            utf8 = addressOfUnicodeBuffer(storage);
             return utf8;
+        }
+
+        private Object allocateUnicodeBuffer(long byteLength) {
+            int arrayLength = longArrayLength(byteLength);
+            try {
+                return allocateLongArray(arrayLength);
+            } catch (UnsupportedOperationException e) {
+                /*
+                 * Native Image currently rejects large pinned arrays. Let the allocator decide:
+                 * its limit includes the array header and alignment and can be configured when
+                 * building the image.
+                 */
+                return allocateOffHeapUnicodeBuffer(byteLength);
+            }
+        }
+
+        @TruffleBoundary
+        private NativeStorageReference allocateOffHeapUnicodeBuffer(long byteLength) {
+            PythonContext context = PythonContext.get(null);
+            long pointer = NativeMemory.calloc(byteLength);
+            boolean registered = false;
+            try {
+                /*
+                 * Tie the buffer to the companion, which is kept alive while native references
+                 * exist. Byte storage needs no element count for cleanup. The existing queue
+                 * also frees outstanding allocations when the context is finalized.
+                 */
+                NativeStorageReference reference = CApiTransitions.registerNativeStorage(context, this, pointer, 0);
+                registered = true;
+                return reference;
+            } finally {
+                if (!registered) {
+                    NativeMemory.free(pointer);
+                }
+            }
         }
     }
 
-    private static final class UnicodeNativeStorage {
-        private final long[] data;
-        private final long[] utf8;
+    private static final class UnicodeBufferOwners {
+        private final Object data;
+        private final Object utf8;
 
-        private UnicodeNativeStorage(long[] data, long[] utf8) {
+        private UnicodeBufferOwners(Object data, Object utf8) {
             this.data = data;
             this.utf8 = utf8;
         }
@@ -220,6 +267,17 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     private static long addressOfPinnedArray(long[] array) {
         return ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedArrayElement(array, 0).rawValue();
+    }
+
+    private static boolean isUnicodeBufferStorage(Object storage) {
+        return storage instanceof long[] || storage instanceof NativeStorageReference;
+    }
+
+    private static long addressOfUnicodeBuffer(Object storage) {
+        if (storage instanceof long[] array) {
+            return addressOfPinnedArray(array);
+        }
+        return ((NativeStorageReference) storage).getPtr();
     }
 
     private static RuntimeException invalidUnicodeStorage(String message) {
