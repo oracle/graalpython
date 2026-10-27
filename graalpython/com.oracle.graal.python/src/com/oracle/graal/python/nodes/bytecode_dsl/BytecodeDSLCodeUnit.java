@@ -53,6 +53,7 @@ import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.bytecode.BytecodeConfig;
 import com.oracle.truffle.api.nodes.RootNode;
 import com.oracle.truffle.api.source.Source;
 import com.oracle.truffle.api.source.SourceSection;
@@ -64,6 +65,9 @@ import com.oracle.truffle.api.strings.TruffleString;
  * names. It doesn't contain the filename to make it easier to keep in native images.
  */
 public final class BytecodeDSLCodeUnit {
+    /** Configuration for initial compilation, deserialization, and execution bytecode serialization. */
+    public static final BytecodeConfig INITIAL_BYTECODE_CONFIG = BytecodeConfig.WITH_SOURCE;
+
     public final TruffleString name;
     public final TruffleString qualname;
 
@@ -126,7 +130,15 @@ public final class BytecodeDSLCodeUnit {
     public abstract static class BytecodeSupplier {
         public abstract PBytecodeDSLRootNode createRootNode(PythonLanguage language);
 
-        public abstract byte[] createSerializedBytecode(PythonLanguage language);
+        /**
+         * Returns {@link SerializedBytecode}, which contains both builder and execution bytecode
+         * payloads. Implementations that perform serialization should use the same serializer
+         * instance for both payloads.
+         */
+        public abstract SerializedBytecode createSerializedBytecode(PythonLanguage language);
+
+        public record SerializedBytecode(byte[] builderBytecode, byte[] executionBytecode) {
+        }
     }
 
     public BytecodeDSLCodeUnit withFlags(int flags) {
@@ -145,7 +157,7 @@ public final class BytecodeDSLCodeUnit {
         return rootNode;
     }
 
-    public byte[] getSerialized(PythonLanguage language) {
+    public BytecodeSupplier.SerializedBytecode getSerialized(PythonLanguage language) {
         CompilerAsserts.neverPartOfCompilation();
         return supplier.createSerializedBytecode(language);
     }

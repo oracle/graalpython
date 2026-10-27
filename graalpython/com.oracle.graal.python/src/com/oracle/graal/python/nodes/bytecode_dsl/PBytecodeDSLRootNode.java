@@ -509,11 +509,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             }
 
             @Override
-            public byte[] createSerializedBytecode(PythonLanguage rootLanguage) {
+            public SerializedBytecode createSerializedBytecode(PythonLanguage rootLanguage) {
                 try {
-                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                    createRootNode(rootLanguage).getRootNodes().serialize(new DataOutputStream(bytes), new MarshalModuleBuiltins.PBytecodeDSLSerializer(rootLanguage));
-                    return bytes.toByteArray();
+                    var nodes = createRootNode(rootLanguage).getRootNodes();
+                    var serializer = new MarshalModuleBuiltins.PBytecodeDSLSerializer(rootLanguage);
+                    ByteArrayOutputStream builderBytes = new ByteArrayOutputStream();
+                    nodes.serializeBuilderBytecode(new DataOutputStream(builderBytes), serializer);
+                    ByteArrayOutputStream executionBytes = new ByteArrayOutputStream();
+                    nodes.serializeExecutionBytecode(new DataOutputStream(executionBytes), BytecodeDSLCodeUnit.INITIAL_BYTECODE_CONFIG, serializer);
+                    return new SerializedBytecode(builderBytes.toByteArray(), executionBytes.toByteArray());
                 } catch (IOException e) {
                     throw shouldNotReachHere(e);
                 }

@@ -32,6 +32,7 @@ import static com.oracle.graal.python.builtins.modules.io.IONodes.T_READ;
 import static com.oracle.graal.python.builtins.modules.io.IONodes.T_READINTO;
 import static com.oracle.graal.python.builtins.modules.io.IONodes.T_WRITE;
 import static com.oracle.graal.python.nodes.StringLiterals.T_VERSION;
+import static com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLCodeUnit.INITIAL_BYTECODE_CONFIG;
 import static com.oracle.graal.python.nodes.truffle.TruffleStringMigrationHelpers.isJavaString;
 import static com.oracle.graal.python.util.PythonUtils.ARRAY_ACCESSOR_LE;
 import static com.oracle.graal.python.util.PythonUtils.EMPTY_BOOLEAN_ARRAY;
@@ -62,6 +63,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.ArgumentClinic;
@@ -117,6 +119,7 @@ import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.StringLiterals;
 import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLCodeUnit;
+import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLCodeUnit.BytecodeSupplier.SerializedBytecode;
 import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNode;
 import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNodeGen;
 import com.oracle.graal.python.nodes.call.special.LookupAndCallBinaryNode;
@@ -142,6 +145,7 @@ import com.oracle.truffle.api.TruffleFile;
 import com.oracle.truffle.api.bytecode.BytecodeConfig;
 import com.oracle.truffle.api.bytecode.BytecodeRootNodes;
 import com.oracle.truffle.api.bytecode.serialization.ByteBufferDataInput;
+import com.oracle.truffle.api.bytecode.serialization.BytecodeDeserializer;
 import com.oracle.truffle.api.bytecode.serialization.BytecodeSerializer;
 import com.oracle.truffle.api.bytecode.serialization.SerializationUtils;
 import com.oracle.truffle.api.dsl.Bind;
@@ -1374,11 +1378,19 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         }
 
         private BytecodeDSLCodeUnit readBytecodeDSLCodeUnit() {
+            int executionBytecodeSize = readSize();
+            int executionBytecodeOffset = -1;
+            // If input is a ByteBufferDataInput, we can compute bytecode payload offsets, which
+            // may allow us to release the buffer and re-load it from a file later.
+            ByteBufferDataInput bufferIn = null;
+            if (in instanceof ByteBufferDataInput asBufferIn) {
+                bufferIn = asBufferIn;
+                executionBytecodeOffset = bufferIn.position();
+            }
+            byte[] serializedExecution = readNBytes(executionBytecodeSize, new byte[executionBytecodeSize]);
             int bytecodeSize = readSize();
             int bytecodeOffset = -1;
-            if (in instanceof ByteBufferDataInput bufferIn) {
-                // Code units cannot occur inside DSL payloads. For file-backed input,
-                // the buffer therefore retains the absolute file position.
+            if (bufferIn != null) {
                 bytecodeOffset = bufferIn.position();
             }
             byte[] serialized = readNBytes(bytecodeSize, new byte[bytecodeSize]);
@@ -1403,7 +1415,8 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
             int instrumentationDataIndex = readInt();
             int maxProfileCEventStackSize = readInt();
 
-            BytecodeSupplier provider = new BytecodeSupplier(serialized, bytecodeFile, sourceReference, bytecodeOffset, bytecodeSize, cacheKey);
+            BytecodeSupplier provider = new BytecodeSupplier(serializedExecution, serialized, bytecodeFile, sourceReference,
+                            executionBytecodeOffset, executionBytecodeSize, bytecodeOffset, bytecodeSize, cacheKey);
             return new BytecodeDSLCodeUnit(name, qualname, argCount, kwOnlyArgCount, positionalOnlyArgCount, flags, names, varnames, cellvars, freevars, constants,
                             startLine, startColumn, endLine, endColumn, classcellIndex, selfIndex, yieldFromGeneratorIndex, instrumentationDataIndex, maxProfileCEventStackSize, provider);
         }
@@ -1415,12 +1428,16 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
 
         private void writeBytecodeDSLCodeUnit(BytecodeDSLCodeUnit code) throws IOException {
             /*
+             * Each code unit stores length-prefixed execution and builder payloads, followed by
+             * its Python metadata.
+             *
              * Nested code units referenced by MakeFunction are stored in co_consts; the
              * MakeFunction instruction itself carries only the integer index into this constants
              * array.
              */
-            byte[] serialized = code.getSerialized(language);
-            writeBytes(serialized);
+            SerializedBytecode serialized = code.getSerialized(language);
+            writeBytes(serialized.executionBytecode());
+            writeBytes(serialized.builderBytecode());
             writeString(code.name);
             writeString(code.qualname);
             writeInt(code.argCount);
@@ -1523,19 +1540,26 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
     }
 
     public static class BytecodeSupplier extends BytecodeDSLCodeUnit.BytecodeSupplier {
+        private byte[] serializedExecution;
         private byte[] serialized;
         // Original file for reparsing
         private final TruffleFile bytecodeFile;
         private final SourceReference sourceReference;
-        // Offset within the bytecode file, points directly at the start of serialized bytecode
+        // Offsets within the bytecode file, pointing directly at the corresponding DSL payload.
+        private final int executionBytecodeOffset;
+        private final int executionBytecodeSize;
         private final int bytecodeOffset;
         private final int bytecodeSize;
         private final long cacheKey;
 
-        public BytecodeSupplier(byte[] serialized, TruffleFile bytecodeFile, SourceReference sourceReference, int bytecodeOffset, int bytecodeSize, long cacheKey) {
+        public BytecodeSupplier(byte[] serializedExecution, byte[] serialized, TruffleFile bytecodeFile, SourceReference sourceReference,
+                        int executionBytecodeOffset, int executionBytecodeSize, int bytecodeOffset, int bytecodeSize, long cacheKey) {
+            this.serializedExecution = serializedExecution;
             this.serialized = serialized;
             this.bytecodeFile = bytecodeFile;
             this.sourceReference = sourceReference;
+            this.executionBytecodeOffset = executionBytecodeOffset;
+            this.executionBytecodeSize = executionBytecodeSize;
             this.bytecodeOffset = bytecodeOffset;
             this.bytecodeSize = bytecodeSize;
             this.cacheKey = cacheKey;
@@ -1545,30 +1569,29 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         public PBytecodeDSLRootNode createRootNode(PythonLanguage language) {
             BytecodeRootNodes<PBytecodeDSLRootNode> deserialized;
             try {
-                deserialized = PBytecodeDSLRootNodeGen.deserialize(language, BytecodeConfig.WITH_SOURCE,
-                                () -> SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(getBytecode())),
-                                /*
-                                 * NB: Since a DSL node may reparse multiple times, we cannot reuse
-                                 * a common Marshal object across calls (each call may take a
-                                 * different buffer).
-                                 */
-                                (deserializerContext, buffer) -> {
-                                    Marshal marshal = new Marshal(language, buffer, null, false);
-                                    marshal.sourceReference = sourceReference;
-                                    return marshal.readObject();
-                                });
+                PBytecodeDSLDeserializer deserializer = new PBytecodeDSLDeserializer(language, sourceReference);
+                Function<BytecodeConfig, DataInput> executionBytecodeInput = (config) -> {
+                    if (config.matches(INITIAL_BYTECODE_CONFIG)) {
+                        return SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(getExecutionBytecode()));
+                    }
+                    return null;
+                };
+
+                deserialized = PBytecodeDSLRootNodeGen.BYTECODE.deserializeExecutionBytecode(language, INITIAL_BYTECODE_CONFIG,
+                                () -> SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(getBytecode())), executionBytecodeInput, deserializer);
             } catch (IOException e) {
                 throw CompilerDirectives.shouldNotReachHere("Deserialization error.");
             }
             if (bytecodeFile != null && bytecodeOffset >= 0 && cacheKey != 0 && !language.getEngineOption(PythonOptions.KeepBytecodeInMemory)) {
-                // Free the serialized bytecode, we will fetch it from the file if needed again
+                // Free the serialized payloads; we will fetch them from the file if needed again.
+                serializedExecution = null;
                 serialized = null;
             }
             assert deserialized.count() == 1;
             return deserialized.getNode(0);
         }
 
-        byte[] getBytecodeFromFile() {
+        byte[] getBytecodeFromFile(int offset, int size) {
             try (SeekableByteChannel channel = bytecodeFile.newByteChannel(Set.of(StandardOpenOption.READ))) {
                 ByteBuffer buffer = ByteBuffer.allocate(16);
                 boolean headerRead = readFully(channel, buffer);
@@ -1582,8 +1605,8 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
                 if (ARRAY_ACCESSOR_LE.getLong(header, 8) != cacheKey) {
                     throw new ReparseError("Bytecode file was modified (header mismatch): " + bytecodeFile);
                 }
-                buffer = ByteBuffer.allocate(bytecodeSize);
-                channel.position(bytecodeOffset);
+                buffer = ByteBuffer.allocate(size);
+                channel.position(offset);
                 if (!readFully(channel, buffer)) {
                     throw new ReparseError("EOF when reparsing: " + bytecodeFile);
                 }
@@ -1603,15 +1626,24 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         }
 
         private byte[] getBytecode() {
-            if (serialized != null) {
-                return serialized;
+            byte[] bytes = serialized;
+            if (bytes != null) {
+                return bytes;
             }
-            return getBytecodeFromFile();
+            return getBytecodeFromFile(bytecodeOffset, bytecodeSize);
+        }
+
+        private byte[] getExecutionBytecode() {
+            byte[] bytes = serializedExecution;
+            if (bytes != null) {
+                return bytes;
+            }
+            return getBytecodeFromFile(executionBytecodeOffset, executionBytecodeSize);
         }
 
         @Override
-        public byte[] createSerializedBytecode(PythonLanguage language) {
-            return getBytecode();
+        public SerializedBytecode createSerializedBytecode(PythonLanguage language) {
+            return new SerializedBytecode(getBytecode(), getExecutionBytecode());
         }
     }
 
@@ -1625,12 +1657,37 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         @TruffleBoundary
         public void serialize(SerializerContext context, DataOutput buffer, Object object) throws IOException {
             /*
-             * NB: Since the deserializer uses a fresh Marshal instance for each object (see below)
-             * we must also do the same here. Otherwise, the encoding may be different (e.g., a
-             * reference for an already-emitted object).
+             * Each serialized encoding must be independently deserializable because the DSL may
+             * deserialize objects in a different order than they are serialized. To prevent
+             * Marshal from emitting references to already-emitted objects, use a fresh instance.
+             * References within this object graph are still possible; those are OK.
              */
             // Child code units belong to co_consts, outside the DSL payload.
             new Marshal(language, CURRENT_VERSION, buffer, false).writeObject(object);
+        }
+    }
+
+    private static final class PBytecodeDSLDeserializer implements BytecodeDeserializer {
+        private final PythonLanguage language;
+        private final SourceReference sourceReference;
+
+        PBytecodeDSLDeserializer(PythonLanguage language, SourceReference sourceReference) {
+            this.language = language;
+            this.sourceReference = sourceReference;
+        }
+
+        /**
+         * @see PBytecodeDSLSerializer#serialize
+         */
+        @Override
+        public Object deserialize(DeserializerContext context, DataInput buffer) {
+            /*
+             * The serializer uses a fresh Marshal instance for each object. Mirror that here so
+             * that the encodings agree.
+             */
+            Marshal marshal = new Marshal(language, buffer, null, false);
+            marshal.sourceReference = sourceReference;
+            return marshal.readObject();
         }
     }
 

@@ -64,6 +64,7 @@ import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___CLASS__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___FIRSTLINENO__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___STATIC_ATTRIBUTES__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___TYPE_PARAMS__;
+import static com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLCodeUnit.INITIAL_BYTECODE_CONFIG;
 import static com.oracle.graal.python.util.PythonUtils.EMPTY_TRUFFLESTRING_ARRAY;
 import static com.oracle.graal.python.util.PythonUtils.codePointsToTruffleString;
 import static com.oracle.graal.python.util.PythonUtils.shouldInternConstant;
@@ -532,7 +533,7 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
     private BytecodeDSLCompilerResult compileRootNode(String name, ArgumentInfo argumentInfo, SSTNode node, BytecodeParser<Builder> parser) {
         qualName = getNewScopeQualName(name, scopeType);
 
-        BytecodeRootNodes<PBytecodeDSLRootNode> nodes = PBytecodeDSLRootNodeGen.create(ctx.language, BytecodeConfig.WITH_SOURCE, parser);
+        BytecodeRootNodes<PBytecodeDSLRootNode> nodes = PBytecodeDSLRootNodeGen.create(ctx.language, INITIAL_BYTECODE_CONFIG, parser);
         List<PBytecodeDSLRootNode> nodeList = nodes.getNodes();
         assert nodeList.size() == 1;
         PBytecodeDSLRootNode rootNode = nodeList.get(0);
@@ -609,12 +610,14 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
         }
 
         @Override
-        public byte[] createSerializedBytecode(PythonLanguage language) {
+        public SerializedBytecode createSerializedBytecode(PythonLanguage language) {
             try {
                 BytecodeSerializer serializer = new MarshalModuleBuiltins.PBytecodeDSLSerializer(language);
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                nodes.serialize(new DataOutputStream(bytes), serializer);
-                return bytes.toByteArray();
+                ByteArrayOutputStream builderBytes = new ByteArrayOutputStream();
+                nodes.serializeBuilderBytecode(new DataOutputStream(builderBytes), serializer);
+                ByteArrayOutputStream executionBytes = new ByteArrayOutputStream();
+                nodes.serializeExecutionBytecode(new DataOutputStream(executionBytes), INITIAL_BYTECODE_CONFIG, serializer);
+                return new SerializedBytecode(builderBytes.toByteArray(), executionBytes.toByteArray());
             } catch (IOException e) {
                 throw CompilerDirectives.shouldNotReachHere(e);
             }
