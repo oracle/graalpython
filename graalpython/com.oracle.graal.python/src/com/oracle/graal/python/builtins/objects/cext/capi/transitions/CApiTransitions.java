@@ -2483,14 +2483,14 @@ public abstract class CApiTransitions {
                         }
                         return PNone.NO_VALUE;
                     }
-                    if (result == null) {
-                        int collecting = CStructAccess.readIntField(pythonContext.getCApiContext().getGCState(), CFields.GCState__collecting);
-                        if (collecting == 1) {
-                            return PNone.NO_VALUE;
-                        }
-                        CompilerDirectives.transferToInterpreterAndInvalidate();
-                        throw CompilerDirectives.shouldNotReachHere("reference was collected: " + Long.toHexString(pointer));
+                }
+                if (result == null) {
+                    int collecting = CStructAccess.readIntField(pythonContext.getCApiContext().getGCState(), CFields.GCState__collecting);
+                    if (collecting == 1) {
+                        return PNone.NO_VALUE;
                     }
+                    CompilerDirectives.transferToInterpreterAndInvalidate();
+                    throw CompilerDirectives.shouldNotReachHere("reference was collected: " + Long.toHexString(pointer));
                 }
             } else {
                 IdReference<?> lookup = nativeLookupGet(handleContext, pointer);
@@ -2676,10 +2676,10 @@ public abstract class CApiTransitions {
                         CompilerDirectives.transferToInterpreterAndInvalidate();
                         throw CompilerDirectives.shouldNotReachHere("reference was freed: " + Long.toHexString(pointer));
                     }
-                    if (pythonAbstractObject == null) {
-                        CompilerDirectives.transferToInterpreterAndInvalidate();
-                        throw CompilerDirectives.shouldNotReachHere("reference was collected: " + Long.toHexString(pointer));
-                    }
+                }
+                if (pythonAbstractObject == null) {
+                    CompilerDirectives.transferToInterpreterAndInvalidate();
+                    throw CompilerDirectives.shouldNotReachHere("reference was collected: " + Long.toHexString(pointer));
                 }
             } else {
                 IdReference<?> lookup = nativeLookupGet(handleContext, pointer);
