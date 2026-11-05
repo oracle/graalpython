@@ -95,6 +95,7 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
@@ -1385,7 +1386,7 @@ public final class CApiContext {
                 // Now we can clear all native memory that was simply allocated from Java. This
                 // must be done after the singleton wrappers were cleared because they might
                 // also end up in the lookup table and may otherwise be double-freed.
-                CApiTransitions.freeNativeObjectStubs(context);
+                NativeCompanions.get().freeAll(context);
                 CApiTransitions.freeNativeReplacementStructs(context, handleContext);
                 CApiTransitions.freeNativeStorages(handleContext);
                 freeSingletonArrays();

@@ -832,7 +832,7 @@ public abstract class CExtNodes {
                         @Cached CApiTransitions.NativeToPythonInternalNode toPythonNode,
                         @Cached InlinedBranchProfile isWrapperProfile,
                         @Cached InlinedBranchProfile isSpecialSingletonProfile,
-                        @Cached UpdateStrongRefNode updateRefNode) {
+                        @Cached(inline = false) UpdateStrongRefNode updateRefNode) {
             if (pointer == NULLPTR) {
                 return;
             }
@@ -855,7 +855,7 @@ public abstract class CExtNodes {
             } else if (object instanceof PythonObject pythonObject) {
                 // Managed Python objects keep their reference count in the wrapper.
                 isWrapperProfile.enter(inliningTarget);
-                updateRefNode.execute(inliningTarget, pythonObject, pythonObject.decRef());
+                updateRefNode.execute(pythonObject, pythonObject.decRef());
             } else {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw CompilerDirectives.shouldNotReachHere("unexpected object for decref: " + object);

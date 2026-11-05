@@ -40,8 +40,6 @@
  */
 package com.oracle.graal.python.builtins.modules.cext;
 
-import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
-
 import static com.oracle.graal.python.annotations.ArgDescriptor.CONST_WCHAR_PTR;
 import static com.oracle.graal.python.annotations.ArgDescriptor.ConstCharPtr;
 import static com.oracle.graal.python.annotations.ArgDescriptor.Int;
@@ -75,7 +73,6 @@ import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.Gra
 import static com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.getByteArray;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writePtrField;
-import static com.oracle.graal.python.builtins.objects.object.PythonObject.MANAGED_REFCNT;
 import static com.oracle.graal.python.lib.PyUnicodeFSDecoderNode.SURROGATE_ESCAPE_FROM_UTF8_TRANSCODING_ERROR_HANDLER;
 import static com.oracle.graal.python.nodes.ErrorMessages.BAD_ARG_TYPE_FOR_BUILTIN_OP;
 import static com.oracle.graal.python.nodes.ErrorMessages.PRECISION_TOO_LARGE;
@@ -118,12 +115,10 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.UnicodeObjectNodes.UnicodeAsWideCharNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.AllocateNativeObjectStubNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
@@ -150,7 +145,6 @@ import com.oracle.graal.python.builtins.objects.str.StringBuiltins.PrefixSuffixN
 import com.oracle.graal.python.builtins.objects.str.StringBuiltins.RFindNode;
 import com.oracle.graal.python.builtins.objects.str.StringBuiltins.ReplaceNode;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.StringMaterializeNode;
-import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
 import com.oracle.graal.python.lib.PyNumberIndexNode;
 import com.oracle.graal.python.lib.PyObjectIsTrueNode;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
@@ -911,40 +905,7 @@ public final class PythonCextUnicodeBuiltins {
         }
         PString s = PFactory.createString(PythonLanguage.get(null), null);
         long initialRefCount = FirstToNativeNode.getInitialRefcnt(true, false);
-        if (USE_PINNED_NATIVE_COMPANIONS) {
-            PythonContext context = PythonContext.get(null);
-            PythonBuiltinClass clazz = context.lookupType(PythonBuiltinClassType.PString);
-            long obType = PythonToNativeInternalNode.executeUncached(clazz, true);
-            /*
-             * Handle-space Unicode objects use the data field even for logically compact storage,
-             * so the pinned array does not need to be adjacent to the native companion.
-             */
-            long unicodeState = GraalPyUnicodeObjectUtil.createState(charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, true);
-            PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.createPyUnicodeObjectWithData(initialRefCount, obType, nChars, unicodeState, extraSize);
-
-            graalPyVarObject.setManagedObject(s);
-            long taggedPointer = graalPyVarObject.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext());
-            s.setNativePointer(taggedPointer);
-//            if (LOGGER.isLoggable(Level.FINER)) {
-//                LOGGER.finer(PythonUtils.formatJString("Creating pinned native companion 0x%x for object %s", taggedPointer, pythonObject));
-//            }
-            assert initialRefCount > MANAGED_REFCNT;
-            /*
-             * If we need a strong ref, we need to explicitly keep the native companion
-             * object alive in a global list. This is because the companion will be
-             * collected (even if pinned) when there are no more references from Java.
-             * However, C exts could still use the pointer.
-             */
-            CApiTransitions.keepAliveListPut(context.handleContext, graalPyVarObject);
-            assert graalPyVarObject.isStrongReference();
-            return taggedPointer;
-        }
-        long taggedPointer = AllocateNativeObjectStubNode.executeUncached(s, PythonBuiltinClassType.PString, CStructs.GraalPyUnicodeObject, initialRefCount, false, extraSize);
-        s.setNativePointer(taggedPointer);
-        long realPointer = HandlePointerConverter.pointerToStub(taggedPointer);
-        long data = realPointer + CStructs.GraalPyUnicodeObject.size();
-        GraalPyUnicodeObjectUtil.initializeGraalPyUnicodeObject(realPointer, data, nChars, size, charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, true);
-        return taggedPointer;
+        return NativeCompanions.get().allocateUnicode(s, initialRefCount, nChars, size, charSize, isAscii != 0, extraSize);
     }
 
     @CApiBuiltin(ret = PyObject, args = {Pointer, Py_ssize_t, Int}, call = Ignored, retConversion = PythonToNativeNewRefNode.class, argConversions = {long.class, long.class, int.class})
@@ -1301,12 +1262,7 @@ public final class PythonCextUnicodeBuiltins {
                 TruffleString utf8Str = encodeNativeStringNode.execute(UTF_8, s, T_STRICT);
                 int iLen = utf8Str.byteLength(UTF_8);
                 len = iLen;
-                if (USE_PINNED_NATIVE_COMPANIONS) {
-                    assert s.nativeCompanion != null;
-                    mem = s.nativeCompanion.allocateUnicodeUtf8((long) iLen + 1);
-                } else {
-                    mem = NativeMemory.malloc(iLen + 1);
-                }
+                mem = NativeCompanions.get().allocateUnicodeUtf8(s, (long) iLen + 1);
                 NativeMemory.writeByte(mem + len, (byte) 0);
                 copyToNativeMemoryNode.execute(utf8Str, 0, mem, 0, iLen, UTF_8);
                 writeTruffleStringNode.write(mem, utf8Str, UTF_8);
@@ -1520,12 +1476,7 @@ public final class PythonCextUnicodeBuiltins {
             long rawPointer = HandlePointerConverter.pointerToStub(taggedPointer);
             long hash = CStructAccess.readLongField(rawPointer, CFields.GraalPyUnicodeObject__hash);
             long data;
-            if (USE_PINNED_NATIVE_COMPANIONS) {
-                assert stringObject.nativeCompanion != null;
-                data = stringObject.nativeCompanion.allocateUnicodeData(dataSize);
-            } else {
-                data = NativeMemory.malloc(dataSize);
-            }
+            data = NativeCompanions.get().allocateUnicodeData(stringObject, dataSize);
 
             // unicode object may have been interned already
             int interned = GraalPyUnicodeObjectUtil.getInterned(rawPointer);

@@ -35,6 +35,7 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
@@ -224,11 +225,11 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
-        assert PinnedGraalPyObject.verifyRefcount(getNativePointer(), refCount);
+        assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount);
         assert refCount >= MANAGED_REFCNT : "invalid refcnt " + refCount + " during incRef in " + Long.toHexString(nativePointer);
         if (refCount != IMMORTAL_REFCNT) {
             CApiTransitions.writeNativeRefCount(pointer, refCount + 1);
-            assert PinnedGraalPyObject.verifyRefcount(getNativePointer(), refCount + 1);
+            assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount + 1);
             return refCount + 1;
         }
         return IMMORTAL_REFCNT;
@@ -238,12 +239,12 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
-        assert PinnedGraalPyObject.verifyRefcount(getNativePointer(), refCount);
+        assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount);
         if (refCount != IMMORTAL_REFCNT) {
             long updatedRefCount = refCount - 1;
             CApiTransitions.writeNativeRefCount(pointer, updatedRefCount);
             assert updatedRefCount >= MANAGED_REFCNT : "invalid refcnt " + updatedRefCount + " during decRef in " + Long.toHexString(nativePointer);
-            assert PinnedGraalPyObject.verifyRefcount(getNativePointer(), updatedRefCount);
+            assert NativeCompanions.get().verifyRefcount(getNativePointer(), updatedRefCount);
             return updatedRefCount;
         }
         return refCount;
