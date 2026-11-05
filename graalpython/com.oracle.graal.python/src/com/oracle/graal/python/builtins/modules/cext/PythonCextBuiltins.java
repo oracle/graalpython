@@ -119,7 +119,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionReferenceNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.TransformPExceptionToNativeCachedNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToJavaNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToNativeNode;
@@ -1302,7 +1302,7 @@ public final class PythonCextBuiltins {
              * after this operation, we must not access the native companion anymore.
              */
             if (HandlePointerConverter.pointsToPyHandleSpace(op)) {
-                UpdateNativeCompanionReferenceNode.clearStrongRefButKeepInGCListUncached(handleContext, op);
+                UpdateNativeCompanionOwnershipNode.weakenForGCUncached(handleContext, op);
             } else {
                 // TODO(fa): investigate if that case is valid and necessary
                 throw CompilerDirectives.shouldNotReachHere();

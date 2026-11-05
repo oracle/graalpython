@@ -78,8 +78,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateStrongRefNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionReferenceNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
@@ -119,13 +118,13 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     HandleTableNativeCompanions() {
     }
 
-    static void handlePythonObjectReference(Node inliningTarget, PythonObjectReference pythonObjectReference, long taggedPointer, int handleTableIndex,
-                    boolean setStrong, boolean keepInGcList, boolean isLoggable,
+    static void transitionReferenceOwnership(Node inliningTarget, PythonObjectReference pythonObjectReference, long taggedPointer, int handleTableIndex,
+                    Ownership ownership, OwnershipTransition transition, boolean isLoggable,
                     PyObjectGCTrackNode gcTrackNode,
                     GCListRemoveNode gcListRemoveNode) {
         assert pythonObjectReference.handleTableIndex == handleTableIndex;
         assert pythonObjectReference.pointer == taggedPointer;
-        if (setStrong && !pythonObjectReference.isStrongReference()) {
+        if (ownership == Ownership.NATIVE_OWNED && !pythonObjectReference.isStrongReference()) {
             PythonObject pythonObject = pythonObjectReference.get();
             if (pythonObject == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -134,23 +133,23 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             if (isLoggable) {
                 logWeakToStrong(taggedPointer, handleTableIndex, pythonObject);
             }
-            pythonObjectReference.setStrongReference(pythonObject);
+            pythonObjectReference.retainManagedReferent(pythonObject);
             if (pythonObjectReference.gc) {
                 gcTrackNode.executeOp(inliningTarget, taggedPointer);
             }
-        } else if (!setStrong && pythonObjectReference.isStrongReference()) {
+        } else if (ownership != Ownership.NATIVE_OWNED && pythonObjectReference.isStrongReference()) {
             if (isLoggable) {
                 logStrongToWeak(taggedPointer, handleTableIndex, pythonObjectReference.get());
             }
-            if (!keepInGcList && pythonObjectReference.gc) {
+            if (transition != OwnershipTransition.WEAKEN_FOR_GC && pythonObjectReference.gc) {
                 gcListRemoveNode.executeOp(inliningTarget, taggedPointer);
             }
-            pythonObjectReference.setStrongReference(null);
+            pythonObjectReference.releaseManagedReferent();
         }
     }
 
     private static void makeDirectReferenceWeak(Node inliningTarget, HandleContext handleContext, PythonObject pythonObject, long taggedPointer, int handleTableIndex,
-                    boolean release, boolean keepInGcList, boolean isLoggable,
+                    OwnershipTransition transition, boolean isLoggable,
                     GCListRemoveNode gcListRemoveNode,
                     InlinedConditionProfile isGcProfile,
                     GetPythonObjectClassNode getClassNode,
@@ -175,7 +174,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
         assert gc || pythonObject.getRefCount() == MANAGED_REFCNT;
 
         PythonContext context = PythonContext.get(inliningTarget);
-        if (release) {
+        if (transition == OwnershipTransition.RETURN_TO_MANAGED) {
             if (pythonObject instanceof PString stringObject && !stringObject.isMaterialized()) {
                 /*
                  * The native companion is about to be released, so materialization must not
@@ -203,7 +202,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
              * doing so, the objects may be accessed. Since weakly referenced objects may die
              * any time, this could lead to dangling pointers being used.
              */
-            if (!keepInGcList && gc) {
+            if (transition != OwnershipTransition.WEAKEN_FOR_GC && gc) {
                 gcListRemoveNode.executeOp(inliningTarget, pythonObject.getNativePointer());
             }
         }
@@ -222,11 +221,13 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     }
 
     @GenerateUncached
-    @GenerateInline(false)
-    abstract static class UpdateOffHeapStrongRefNode extends UpdateStrongRefNode {
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class UpdateHandleTableNativeOwnershipNode extends Node {
+        abstract void execute(Node inliningTarget, PythonObject pythonObject, Ownership ownership, OwnershipTransition transition);
+
         @Specialization
-        static void doGeneric(PythonObject pythonObject, boolean setStrong, boolean release, boolean keepInGcList,
-                        @Bind Node inliningTarget,
+        static void doGeneric(Node inliningTarget, PythonObject pythonObject, Ownership ownership, OwnershipTransition transition,
                         @Cached InlinedBranchProfile hasWeakRef,
                         @Cached PyObjectGCTrackNode gcTrackNode,
                         @Cached GCListRemoveNode gcListRemoveNode,
@@ -234,8 +235,8 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                         @Cached GetPythonObjectClassNode getClassNode,
                         @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached StringMaterializeNode stringMaterializeNode) {
-            assert CompilerDirectives.isPartialEvaluationConstant(release);
-            assert CompilerDirectives.isPartialEvaluationConstant(keepInGcList);
+            assert CompilerDirectives.isPartialEvaluationConstant(transition);
+            assert ownership != Ownership.IMMORTAL;
             assert pythonObject.getRefCount() != IMMORTAL_REFCNT;
 
             boolean isLoggable = LOGGER.isLoggable(Level.FINER);
@@ -249,11 +250,11 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             PythonObjectReference pythonObjectReference;
             if ((pythonObjectReference = pythonObject.ref) != null) {
                 hasWeakRef.enter(inliningTarget);
-                handlePythonObjectReference(inliningTarget, pythonObjectReference, taggedPointer, pythonObjectReference.handleTableIndex,
-                                setStrong, keepInGcList, isLoggable,
+                transitionReferenceOwnership(inliningTarget, pythonObjectReference, taggedPointer, pythonObjectReference.handleTableIndex,
+                                ownership, transition, isLoggable,
                                 gcTrackNode, gcListRemoveNode);
                 Reference.reachabilityFence(pythonObject);
-            } else if (!setStrong) {
+            } else if (ownership != Ownership.NATIVE_OWNED) {
                 // 'pythonObject.ref == null' -> reference is strong
 
                 assert !USE_PINNED_NATIVE_COMPANIONS;
@@ -264,7 +265,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                 assert nativeStubLookupGet(handleContext, taggedPointer, handleTableIndex) == pythonObject;
 
                 makeDirectReferenceWeak(inliningTarget, handleContext, pythonObject, taggedPointer, handleTableIndex,
-                                release, keepInGcList, isLoggable,
+                                transition, isLoggable,
                                 gcListRemoveNode, isGcProfile, getClassNode, getTypeFlagsNode, stringMaterializeNode);
             }
         }
@@ -272,9 +273,9 @@ final class HandleTableNativeCompanions extends NativeCompanions {
 
     @GenerateUncached
     @GenerateInline(false)
-    abstract static class UpdateOffHeapNativeCompanionReferenceNode extends UpdateNativeCompanionReferenceNode {
+    abstract static class UpdateHandleTableNativeCompanionOwnershipNode extends UpdateNativeCompanionOwnershipNode {
         @Specialization
-        static void doGeneric(HandleContext handleContext, long taggedPointer, boolean setStrong, boolean keepInGcList,
+        static void doGeneric(HandleContext handleContext, long taggedPointer, Ownership ownership, OwnershipTransition transition,
                         @Bind Node inliningTarget,
                         @Cached InlinedBranchProfile hasWeakRef,
                         @Cached PyObjectGCTrackNode gcTrackNode,
@@ -282,12 +283,14 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                         @Cached InlinedConditionProfile isGcProfile,
                         @Cached GetPythonObjectClassNode getClassNode,
                         @Cached GetTypeFlagsNode getTypeFlagsNode) {
-            assert CompilerDirectives.isPartialEvaluationConstant(keepInGcList);
+            assert CompilerDirectives.isPartialEvaluationConstant(transition);
+            assert ownership != Ownership.IMMORTAL;
 
+            assert transition != OwnershipTransition.RETURN_TO_MANAGED;
             int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(taggedPointer), CFields.GraalPyObject__handle_table_index__i);
             // A collected GC referent can leave a stub alive until its native references disappear.
             // pollReferenceQueue marks such a stub with index zero; refcount notifications are no-ops.
-            if (handleTableIndex == 0 && !keepInGcList) {
+            if (handleTableIndex == 0 && transition != OwnershipTransition.WEAKEN_FOR_GC) {
                 return;
             }
             boolean isLoggable = LOGGER.isLoggable(Level.FINER);
@@ -304,10 +307,10 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             CApiNativeStub ref = nativeStubLookupGet(handleContext, taggedPointer, handleTableIndex);
             if (ref instanceof PythonObjectReference pythonObjectReference) {
                 hasWeakRef.enter(inliningTarget);
-                handlePythonObjectReference(inliningTarget, pythonObjectReference, taggedPointer, handleTableIndex,
-                                setStrong, keepInGcList, isLoggable,
+                transitionReferenceOwnership(inliningTarget, pythonObjectReference, taggedPointer, handleTableIndex,
+                                ownership, transition, isLoggable,
                                 gcTrackNode, gcListRemoveNode);
-            } else if (!setStrong) {
+            } else if (ownership != Ownership.NATIVE_OWNED) {
                 // no PythonObjectReference in the handle table -> reference is strong
 
                 /*
@@ -319,9 +322,9 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                 PythonObject pythonObject = (PythonObject) ref;
                 assert pythonObject.ref == null;
 
-                // note: parameter 'stringMaterializeNode' can be null because 'release' is false
+                // Pointer notifications cannot reclaim a live companion, so no materialization is needed.
                 makeDirectReferenceWeak(inliningTarget, handleContext, pythonObject, taggedPointer, handleTableIndex,
-                                false, keepInGcList, isLoggable,
+                                transition, isLoggable,
                                 gcListRemoveNode, isGcProfile, getClassNode, getTypeFlagsNode, null);
             }
         }
@@ -408,7 +411,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
 
     @GenerateUncached
     @GenerateInline(false)
-    abstract static class CreateOffHeapNativeCompanionNode extends CreateNativeCompanionNode {
+    abstract static class CreateHandleTableNativeCompanionNode extends CreateNativeCompanionNode {
 
         @Specialization
         static long doGeneric(PythonObject pythonObject, long initialRefCount,
@@ -611,7 +614,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                 assert idx > 0;
                 CStructAccess.writeIntField(stubPointer, CFields.GraalPyObject__handle_table_index__i, idx);
                 CApiNativeStub ref;
-                if (initialRefCount > MANAGED_REFCNT) {
+                if (Ownership.fromRefCount(initialRefCount).requiresNativeRoot()) {
                     ref = object;
 
                     assert !gc || taggedGCHead != 0;

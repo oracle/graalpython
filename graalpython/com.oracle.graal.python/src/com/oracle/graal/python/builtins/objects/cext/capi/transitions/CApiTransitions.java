@@ -80,6 +80,8 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.PythonNativeClass;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions.Ownership;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions.OwnershipTransition;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.GCListRemoveNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObjectGCTrackNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
@@ -352,8 +354,13 @@ public abstract class CApiTransitions {
             return strongReference != null;
         }
 
-        public void setStrongReference(PythonObject object) {
+        void retainManagedReferent(PythonObject object) {
+            assert object != null;
             strongReference = object;
+        }
+
+        void releaseManagedReferent() {
+            strongReference = null;
         }
 
         public int getHandleTableIndex() {
@@ -1712,7 +1719,7 @@ public abstract class CApiTransitions {
         @Specialization
         static long doNative(Node inliningTarget, PythonAbstractNativeObject obj, boolean needsTransfer,
                         @Exclusive @Cached InlinedBranchProfile hasReplicatedNativeReferences,
-                        @Exclusive @Cached(inline = false) UpdateStrongRefNode updateRefNode) {
+                        @Exclusive @Cached UpdateNativeOwnershipNode updateRefNode) {
             if (needsTransfer && PythonContext.get(inliningTarget).isNativeAccessAllowed()) {
                 long newRefcnt = addNativeRefCount(obj.getPtr(), 1, false);
                 /*
@@ -1732,7 +1739,7 @@ public abstract class CApiTransitions {
                     Object[] referents = obj.getReplicatedNativeReferences();
                     for (int i = 0; i < referents.length; i++) {
                         if (referents[i] instanceof PythonObject pythonObject) {
-                            updateRefNode.execute(pythonObject, pythonObject.getRefCount());
+                            updateRefNode.onRefCountChanged(inliningTarget, pythonObject, pythonObject.getRefCount());
                         }
                     }
                     LoopNode.reportLoopCount(inliningTarget, referents.length);
@@ -1753,7 +1760,7 @@ public abstract class CApiTransitions {
         @Specialization
         static long doPythonObject(Node inliningTarget, PythonObject pythonObject, boolean needsTransfer,
                         @Exclusive @Cached FirstToNativeNode firstToNativeNode,
-                        @Exclusive @Cached(inline = false) UpdateStrongRefNode updateRefNode) {
+                        @Exclusive @Cached UpdateNativeOwnershipNode updateRefNode) {
             CompilerAsserts.partialEvaluationConstant(needsTransfer);
             PythonContext context = PythonContext.get(inliningTarget);
             assert context.ownsGil();
@@ -1776,7 +1783,7 @@ public abstract class CApiTransitions {
                      */
                     long refCnt = pythonObject.incRef();
                     assert refCnt > MANAGED_REFCNT;
-                    updateRefNode.execute(pythonObject, refCnt);
+                    updateRefNode.onRefCountChanged(inliningTarget, pythonObject, refCnt);
                 }
                 pointer = pythonObject.getNativePointer();
             }
@@ -1791,7 +1798,7 @@ public abstract class CApiTransitions {
                         @Cached InlinedExactClassProfile classProfile,
                         @Exclusive @Cached InlinedBranchProfile hasReplicatedNativeReferences,
                         @Exclusive @Cached FirstToNativeNode firstToNativeNode,
-                        @Exclusive @Cached(inline = false) UpdateStrongRefNode updateRefNode) {
+                        @Exclusive @Cached UpdateNativeOwnershipNode updateRefNode) {
             CompilerAsserts.partialEvaluationConstant(needsTransfer);
             PythonContext context = PythonContext.get(inliningTarget);
             assert context.ownsGil();
@@ -1861,7 +1868,7 @@ public abstract class CApiTransitions {
                      */
                     long refCnt = pythonObject.incRef();
                     assert refCnt > MANAGED_REFCNT;
-                    updateRefNode.execute(pythonObject, refCnt);
+                    updateRefNode.onRefCountChanged(inliningTarget, pythonObject, refCnt);
                 }
                 pointer = pythonObject.getNativePointer();
             }
@@ -2022,7 +2029,7 @@ public abstract class CApiTransitions {
                         @Cached InlinedConditionProfile isNativeObjectProfile,
                         @Cached InlinedConditionProfile isHandleSpaceProfile,
                         @Exclusive @Cached InlinedExactClassProfile wrapperProfile,
-                        @Exclusive @Cached(inline = false) UpdateStrongRefNode updateRefNode) {
+                        @Exclusive @Cached UpdateNativeOwnershipNode updateRefNode) {
             if (isZeroProfile.profile(inliningTarget, pointer == 0)) {
                 return PNone.NO_VALUE;
             }
@@ -2075,7 +2082,8 @@ public abstract class CApiTransitions {
          * @param object The native object to unwrap.
          * @return The Python value contained in the native object.
          */
-        static PythonAbstractObject updateRef(Node node, InlinedExactClassProfile wrapperProfile, UpdateStrongRefNode updateRefNode, boolean transfer, boolean release, PythonAbstractObject object) {
+        static PythonAbstractObject updateRef(Node node, InlinedExactClassProfile wrapperProfile, UpdateNativeOwnershipNode updateRefNode, boolean transfer, boolean release,
+                        PythonAbstractObject object) {
             PythonAbstractObject profiled = wrapperProfile.profile(node, object);
             assert !(profiled instanceof PythonAbstractNativeObject);
             if (transfer && profiled instanceof PythonObject pythonObject) {
@@ -2090,7 +2098,12 @@ public abstract class CApiTransitions {
                  * MANAGED_REFCNT.
                  */
                 assert pythonObject.getRefCount() > MANAGED_REFCNT;
-                updateRefNode.execute(pythonObject, pythonObject.decRef(), release);
+                long refCount = pythonObject.decRef();
+                if (release) {
+                    updateRefNode.onReturnToManaged(node, pythonObject, refCount);
+                } else {
+                    updateRefNode.onRefCountChanged(node, pythonObject, refCount);
+                }
             }
             return object;
         }
@@ -2190,7 +2203,7 @@ public abstract class CApiTransitions {
                         @Cached InlinedConditionProfile isNativeObjectProfile,
                         @Cached InlinedConditionProfile isHandleSpaceProfile,
                         @Cached InlinedExactClassProfile wrapperProfile,
-                        @Cached UpdateStrongRefNode updateRefNode) {
+                        @Cached UpdateNativeOwnershipNode updateRefNode) {
 
             assert PythonContext.get(null).ownsGil();
             CompilerAsserts.partialEvaluationConstant(stealing);
@@ -2542,91 +2555,99 @@ public abstract class CApiTransitions {
         return obj != null && obj.getClass().toString().contains("NativePointer");
     }
 
-    /**
-     * Same as {@link UpdateNativeCompanionReferenceNode} but the managed object is directly
-     * accessed via {@link PythonObject#ref}. This node should be used of you have the
-     * {@link PythonObject} at hand.
-     */
-    @GenerateInline(false)
-    public abstract static class UpdateStrongRefNode extends Node {
+    /** Updates ownership when the managed object is already available. */
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    @ImportStatic(CApiContext.class)
+    public abstract static class UpdateNativeOwnershipNode extends Node {
 
-        public final void execute(PythonObject pythonObject, long refCount) {
-            if (refCount != IMMORTAL_REFCNT) {
-                execute(pythonObject, refCount > MANAGED_REFCNT, false, false);
+        public final void onRefCountChanged(Node inliningTarget, PythonObject pythonObject, long refCount) {
+            transition(inliningTarget, pythonObject, refCount, OwnershipTransition.REFCOUNT_CHANGED);
+        }
+
+        public final void onReturnToManaged(Node inliningTarget, PythonObject pythonObject, long refCount) {
+            transition(inliningTarget, pythonObject, refCount, OwnershipTransition.RETURN_TO_MANAGED);
+        }
+
+        private void transition(Node inliningTarget, PythonObject pythonObject, long refCount, OwnershipTransition transition) {
+            Ownership ownership = transition.targetOwnership(refCount);
+            if (ownership != Ownership.IMMORTAL) {
+                execute(inliningTarget, pythonObject, ownership, transition);
             }
         }
 
-        public final void execute(PythonObject pythonObject, long refCount, boolean release) {
-            if (refCount != IMMORTAL_REFCNT) {
-                execute(pythonObject, refCount > MANAGED_REFCNT, release, false);
-            }
+        protected abstract void execute(Node inliningTarget, PythonObject pythonObject, Ownership ownership, OwnershipTransition transition);
+
+        @Specialization(guards = "!USE_PINNED_NATIVE_COMPANIONS")
+        static void doHandleTable(Node inliningTarget, PythonObject pythonObject, Ownership ownership, OwnershipTransition transition,
+                        @Cached HandleTableNativeCompanions.UpdateHandleTableNativeOwnershipNode updateNode) {
+            updateNode.execute(inliningTarget, pythonObject, ownership, transition);
         }
 
-        protected abstract void execute(PythonObject pythonObject, boolean setStrong, boolean release, boolean keepInGcList);
-
-        @NeverDefault
-        public static UpdateStrongRefNode create() {
-            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedStrongRefNodeGen.create()
-                            : HandleTableNativeCompanionsFactory.UpdateOffHeapStrongRefNodeGen.create();
+        @Specialization(guards = "USE_PINNED_NATIVE_COMPANIONS")
+        static void doPinned(Node inliningTarget, PythonObject pythonObject, Ownership ownership, OwnershipTransition transition,
+                        @Cached PinnedNativeCompanions.UpdatePinnedNativeOwnershipNode updateNode) {
+            updateNode.execute(inliningTarget, pythonObject, ownership, transition);
         }
 
-        public static UpdateStrongRefNode getUncached() {
-            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedStrongRefNodeGen.getUncached()
-                            : HandleTableNativeCompanionsFactory.UpdateOffHeapStrongRefNodeGen.getUncached();
+        public static UpdateNativeOwnershipNode getUncached() {
+            return CApiTransitionsFactory.UpdateNativeOwnershipNodeGen.getUncached();
         }
     }
 
     /**
-     * Adjusts the native companion reference of a PythonObject to be weak (if
-     * {@code refCount <= MANAGED_REFCNT}) or to be strong (if {@code refCount > MANAGED_REFCNT}).
-     * The native companion is identified by the tagged pointer of the managed object. This node needs to be called every time the reference count of a
-     * native companion is changed. Therefore, immortal objects don't need this operation.
-     *
-     * Additionally, if the reference to the PythonObject is up to be made weak and the object is a
-     * tracked GC object, it will be removed from the GC list. This is necessary because weak
-     * objects may die anytime but if their native companion is still reachable from the GC list, we
-     * will fail resolving the object for replicating the native references.
+     * Updates ownership through a tagged companion pointer. Ordinary refcount updates root native
+     * owners and untrack companions as soon as only managed ownership remains. Cycle collection
+     * explicitly weakens the managed referent while preserving any remaining native ownership of
+     * the companion itself. Immortal objects are unaffected by either operation.
      */
     @GenerateInline(false)
-    public abstract static class UpdateNativeCompanionReferenceNode extends Node {
+    public abstract static class UpdateNativeCompanionOwnershipNode extends Node {
 
-        public final void execute(HandleContext handleContext, long pointer, long refCount) {
-            if (refCount != IMMORTAL_REFCNT) {
-                execute(handleContext, pointer, refCount > MANAGED_REFCNT, false);
+        public final void onRefCountChanged(HandleContext handleContext, long pointer, long refCount) {
+            Ownership ownership = OwnershipTransition.REFCOUNT_CHANGED.targetOwnership(refCount);
+            if (ownership != Ownership.IMMORTAL) {
+                execute(handleContext, pointer, ownership, OwnershipTransition.REFCOUNT_CHANGED);
             }
         }
 
         @TruffleBoundary
-        public static void executeUncached(HandleContext handleContext, long pointer, long refCount) {
-            getUncached().execute(handleContext, pointer, refCount);
+        public static void onRefCountChangedUncached(HandleContext handleContext, long pointer, long refCount) {
+            getUncached().onRefCountChanged(handleContext, pointer, refCount);
         }
 
         /**
-         * Makes the native companion reference of the given wrapper weak but keeps the native object
-         * stub in the GC list (if currently contained in any). The only valid use case for this
-         * method is when iterating over all objects of a GC list, calling this method on each
-         * object and in the end, dropping the whole GC list.
+         * The caller must clear the companion's GC links before weakening its managed referent,
+         * and must not access the companion afterwards: it may immediately become unreachable.
          */
-        public final void clearStrongRefButKeepInGCList(HandleContext handleContext, long pointer) {
-            execute(handleContext, pointer, false, true);
+        public final void weakenForGC(HandleContext handleContext, long pointer) {
+            long rawPointer = HandlePointerConverter.pointerToStub(pointer);
+            assert CStructAccess.readLongField(rawPointer - CStructs.PyGC_Head.size(), CFields.PyGC_Head___gc_next) == 0;
+            assert CStructAccess.readLongField(rawPointer - CStructs.PyGC_Head.size(), CFields.PyGC_Head___gc_prev) == 0;
+            long refCount = readNativeRefCount(rawPointer);
+            Ownership ownership = OwnershipTransition.WEAKEN_FOR_GC.targetOwnership(refCount);
+            if (ownership != Ownership.IMMORTAL) {
+                execute(handleContext, pointer, ownership, OwnershipTransition.WEAKEN_FOR_GC);
+            }
         }
 
         @TruffleBoundary
-        public static void clearStrongRefButKeepInGCListUncached(HandleContext handleContext, long pointer) {
-            getUncached().clearStrongRefButKeepInGCList(handleContext, pointer);
+        public static void weakenForGCUncached(HandleContext handleContext, long pointer) {
+            getUncached().weakenForGC(handleContext, pointer);
         }
 
-        protected abstract void execute(HandleContext handleContext, long pointer, boolean setStrong, boolean keepInGcList);
+        protected abstract void execute(HandleContext handleContext, long pointer, Ownership ownership, OwnershipTransition transition);
 
         @NeverDefault
-        public static UpdateNativeCompanionReferenceNode create() {
-            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedNativeCompanionReferenceNodeGen.create()
-                            : HandleTableNativeCompanionsFactory.UpdateOffHeapNativeCompanionReferenceNodeGen.create();
+        public static UpdateNativeCompanionOwnershipNode create() {
+            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedNativeCompanionOwnershipNodeGen.create()
+                            : HandleTableNativeCompanionsFactory.UpdateHandleTableNativeCompanionOwnershipNodeGen.create();
         }
 
-        public static UpdateNativeCompanionReferenceNode getUncached() {
-            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedNativeCompanionReferenceNodeGen.getUncached()
-                            : HandleTableNativeCompanionsFactory.UpdateOffHeapNativeCompanionReferenceNodeGen.getUncached();
+        public static UpdateNativeCompanionOwnershipNode getUncached() {
+            return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.UpdatePinnedNativeCompanionOwnershipNodeGen.getUncached()
+                            : HandleTableNativeCompanionsFactory.UpdateHandleTableNativeCompanionOwnershipNodeGen.getUncached();
         }
     }
 }

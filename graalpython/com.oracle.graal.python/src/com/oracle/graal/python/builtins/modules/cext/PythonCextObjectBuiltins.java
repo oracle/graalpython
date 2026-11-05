@@ -101,7 +101,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionReferenceNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
@@ -198,7 +198,7 @@ public abstract class PythonCextObjectBuiltins {
             // refcounting on an immortal object should be a NOP
             assert refCount != PythonObject.IMMORTAL_REFCNT;
             HandleContext handleContext = PythonContext.get(null).handleContext;
-            UpdateNativeCompanionReferenceNode.executeUncached(handleContext, pointer, refCount);
+            UpdateNativeCompanionOwnershipNode.onRefCountChangedUncached(handleContext, pointer, refCount);
         } finally {
             CApiTiming.exit(TIMING_GRAALPYPRIVATE_NOTIFYREFCOUNT);
         }
@@ -210,7 +210,7 @@ public abstract class PythonCextObjectBuiltins {
         @Specialization
         static Object doLong(long arrayPointer, int len,
                         @Bind Node inliningTarget,
-                        @Cached UpdateNativeCompanionReferenceNode updateRefNode,
+                        @Cached UpdateNativeCompanionOwnershipNode updateRefNode,
                         @Shared @Cached NativeToPythonInternalNode nativeToPythonNode) {
 
             /*
@@ -234,7 +234,7 @@ public abstract class PythonCextObjectBuiltins {
                 assert NativeCompanions.get().verifyRefcount(pointers[i], refCount);
                 // refcounting on an immortal object should be a NOP
                 assert refCount != PythonObject.IMMORTAL_REFCNT;
-                updateRefNode.execute(handleContext, pointers[i], refCount);
+                updateRefNode.onRefCountChanged(handleContext, pointers[i], refCount);
             }
             LoopNode.reportLoopCount(inliningTarget, resolved.length);
             Reference.reachabilityFence(resolved);

@@ -58,11 +58,11 @@ public abstract class CreateNativeCompanionNode extends Node {
     @NeverDefault
     public static CreateNativeCompanionNode create() {
         return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.CreatePinnedNativeCompanionNodeGen.create()
-                        : HandleTableNativeCompanionsFactory.CreateOffHeapNativeCompanionNodeGen.create();
+                        : HandleTableNativeCompanionsFactory.CreateHandleTableNativeCompanionNodeGen.create();
     }
 
     public static CreateNativeCompanionNode getUncached() {
         return USE_PINNED_NATIVE_COMPANIONS ? PinnedNativeCompanionsFactory.CreatePinnedNativeCompanionNodeGen.getUncached()
-                        : HandleTableNativeCompanionsFactory.CreateOffHeapNativeCompanionNodeGen.getUncached();
+                        : HandleTableNativeCompanionsFactory.CreateHandleTableNativeCompanionNodeGen.getUncached();
     }
 }

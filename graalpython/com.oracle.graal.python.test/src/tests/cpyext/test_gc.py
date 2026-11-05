@@ -1120,6 +1120,44 @@ class TestGCNativeReachability(unittest.TestCase):
     def tearDown(self):
         GCGraphNode.release()
 
+    def test_restore_native_ownership_after_gc(self):
+        managed = []
+        holder = GCGraphNode(managed)
+        managed.append(holder)
+        self.collect_graph()
+        # Native GC breaks the mixed cycle while Python still keeps it reachable.
+        assert_is_weak(get_handle_table_id(managed))
+
+        # A new native owner must restore a strong referent, even if the companion
+        # was already rooted to preserve the native pointers in the weak cycle.
+        owner = GCGraphNode(managed)
+        owner.hold(0)
+        self.collect_graph()
+        assert_is_strong(get_handle_table_id(managed))
+
+        owner.set(None, None)
+        holder.set(None, None)
+        managed.clear()
+
+    def test_release_last_native_reference_after_gc(self):
+        managed = []
+        holder = GCGraphNode(managed)
+        managed.append(holder)
+        self.collect_graph()
+        assert_is_weak(get_handle_table_id(managed))
+
+        # Drop the final native reference to an already weakened referent. The
+        # managed object must remain usable and acquire native ownership again.
+        holder.set(None, None)
+        self.collect_graph()
+        owner = GCGraphNode(managed)
+        owner.hold(0)
+        self.collect_graph()
+        assert_is_strong(get_handle_table_id(managed))
+        assert managed[0] is holder
+        owner.set(None, None)
+        managed.clear()
+
     def test_transitive_native_root(self):
         # Exercise both allocation orders; the intermediate may precede its root.
         for reverse in (False, True):

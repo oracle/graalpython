@@ -503,12 +503,12 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         return fromTaggedPointer(PythonContext.get(null).getCApiContext(), pointer).obRefcnt == expectedRefcount;
     }
 
-    public boolean isStrongReference() {
-        /*
-         * If the native companion object has a handle table index, it was put into the keep-alive
-         * list which means that the native companion object is held alive in a global list and
-         * therefore also keeps the Python object alive.
-         */
+    /**
+     * Whether the keep-alive list roots both this companion and its managed referent. An unrooted
+     * companion may still hold a strong referent. Conversely, a rooted companion with a weak
+     * referent survives native GC cycle breaking without keeping the managed cycle alive.
+     */
+    public boolean isReferentRooted() {
         return next != null && managedObject instanceof PythonAbstractObject;
     }
 }

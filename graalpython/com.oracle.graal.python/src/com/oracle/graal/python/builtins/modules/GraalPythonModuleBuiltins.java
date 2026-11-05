@@ -1438,7 +1438,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
                     throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
                 }
                 PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), l);
-                return graalPyVarObject.isStrongReference();
+                return graalPyVarObject.isReferentRooted();
             }
             if (!(arg instanceof Integer id)) {
                 throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);

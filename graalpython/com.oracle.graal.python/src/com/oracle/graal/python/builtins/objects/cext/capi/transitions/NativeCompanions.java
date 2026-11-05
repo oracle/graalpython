@@ -59,13 +59,66 @@ import com.oracle.truffle.api.nodes.Node;
 /**
  * Operations on the native companions of managed objects. The stateless implementation is selected
  * once, at image build time (or class initialization on the JVM). Ordinary object creation uses
- * {@link CreateNativeCompanionNode}; ownership updates use {@link CApiTransitions.UpdateStrongRefNode}
- * and {@link CApiTransitions.UpdateNativeCompanionReferenceNode}. Their backend implementations own
+ * {@link CreateNativeCompanionNode}; ownership updates use {@link CApiTransitions.UpdateNativeOwnershipNode}
+ * and {@link CApiTransitions.UpdateNativeCompanionOwnershipNode}. Their backend implementations own
  * their cached nodes and profiles.
  * Each backend also owns its rooting, lookup and cleanup operations.
  * Tagged immediates and allocation of full off-heap replacement structs remain in CApiTransitions.
  */
 public abstract class NativeCompanions {
+
+    /**
+     * Ownership of a live companion. These states describe reachability, not address stability:
+     * pinning alone does not establish a root. No extra state is stored on individual objects.
+     */
+    enum Ownership {
+        /** Only managed reachability keeps the object alive; the companion need not be rooted. */
+        MANAGED_ONLY,
+        /** Native references root both the companion and its managed referent. */
+        NATIVE_OWNED,
+        /**
+         * Cycle collection has weakened the managed referent. Outstanding native references still
+         * require the companion to survive, but must not keep the managed cycle alive.
+         */
+        GC_WEAK,
+        /** Permanently rooted until context teardown; ordinary ownership updates are ignored. */
+        IMMORTAL;
+
+        static Ownership fromRefCount(long refCount) {
+            if (refCount == PythonObject.IMMORTAL_REFCNT) {
+                return IMMORTAL;
+            }
+            return refCount > PythonObject.MANAGED_REFCNT ? NATIVE_OWNED : MANAGED_ONLY;
+        }
+
+        boolean requiresNativeRoot() {
+            return this == NATIVE_OWNED || this == IMMORTAL;
+        }
+    }
+
+    /** Why ownership is being updated, independently of the resulting reference count. */
+    enum OwnershipTransition {
+        /** Synchronize roots with the refcount while preserving the companion's identity. */
+        REFCOUNT_CHANGED,
+        /**
+         * A C return value transfers its reference to managed code. If no native owner remains,
+         * the backend may reclaim the companion when it can safely detach it.
+         */
+        RETURN_TO_MANAGED,
+        /**
+         * Break a mixed managed/native cycle. The caller has already cleared the native GC links;
+         * this operation must not mutate the list being traversed or reclaim native-owned memory.
+         */
+        WEAKEN_FOR_GC;
+
+        Ownership targetOwnership(long refCount) {
+            Ownership ownership = Ownership.fromRefCount(refCount);
+            if (ownership == Ownership.IMMORTAL) {
+                return ownership;
+            }
+            return this == WEAKEN_FOR_GC && ownership == Ownership.NATIVE_OWNED ? Ownership.GC_WEAK : ownership;
+        }
+    }
 
     private static final NativeCompanions INSTANCE = USE_PINNED_NATIVE_COMPANIONS ? new PinnedNativeCompanions() : new HandleTableNativeCompanions();
 
