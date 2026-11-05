@@ -45,9 +45,11 @@ import java.io.InputStream;
 import java.lang.reflect.Modifier;
 import java.security.Security;
 
+import org.graalvm.nativeimage.ImageSingletons;
 import org.graalvm.nativeimage.hosted.Feature;
 import org.graalvm.nativeimage.hosted.RuntimeReflection;
 import org.graalvm.nativeimage.hosted.RuntimeResourceAccess;
+import org.graalvm.nativeimage.impl.PinnedObjectSupport;
 
 import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 
@@ -66,6 +68,15 @@ public final class PythonCryptoFeature implements Feature {
     public void afterRegistration(AfterRegistrationAccess access) {
         registerHkdfReflection();
         registerOptionalBouncyCastleSupport();
+    }
+
+    @Override
+    public void beforeAnalysis(BeforeAnalysisAccess access) {
+        // GC support singletons are installed during setup. Querying the capability must wait
+        // until all features have completed that phase.
+        if (!ImageSingletons.lookup(PinnedObjectSupport.class).supportsPinnedAllocation()) {
+            return;
+        }
         /*
          * All fields of the pinned native companion layouts may be accessed from C extensions. We
          * register the classes and their declared fields for reflective access to ensure that they

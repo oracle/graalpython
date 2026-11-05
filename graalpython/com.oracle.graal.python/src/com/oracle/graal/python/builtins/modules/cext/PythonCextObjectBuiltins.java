@@ -40,6 +40,8 @@
  */
 package com.oracle.graal.python.builtins.modules.cext;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import static com.oracle.graal.python.annotations.ArgDescriptor.ConstCharPtr;
 import static com.oracle.graal.python.annotations.ArgDescriptor.Int;
 import static com.oracle.graal.python.annotations.ArgDescriptor.Pointer;
@@ -69,8 +71,6 @@ import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import java.io.PrintWriter;
 import java.lang.ref.Reference;
 import java.util.logging.Level;
-
-import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
@@ -210,7 +210,7 @@ public abstract class PythonCextObjectBuiltins {
              * 'CApiTransitions.pollReferenceQueue' (in the branch where
              * 'CFields.GraalPyObject__handle_table_index' is set to 0).
              */
-            if (ImageInfo.inImageCode() || hti != 0) {
+            if (USE_PINNED_NATIVE_COMPANIONS || hti != 0) {
                 UpdateHandleTableReferenceNode.executeUncached(handleContext, pointer, hti, refCount);
             }
         } finally {
@@ -256,7 +256,7 @@ public abstract class PythonCextObjectBuiltins {
                  * 'CApiTransitions.pollReferenceQueue' (in the branch where
                  * 'CFields.GraalPyObject__handle_table_index' is set to 0).
                  */
-                if (ImageInfo.inImageCode() || hti != 0) {
+                if (USE_PINNED_NATIVE_COMPANIONS || hti != 0) {
                     updateRefNode.execute(inliningTarget, handleContext, pointers[i], hti, refCount);
                 }
             }
@@ -752,7 +752,7 @@ public abstract class PythonCextObjectBuiltins {
         @Specialization
         static int doLong(long pointer,
                         @Bind Node inliningTarget) {
-            if (ImageInfo.inImageRuntimeCode()) {
+            if (USE_PINNED_NATIVE_COMPANIONS) {
                 return 0;
             }
             assert HandlePointerConverter.pointsToPyHandleSpace(pointer);

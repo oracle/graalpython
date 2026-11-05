@@ -41,10 +41,11 @@
 
 package com.oracle.graal.python.builtins.objects.cext.capi;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import java.lang.ref.WeakReference;
 import java.util.logging.Level;
 
-import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.nativeimage.ImageSingletons;
 import org.graalvm.nativeimage.impl.PinnedObjectSupport;
 import org.graalvm.word.Pointer;
@@ -130,7 +131,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         @TruffleBoundary
         @Override
         public long allocateUnicodeData(long byteLength) {
-            assert ImageInfo.inImageRuntimeCode();
+            assert USE_PINNED_NATIVE_COMPANIONS;
             assert PythonContext.get(null).ownsGil();
             if (auxiliaryStorage == null) {
                 if (data != 0 || utf8 != 0) {
@@ -154,7 +155,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         @TruffleBoundary
         @Override
         public long allocateUnicodeUtf8(long byteLength) {
-            assert ImageInfo.inImageRuntimeCode();
+            assert USE_PINNED_NATIVE_COMPANIONS;
             assert PythonContext.get(null).ownsGil();
             if (auxiliaryStorage == null) {
                 if (data != 0 || utf8 != 0) {
@@ -234,7 +235,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public static PinnedGraalPyObject createPyObject(long initialRefCnt, long obType) {
-        checkImageRuntime();
+        checkPinnedAllocation();
         PinnedGraalPyObject object = allocate(PinnedGraalPyObject.class);
         object.obRefcnt = initialRefCnt;
         object.obType = obType;
@@ -254,9 +255,9 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         return (long[]) ImageSingletons.lookup(PinnedObjectSupport.class).newArray(long.class, n);
     }
 
-    private static void checkImageRuntime() {
-        if (!ImageInfo.inImageRuntimeCode()) {
-            throw CompilerDirectives.shouldNotReachHere("PinnedGraalPyObject is only for usage on Native Image");
+    private static void checkPinnedAllocation() {
+        if (!USE_PINNED_NATIVE_COMPANIONS) {
+            throw CompilerDirectives.shouldNotReachHere("Pinned native companions are not enabled");
         }
     }
 
@@ -285,7 +286,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public static PinnedGraalPyObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
-        checkImageRuntime();
+        checkPinnedAllocation();
         PinnedGraalPyFloatObject object = allocate(PinnedGraalPyFloatObject.class);
         object.obRefcnt = initialRefCnt;
         object.obType = obType;
@@ -294,7 +295,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public static PinnedGraalPyObject createPyUnicodeObject(long initialRefCnt, long obType, long length) {
-        checkImageRuntime();
+        checkPinnedAllocation();
         PinnedGraalPyUnicodeObjectRefs object = allocate(PinnedGraalPyUnicodeObjectRefs.class);
         object.obRefcnt = initialRefCnt;
         object.obType = obType;
@@ -304,7 +305,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public static PinnedGraalPyObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, long dataLength) {
-        checkImageRuntime();
+        checkPinnedAllocation();
         PinnedGraalPyUnicodeObjectRefs object = allocate(PinnedGraalPyUnicodeObjectRefs.class);
         object.obRefcnt = initialRefCnt;
         object.obType = obType;
@@ -316,7 +317,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public static PinnedGraalPyObject createPyVarObject(long initialRefCnt, long obType, long obSize, long obItem) {
-        checkImageRuntime();
+        checkPinnedAllocation();
         PinnedGraalPyVarObject object = allocate(PinnedGraalPyVarObject.class);
         object.obRefcnt = initialRefCnt;
         object.obType = obType;
@@ -327,7 +328,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     @TruffleBoundary
     public static int init(PythonContext context) {
-        if (!ImageInfo.inImageCode()) {
+        if (!USE_PINNED_NATIVE_COMPANIONS) {
             return -1;
         }
 
@@ -341,7 +342,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     @TruffleBoundary
     public static void verify(PythonContext context) {
-        if (!ImageInfo.inImageRuntimeCode()) {
+        if (!USE_PINNED_NATIVE_COMPANIONS) {
             return;
         }
 
@@ -440,39 +441,39 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     public void setSpecialSingleton(PythonAbstractObject managedObject) {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         assert !(managedObject instanceof PythonObject);
         assert CApiContext.isSpecialSingleton(managedObject);
         this.managedObject = managedObject;
     }
 
     public void setManagedObject(PythonObject managedObject) {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         managedObject.nativeCompanion = this;
         this.managedObject = managedObject;
     }
 
     public void makeStrongReferent() {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         if (managedObject instanceof WeakReference<?> weakReference) {
             managedObject = weakReference.get();
         }
     }
 
     public void makeWeakReferent() {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         assert managedObject instanceof PythonAbstractObject;
         managedObject = new WeakReference<>(managedObject);
     }
 
     public long pinnedGraalPyObjectToTaggedPointer(CApiContext context) {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         long pinnedObjectPointer = ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedObject(this).rawValue();
         return HandlePointerConverter.stubToPointer(pinnedObjectPointer + context.obRefcntOffset);
     }
 
     public static PinnedGraalPyObject fromTaggedPointer(CApiContext context, long taggedPointer) {
-        assert ImageInfo.inImageRuntimeCode();
+        assert USE_PINNED_NATIVE_COMPANIONS;
         Pointer pointerToObRefcnt = WordFactory.pointer(HandlePointerConverter.pointerToStub(taggedPointer));
         Pointer objectPointer = pointerToObRefcnt.subtract(context.obRefcntOffset);
         if (LOGGER.isLoggable(Level.FINER)) {
@@ -496,7 +497,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     @TruffleBoundary
     public static boolean verifyRefcount(long pointer, long expectedRefcount) {
-        if (!ImageInfo.inImageRuntimeCode() || !HandlePointerConverter.pointsToPyHandleSpace(pointer)) {
+        if (!USE_PINNED_NATIVE_COMPANIONS || !HandlePointerConverter.pointsToPyHandleSpace(pointer)) {
             return true;
         }
         return fromTaggedPointer(PythonContext.get(null).getCApiContext(), pointer).obRefcnt == expectedRefcount;

@@ -40,6 +40,8 @@
  */
 package com.oracle.graal.python.builtins.modules.cext;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import static com.oracle.graal.python.annotations.ArgDescriptor.CONST_WCHAR_PTR;
 import static com.oracle.graal.python.annotations.ArgDescriptor.ConstCharPtr;
 import static com.oracle.graal.python.annotations.ArgDescriptor.Int;
@@ -91,8 +93,6 @@ import static com.oracle.truffle.api.strings.TruffleString.Encoding.US_ASCII;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_16LE;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_32LE;
 import static com.oracle.truffle.api.strings.TruffleString.Encoding.UTF_8;
-
-import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.PythonOS;
@@ -911,7 +911,7 @@ public final class PythonCextUnicodeBuiltins {
         }
         PString s = PFactory.createString(PythonLanguage.get(null), null);
         long initialRefCount = FirstToNativeNode.getInitialRefcnt(true, false);
-        if (ImageInfo.inImageRuntimeCode()) {
+        if (USE_PINNED_NATIVE_COMPANIONS) {
             PythonContext context = PythonContext.get(null);
             PythonBuiltinClass clazz = context.lookupType(PythonBuiltinClassType.PString);
             long obType = PythonToNativeInternalNode.executeUncached(clazz, true);
@@ -1301,7 +1301,7 @@ public final class PythonCextUnicodeBuiltins {
                 TruffleString utf8Str = encodeNativeStringNode.execute(UTF_8, s, T_STRICT);
                 int iLen = utf8Str.byteLength(UTF_8);
                 len = iLen;
-                if (ImageInfo.inImageRuntimeCode()) {
+                if (USE_PINNED_NATIVE_COMPANIONS) {
                     assert s.nativeCompanion != null;
                     mem = s.nativeCompanion.allocateUnicodeUtf8((long) iLen + 1);
                 } else {
@@ -1520,7 +1520,7 @@ public final class PythonCextUnicodeBuiltins {
             long rawPointer = HandlePointerConverter.pointerToStub(taggedPointer);
             long hash = CStructAccess.readLongField(rawPointer, CFields.GraalPyUnicodeObject__hash);
             long data;
-            if (ImageInfo.inImageRuntimeCode()) {
+            if (USE_PINNED_NATIVE_COMPANIONS) {
                 assert stringObject.nativeCompanion != null;
                 data = stringObject.nativeCompanion.allocateUnicodeData(dataSize);
             } else {

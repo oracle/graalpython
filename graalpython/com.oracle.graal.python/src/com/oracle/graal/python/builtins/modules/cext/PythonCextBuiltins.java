@@ -40,6 +40,8 @@
  */
 package com.oracle.graal.python.builtins.modules.cext;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import static com.oracle.graal.python.annotations.ArgDescriptor.CHAR_PTR;
 import static com.oracle.graal.python.annotations.ArgDescriptor.ConstCharPtr;
 import static com.oracle.graal.python.annotations.ArgDescriptor.Int;
@@ -92,8 +94,6 @@ import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.logging.Level;
-
-import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.ArgDescriptor;
@@ -1306,7 +1306,7 @@ public final class PythonCextBuiltins {
              */
             if (HandlePointerConverter.pointsToPyHandleSpace(op)) {
                 int hti;
-                if (!ImageInfo.inImageCode()) {
+                if (!USE_PINNED_NATIVE_COMPANIONS) {
                     hti = readIntField(HandlePointerConverter.pointerToStub(op), CFields.GraalPyObject__handle_table_index__i);
                 } else {
                     hti = -1;

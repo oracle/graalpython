@@ -75,6 +75,9 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 
 import org.graalvm.collections.Pair;
+import org.graalvm.nativeimage.ImageInfo;
+import org.graalvm.nativeimage.ImageSingletons;
+import org.graalvm.nativeimage.impl.PinnedObjectSupport;
 import org.graalvm.shadowed.com.ibm.icu.impl.Punycode;
 import org.graalvm.shadowed.com.ibm.icu.text.StringPrepParseException;
 
@@ -166,6 +169,13 @@ import com.oracle.truffle.api.strings.TruffleString.CodeRange;
 import sun.misc.Unsafe;
 
 public final class CApiContext {
+
+    /**
+     * CApiContext is initialized at image build time. Freeze the selected GC's capability in the
+     * image; on the JVM and with unsupported image GCs, retain the handle-table implementation.
+     */
+    public static final boolean USE_PINNED_NATIVE_COMPANIONS = ImageInfo.inImageBuildtimeCode() &&
+                    ImageSingletons.lookup(PinnedObjectSupport.class).supportsPinnedAllocation();
     private static final TruffleString T_PY_INIT = tsLiteral("PyInit_");
     private static final TruffleString T_PY_INIT_U = tsLiteral("PyInitU_");
     private static final TruffleString T_PY_MOD_EXPORT = tsLiteral("PyModExport_");

@@ -40,14 +40,14 @@
  */
 package com.oracle.graal.python.builtins.objects.cext.capi;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.GC_LOGGER;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.free;
 
 import java.util.logging.Level;
-
-import org.graalvm.nativeimage.ImageInfo;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupportFactory.GCListRemoveNodeGen;
@@ -296,7 +296,7 @@ public abstract class CApiGCSupport {
             }
 
             // should never be reached on Native Image
-            assert !ImageInfo.inImageRuntimeCode();
+            assert !USE_PINNED_NATIVE_COMPANIONS;
 
             /*
              * We expect a tagged pointer here because otherwise, the native 'PyObject_GC_Del'

@@ -40,6 +40,8 @@
  */
 package com.oracle.graal.python.builtins.modules;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MAJOR;
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MICRO;
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MINOR;
@@ -86,7 +88,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.logging.Level;
 
-import org.graalvm.nativeimage.ImageInfo;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
 
@@ -1404,7 +1405,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
         @Specialization
         @TruffleBoundary
         static Object doManaged(Object object) {
-            if (ImageInfo.inImageCode()) {
+            if (USE_PINNED_NATIVE_COMPANIONS) {
                 if (object instanceof PythonObject pythonObject) {
                     assert HandlePointerConverter.pointsToPyHandleSpace(pythonObject.getNativePointer());
                     PythonContext context = PythonContext.get(null);
@@ -1432,7 +1433,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
         static boolean doGeneric(Object arg,
                         @Bind Node node) {
             PythonContext context = PythonContext.get(null);
-            if (ImageInfo.inImageCode()) {
+            if (USE_PINNED_NATIVE_COMPANIONS) {
                 if (!(arg instanceof Long l)) {
                     throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
                 }
