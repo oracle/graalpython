@@ -40,11 +40,6 @@
  */
 package com.oracle.graal.python.builtins.objects.cext.capi.transitions;
 
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
-import com.oracle.truffle.api.profiles.InlinedBranchProfile;
-
 import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.GraalPyUnicodeObjectUtil.GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
@@ -63,18 +58,21 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObject
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.floats.PFloat;
-import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
-import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
+import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
+import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.object.GetClassNode.GetPythonObjectClassNode;
 import com.oracle.graal.python.nodes.object.GetClassNode;
 import com.oracle.graal.python.runtime.PythonContext;
@@ -91,6 +89,7 @@ import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -99,6 +98,37 @@ final class PinnedNativeCompanions extends NativeCompanions {
     private static final TruffleLogger LOGGER = CApiContext.getLogger(CApiTransitions.class);
 
     PinnedNativeCompanions() {
+    }
+
+    private static final class PinnedHandleContext extends HandleContext {
+        private final PinnedGraalPyObject keepAliveListHead = new PinnedGraalPyObject();
+
+        PinnedHandleContext() {
+            keepAliveListHead.prev = keepAliveListHead;
+            keepAliveListHead.next = keepAliveListHead;
+        }
+    }
+
+    @Override
+    HandleContext createHandleContext(boolean useShadowTable) {
+        return new PinnedHandleContext();
+    }
+
+    @Override
+    public Object getDebugId(PythonContext context, Object object) {
+        if (object instanceof PythonObject pythonObject && HandlePointerConverter.pointsToPyHandleSpace(pythonObject.getNativePointer())) {
+            assert PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), pythonObject.getNativePointer()) != null;
+            return pythonObject.getNativePointer();
+        }
+        return NULLPTR;
+    }
+
+    @Override
+    public boolean isStrongDebugReference(Node node, PythonContext context, Object id) {
+        if (!(id instanceof Long pointer)) {
+            throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
+        }
+        return PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), pointer).isReferentRooted();
     }
 
     /** Derive ownership from the roots; the refcount may already reflect the next transition. */
@@ -120,18 +150,18 @@ final class PinnedNativeCompanions extends NativeCompanions {
             LOGGER.finer(PythonUtils.formatJString("Putting pinned native companion 0x%x into keep-alive list",
                             value.pinnedGraalPyObjectToTaggedPointer(PythonContext.get(null).getCApiContext())));
         }
-        assert context.keepAliveListHead != null;
-        PinnedGraalPyObject tail = context.keepAliveListHead.prev;
-        assert tail.next == context.keepAliveListHead;
+        PinnedGraalPyObject head = ((PinnedHandleContext) context).keepAliveListHead;
+        assert head != null;
+        PinnedGraalPyObject tail = head.prev;
+        assert tail.next == head;
         value.next = tail.next;
         tail.next = value;
         value.prev = tail;
-        context.keepAliveListHead.prev = value;
+        head.prev = value;
     }
 
-    private static void unrootCompanion(HandleContext context, PinnedGraalPyObject value) {
+    private static void unrootCompanion(PinnedGraalPyObject value) {
         assert USE_PINNED_NATIVE_COMPANIONS : "keep alive list requires pinned native companions";
-        assert PInt.isIntRange(value.handleTableIndex);
         assert value.next != null && value.prev != null;
 
         if (LOGGER.isLoggable(Level.FINER)) {
@@ -157,14 +187,14 @@ final class PinnedNativeCompanions extends NativeCompanions {
         assert !gc;
         PinnedGraalPyObject companion = PinnedGraalPyObject.fromTaggedPointer(context, pointer);
         assert companion.isReferentRooted();
-        unrootCompanion(context.getContext().handleContext, companion);
+        unrootCompanion(companion);
         companion.managedObject = null;
     }
 
     @Override
     void releaseAll(PythonContext context) {
         HandleContext handleContext = context.handleContext;
-        PinnedGraalPyObject head = handleContext.keepAliveListHead;
+        PinnedGraalPyObject head = ((PinnedHandleContext) handleContext).keepAliveListHead;
         while (head.next != head) {
             PinnedGraalPyObject nativeCompanion = head.next;
             // Unlink the native GC entry before releasing the Java root. The referent may
@@ -172,7 +202,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
             if (nativeCompanion.gcNext != 0) {
                 GCListRemoveNode.executeOpUncached(nativeCompanion.pinnedGraalPyObjectToTaggedPointer(context.getCApiContext()));
             }
-            unrootCompanion(handleContext, nativeCompanion);
+            unrootCompanion(nativeCompanion);
             nativeCompanion.managedObject = null;
         }
 
@@ -362,8 +392,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
                 PythonObjectReference reference = pythonObject.ref;
                 assert reference != null;
                 hasWeakRef.enter(inliningTarget);
-                HandleTableNativeCompanions.transitionReferenceOwnership(inliningTarget, reference, pointer, reference.handleTableIndex,
-                                ownership, transition, LOGGER.isLoggable(Level.FINER), gcTrackNode, gcListRemoveNode);
+                reference.transitionOwnership(inliningTarget, ownership, transition, gcTrackNode, gcListRemoveNode);
                 Reference.reachabilityFence(pythonObject);
             }
         }
@@ -446,7 +475,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
             }
 
             if (needsUnroot) {
-                unrootCompanion(context.handleContext, nativeCompanion);
+                unrootCompanion(nativeCompanion);
             }
             assert ownership == Ownership.NATIVE_OWNED || !nativeCompanion.isReferentRooted();
         }

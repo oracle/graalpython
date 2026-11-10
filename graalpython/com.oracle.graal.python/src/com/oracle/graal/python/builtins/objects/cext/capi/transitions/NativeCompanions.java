@@ -129,6 +129,14 @@ public abstract class NativeCompanions {
         return INSTANCE;
     }
 
+    /** Creates the selected backend's context, including the shared native state. */
+    abstract HandleContext createHandleContext(boolean useShadowTable);
+
+    /** Compatibility support for the internal companion diagnostic builtins. */
+    public abstract Object getDebugId(PythonContext context, Object object);
+
+    public abstract boolean isStrongDebugReference(Node node, PythonContext context, Object id);
+
     /** Assertion helper for companion attachment and native ownership after a transition. */
     boolean verifyReference(PythonObject object, long pointer) {
         return true;

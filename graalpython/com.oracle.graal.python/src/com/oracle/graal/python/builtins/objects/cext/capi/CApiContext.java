@@ -499,8 +499,7 @@ public final class CApiContext {
 
     /**
      * Deallocates all singleton wrappers (in {@link #singletonNativePtrs}) which are immortal and
-     * must therefore be explicitly free'd. This method modifies the
-     * {@link HandleContext#nativeStubLookup stub lookup table} but runs not guest code.
+     * must therefore be explicitly free'd. This releases the companions through the selected backend and does not run guest code.
      */
     private void freeSingletonNativeWrappers() {
         CompilerAsserts.neverPartOfCompilation();

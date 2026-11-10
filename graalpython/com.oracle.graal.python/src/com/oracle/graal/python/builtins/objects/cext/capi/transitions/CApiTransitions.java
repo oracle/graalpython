@@ -49,7 +49,6 @@ import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CAp
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PollingState.RQ_READY;
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PollingState.RQ_UNINITIALIZED;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
-import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeIntField;
 import static com.oracle.graal.python.builtins.objects.object.PythonObject.IMMORTAL_REFCNT;
 import static com.oracle.graal.python.builtins.objects.object.PythonObject.MANAGED_REFCNT;
 import static com.oracle.graal.python.nodes.StringLiterals.T_STRICT;
@@ -87,7 +86,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObject
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
-import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.NativeCAPISymbol;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitionsFactory.FirstToNativeNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitionsFactory.NativeToPythonClassInternalNodeGen;
@@ -102,7 +100,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToJavaNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToNativeNode;
-import com.oracle.graal.python.builtins.objects.cext.common.HandleStack;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
@@ -187,40 +184,22 @@ public abstract class CApiTransitions {
 
     // transfer: steal or borrow reference
 
-    public static final class HandleContext {
-        /**
-         * Never use handle table index '0' to avoid that zeroed memory accidentally maps to some
-         * valid object.
-         */
-        static final int FIRST_VALID_INDEX = 1;
-        private static final int DEFAULT_CAPACITY = 16;
+    /** Shared native state; each backend adds its fields directly to a final context subclass. */
+    public abstract static class HandleContext {
+        HandleContext() {
+        }
 
-        /** Threshold used to switch from exponential to linear growth. */
-        private static final int LINEAR_THRESHOLD = 1024 * 1024 / Integer.BYTES;
-
-        public HandleContext(boolean useShadowTable) {
-            nativeStubLookupShadowTable = !USE_PINNED_NATIVE_COMPANIONS && useShadowTable ? new HashMap<>() : null;
-            nativeStubLookup = new CApiNativeStub[DEFAULT_CAPACITY];
-            nativeStubLookupFreeStack = new HandleStack(DEFAULT_CAPACITY);
-            nativeStubLookupFreeStack.pushRange(FIRST_VALID_INDEX, DEFAULT_CAPACITY);
-            nativeTypeLookup = new IdReference<?>[DEFAULT_CAPACITY];
-
-            PinnedGraalPyObject head = new PinnedGraalPyObject();
-            head.prev = head;
-            head.next = head;
-            keepAliveListHead = head;
+        public static HandleContext create(boolean useShadowTable) {
+            return NativeCompanions.get().createHandleContext(useShadowTable);
         }
 
         public final ArrayList<Long> referencesToBeFreed = new ArrayList<>();
+        /** Untagged native wrappers and full replacement structures, used by both backends. */
         public final HashMap<Long, IdReference<?>> nativeLookup = new HashMap<>();
         public final ConcurrentHashMap<Long, Long> nativeWeakRef = new ConcurrentHashMap<>();
 
-        public IdReference<?>[] nativeTypeLookup;
-
-        private final HashMap<Long, CApiNativeStub> nativeStubLookupShadowTable;
-        public CApiNativeStub[] nativeStubLookup;
-        public final HandleStack nativeStubLookupFreeStack;
-        public final PinnedGraalPyObject keepAliveListHead;
+        /** Native type identities, including full PyTypeObject replacements on both backends. */
+        public IdReference<?>[] nativeTypeLookup = new IdReference<?>[16];
 
         public final Set<NativeStorageReference> nativeStorageReferences = new HashSet<>();
         public final Set<PyCapsuleReference> pyCapsuleReferences = new HashSet<>();
@@ -235,34 +214,6 @@ public abstract class CApiTransitions {
         long referenceQueueForcedDrains;
         long referenceQueueReferencesDrained;
 
-        @TruffleBoundary
-        public static <T> T putShadowTable(HashMap<Long, T> table, long pointer, T ref) {
-            return table.put(pointer, ref);
-        }
-
-        @TruffleBoundary
-        public static <T> T removeShadowTable(HashMap<Long, T> table, long pointer) {
-            return table.remove(pointer);
-        }
-
-        @TruffleBoundary
-        public static <T> T removeShadowTable(HashMap<Long, T> table, Object refOrWrapper) {
-            if (refOrWrapper instanceof PythonObjectReference ref) {
-                return table.remove(ref.pointer);
-            } else if (refOrWrapper instanceof PythonObject pythonObject) {
-                return table.remove(pythonObject.getNativePointer());
-            }
-            throw CompilerDirectives.shouldNotReachHere("Handle table must contain PythonObjectReference or PythonAbstractObjectNativeWrapper");
-        }
-
-        @TruffleBoundary
-        public static <T> T getShadowTable(HashMap<Long, T> table, long pointer) {
-            return table.get(pointer);
-        }
-
-        public static boolean isValidHandleTableIndex(long handleTableIndex) {
-            return handleTableIndex >= FIRST_VALID_INDEX;
-        }
     }
 
     private static HandleContext getContext() {
@@ -284,94 +235,53 @@ public abstract class CApiTransitions {
     }
 
     /**
-     * A weak and unique reference to a native wrapper of a reference counted managed object.
+     * A managed object's weak reference and optional native-ownership root. Table stubs and full
+     * replacement structures share this lifetime machinery, but keep their storage-specific data
+     * and collection handling in separate subclasses.
      */
-    public static final class PythonObjectReference extends IdReference<PythonObject> implements CApiNativeStub {
-        /**
-         * This reference forces the wrapper to remain alive, and can be set to null when the
-         * refcount falls to {@link PythonObject#MANAGED_REFCNT}.
-         */
+    public abstract static class PythonObjectReference extends IdReference<PythonObject> {
         private PythonObject strongReference;
         final long pointer;
-
-        /**
-         * The index in the lookup table, where this reference is stored. This duplicates the native
-         * field {@link CFields#GraalPyObject__handle_table_index__i} in order to save reading the
-         * native field if we already have the reference object. The value may be {@code -1} in
-         * which case it means that {@link #pointer} is not a tagged pointer but a pointer to some
-         * other off-heap memory (e.g. {@code PyTypeObject} or other Python structs).
-         */
-        final int handleTableIndex;
-
-        /**
-         * Indicates if the native memory {@link #pointer} was allocated from Java using
-         * {@link NativeMemory#malloc(long)} and thus must be freed using
-         * {@link NativeMemory#free(long)}. For any {@link PythonObjectReference} the last
-         * collection is always on the Java side, since the native side can only drop the ob_refcnt
-         * to {@link PythonObject#MANAGED_REFCNT} at which point the {@link #strongReference} is
-         * removed and the Java GC will eventually get to collect the object and enqueue this
-         * reference. At that point, we need to make a decision how to free the native memory. For
-         * example, for managed classes we allocated a complete type struct from Java
-         * ({@link FirstToNativeNode#doPythonManagedClass}), or for any managed object that is
-         * represented with a stub we also allocate that stub from Java
-         * ({@link HandleTableNativeCompanions.AllocateNativeObjectStubNode}). These subsequently must be freed from Java as
-         * well. If this field is false, however, it means the memory was allocated through C in
-         * some way (presumably {@code PyObject_Malloc}, via the type's {@code tp_alloc}). So when
-         * the reference is collected we dealloc using {@code GraalPyPrivate_BulkDealloc} which
-         * calls the right API.
-         */
-        private final boolean allocatedFromJava;
         final boolean gc;
 
-        private PythonObjectReference(HandleContext handleContext, PythonObject referent, boolean strong, long pointer, int handleTableIndex, boolean allocatedFromJava, boolean gc) {
+        PythonObjectReference(HandleContext handleContext, PythonObject referent, boolean strong, long pointer, boolean gc) {
             super(handleContext, referent);
-            if (USE_PINNED_NATIVE_COMPANIONS && handleTableIndex != -1) {
-                throw CompilerDirectives.shouldNotReachHere();
-            }
             this.pointer = pointer;
             this.strongReference = strong ? referent : null;
-            referent.ref = this;
-            this.handleTableIndex = handleTableIndex;
-            this.allocatedFromJava = allocatedFromJava;
             this.gc = gc;
-            if (LOGGER.isLoggable(Level.FINE)) {
-                LOGGER.fine(PythonUtils.formatJString("new %s", this));
-            }
+            referent.ref = this;
         }
 
-        static PythonObjectReference createStub(HandleContext handleContext, PythonObject referent, boolean strong, long pointer, int idx, boolean gc) {
-            assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-            assert USE_PINNED_NATIVE_COMPANIONS || idx >= 0;
-            return new PythonObjectReference(handleContext, referent, strong, pointer, idx, true, gc);
-        }
-
-        static PythonObjectReference createReplacement(HandleContext handleContext, PythonObject referent, long pointer, boolean allocatedFromJava) {
-            assert !HandlePointerConverter.pointsToPyHandleSpace(pointer);
-            return new PythonObjectReference(handleContext, referent, true, pointer, -1, allocatedFromJava, false);
-        }
-
-        public boolean isStrongReference() {
+        public final boolean isStrongReference() {
             return strongReference != null;
         }
 
-        void retainManagedReferent(PythonObject object) {
-            assert object != null;
-            strongReference = object;
-        }
+        abstract void onCollected(PythonContext context, ArrayList<Long> referencesToBeFreed);
 
-        void releaseManagedReferent() {
-            strongReference = null;
-        }
-
-        public int getHandleTableIndex() {
-            if (USE_PINNED_NATIVE_COMPANIONS) {
-                throw CompilerDirectives.shouldNotReachHere();
+        final void transitionOwnership(Node inliningTarget, Ownership ownership, OwnershipTransition transition,
+                        PyObjectGCTrackNode gcTrackNode, GCListRemoveNode gcListRemoveNode) {
+            if (ownership == Ownership.NATIVE_OWNED && !isStrongReference()) {
+                PythonObject object = get();
+                if (object == null) {
+                    CompilerDirectives.transferToInterpreterAndInvalidate();
+                    throw CompilerDirectives.shouldNotReachHere("reference was collected: 0x" + Long.toHexString(pointer));
+                }
+                if (LOGGER.isLoggable(Level.FINER)) {
+                    LOGGER.finer(PythonUtils.formatJString("Change %s from weak to strong", this));
+                }
+                strongReference = object;
+                if (gc) {
+                    gcTrackNode.executeOp(inliningTarget, pointer);
+                }
+            } else if (ownership != Ownership.NATIVE_OWNED && isStrongReference()) {
+                if (LOGGER.isLoggable(Level.FINER)) {
+                    LOGGER.finer(PythonUtils.formatJString("Change %s from strong to weak", this));
+                }
+                if (transition != OwnershipTransition.WEAKEN_FOR_GC && gc) {
+                    gcListRemoveNode.executeOp(inliningTarget, pointer);
+                }
+                strongReference = null;
             }
-            return handleTableIndex;
-        }
-
-        public boolean isAllocatedFromJava() {
-            return allocatedFromJava;
         }
 
         @Override
@@ -379,7 +289,54 @@ public abstract class CApiTransitions {
         public String toString() {
             String type = strongReference != null ? "strong" : "weak";
             PythonObject referent = get();
-            return String.format("PythonObjectReference<0x%x,%s,%s,id=%d>", pointer, type, referent != null ? referent : "freed", handleTableIndex);
+            return String.format("%s<0x%x,%s,%s>", getClass().getSimpleName(), pointer, type, referent != null ? referent : "freed");
+        }
+    }
+
+    /**
+     * A complete off-heap replacement struct (for example a managed class's PyTypeObject or a
+     * native subtype instance). Both companion backends use the shared native lookup for these
+     * untagged pointers. They never have a companion handle-table slot.
+     */
+    static final class NativeReplacementReference extends PythonObjectReference {
+        /** Java allocations are freed directly; C allocations must run their native deallocator. */
+        private final boolean allocatedFromJava;
+
+        NativeReplacementReference(HandleContext handleContext, PythonObject referent, long pointer, boolean allocatedFromJava) {
+            super(handleContext, referent, true, pointer, false);
+            assert !HandlePointerConverter.pointsToPyHandleSpace(pointer);
+            this.allocatedFromJava = allocatedFromJava;
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.fine(PythonUtils.formatJString("new %s", this));
+            }
+        }
+
+        boolean isAllocatedFromJava() {
+            return allocatedFromJava;
+        }
+
+        @Override
+        void onCollected(PythonContext context, ArrayList<Long> referencesToBeFreed) {
+            HandleContext handleContext = context.handleContext;
+            assert nativeLookupGet(handleContext, pointer) != null : Long.toHexString(pointer);
+            if (LOGGER.isLoggable(Level.FINER)) {
+                LOGGER.finer(PythonUtils.formatJString("releasing native lookup for managed object with replacement %x => %s", pointer, this));
+            }
+            if (nativeLookupRemove(handleContext, pointer) != null) {
+                // The replacement has not already been freed through another path.
+                if (allocatedFromJava) {
+                    if (LOGGER.isLoggable(Level.FINER)) {
+                        LOGGER.finer(PythonUtils.formatJString("freeing managed object %s replacement", this));
+                    }
+                    freeNativeStruct(this);
+                } else {
+                    referencesToBeFreed.add(pointer);
+                }
+            } else {
+                if (LOGGER.isLoggable(Level.FINE)) {
+                    LOGGER.fine(PythonUtils.formatJString("native replacement %x was already freed", pointer));
+                }
+            }
         }
     }
 
@@ -616,76 +573,7 @@ public abstract class CApiTransitions {
                         }
                         boolean isLoggableFiner = LOGGER.isLoggable(Level.FINER);
                         if (currentEntry instanceof PythonObjectReference reference) {
-                            if (HandlePointerConverter.pointsToPyHandleSpace(reference.pointer)) {
-                                assert !USE_PINNED_NATIVE_COMPANIONS;
-                                assert !HandlePointerConverter.pointsToPyIntHandle(reference.pointer);
-                                assert !HandlePointerConverter.pointsToPyFloatHandle(reference.pointer);
-
-                                if (isLoggableFiner) {
-                                    LOGGER.finer(PythonUtils.formatJString("releasing native stub lookup for managed object 0x%x => %s", reference.pointer, reference));
-                                }
-                                assert nativeStubLookupGet(handleContext, reference.pointer, reference.handleTableIndex) != null : Long.toHexString(reference.pointer);
-                                nativeStubLookupRemove(handleContext, reference);
-                                /*
-                                 * We may only free native object stubs if their reference count is
-                                 * zero. We cannot free other structs (e.g. PyDateTime_CAPI) because we
-                                 * don't know if they are still used from native code. Those must be
-                                 * free'd at context finalization.
-                                 */
-                                long stubPointer = HandlePointerConverter.pointerToStub(reference.pointer);
-                                long newRefCount = subNativeRefCount(stubPointer, MANAGED_REFCNT);
-                                if (newRefCount == 0) {
-                                    if (isLoggableFiner) {
-                                        LOGGER.finer(PythonUtils.formatJString("No more references for %s (refcount->0): freeing native stub", reference));
-                                    }
-                                    freeNativeStub(context.getCApiContext(), reference);
-                                } else {
-                                    if (isLoggableFiner) {
-                                        LOGGER.finer(PythonUtils.formatJString("Some native references to %s remain (refcount=%d): not freeing native stub yet", reference, newRefCount));
-                                    }
-                                    /*
-                                     * In this case, the object is no longer referenced from managed but
-                                     * still from native code (since the reference count is greater 0).
-                                     * This case is possible if there are reference cycles that include
-                                     * managed objects. We overwrite field
-                                     * 'CFields.GraalPyObject__handle_table_index' to avoid incorrect
-                                     * reuse of the ID which could resolve to another object.
-                                     */
-                                    writeIntField(stubPointer, CFields.GraalPyObject__handle_table_index__i, 0);
-                                    // this can only happen if the object is a GC object
-                                    assert reference.gc;
-                                    /*
-                                     * Since the managed object is already dead (only the native object
-                                     * stub is still alive), we need to remove the object from its
-                                     * current GC list. Otherwise, the Python GC would try to traverse
-                                     * the object on the next collection which would lead to a crash.
-                                     */
-                                    GCListRemoveNode.executeUncached(stubPointer);
-                                }
-                            } else {
-                                assert nativeLookupGet(handleContext, reference.pointer) != null : Long.toHexString(reference.pointer);
-                                if (isLoggableFiner) {
-                                    LOGGER.finer(PythonUtils.formatJString("releasing native stub lookup for managed object with replacement %x => %s", reference.pointer, reference));
-                                }
-                                if (nativeLookupRemove(handleContext, reference.pointer) != null) {
-                                    // The reference was still in our lookup table, it was not otherwise
-                                    // freed and we can process it now.
-                                    if (reference.isAllocatedFromJava()) {
-                                        if (isLoggableFiner) {
-                                            LOGGER.finer(PythonUtils.formatJString("freeing managed object %s replacement", reference));
-                                        }
-                                        freeNativeStruct(reference);
-                                    } else {
-                                        referencesToBeFreed.add(reference.pointer);
-                                    }
-                                } else {
-                                    // This handle was removed from the native lookup table before,
-                                    // probably during an explicit collection. This can happen during
-                                    // shutdown when tp_dealloc is called for some objects and that
-                                    // causes upcalls and reference queue polling on references that
-                                    // were already removed and had their memory freed
-                                }
-                            }
+                            reference.onCollected(context, referencesToBeFreed);
                         } else if (currentEntry instanceof NativeObjectReference reference) {
                             if (nativeLookupRemove(handleContext, reference.pointer, reference)) {
                                 // The reference was still in our lookup table, it was not otherwise
@@ -876,7 +764,7 @@ public abstract class CApiTransitions {
         Iterator<Entry<Long, IdReference<?>>> iterator = handleContext.nativeLookup.entrySet().iterator();
         while (iterator.hasNext()) {
             IdReference<?> ref = iterator.next().getValue();
-            if (ref instanceof PythonObjectReference reference) {
+            if (ref instanceof NativeReplacementReference reference) {
                 if (!reference.isAllocatedFromJava()) {
                     // This memory must be freed from C
                     if (subNativeRefCount(reference.pointer, MANAGED_REFCNT) == 0) {
@@ -897,9 +785,9 @@ public abstract class CApiTransitions {
     public static void freeNativeReplacementStructs(PythonContext context, HandleContext handleContext) {
         assert context.ownsGil();
         handleContext.nativeLookup.forEach((l, ref) -> {
-            if (ref instanceof PythonObjectReference reference) {
+            if (ref instanceof NativeReplacementReference reference) {
                 // We don't expect references to objects that would have a native object stub.
-                assert reference.handleTableIndex == -1;
+                assert !HandlePointerConverter.pointsToPyHandleSpace(reference.pointer);
                 /*
                  * We expect at this point that most if not all references left were allocated from
                  * Java and can be freed here. There may be stragglers that are waiting for a GC
@@ -966,21 +854,12 @@ public abstract class CApiTransitions {
         }
     }
 
-    private static void freeNativeStub(CApiContext cApiContext, PythonObjectReference ref) {
-        assert !USE_PINNED_NATIVE_COMPANIONS;
-        freeNativeStub(cApiContext, ref.pointer, ref.gc);
-    }
-
-    private static void freeNativeStub(CApiContext cApiContext, long pointer, boolean gc) {
-        NativeCompanions.get().free(cApiContext, pointer, gc);
-    }
-
     /**
      * Free a native structure that was allocated from Java and is tied to the lifetime of a Java
      * object. This method will be called during context finalization and must not run user code.
      */
-    private static void freeNativeStruct(PythonObjectReference ref) {
-        assert ref.handleTableIndex == -1;
+    private static void freeNativeStruct(NativeReplacementReference ref) {
+        assert !HandlePointerConverter.pointsToPyHandleSpace(ref.pointer);
         assert ref.isAllocatedFromJava();
         assert !ref.gc;
         if (LOGGER.isLoggable(Level.FINE)) {
@@ -1136,7 +1015,7 @@ public abstract class CApiTransitions {
     }
 
     @TruffleBoundary
-    public static void nativeLookupPut(HandleContext context, long pointer, PythonObjectReference value) {
+    private static void nativeLookupPut(HandleContext context, long pointer, NativeReplacementReference value) {
         assert !HandlePointerConverter.pointsToPyHandleSpace(pointer);
         assert !PythonOptions.detailedAssertionsEnabled() || !context.nativeLookup.containsKey(pointer) || context.nativeLookup.get(pointer).get() == null;
         context.nativeLookup.put(pointer, value);
@@ -1206,108 +1085,6 @@ public abstract class CApiTransitions {
         return entry == null ||
                         entry instanceof PythonManagedClass managedClass && managedClass.getNativePointer() == ptr ||
                         entry instanceof PythonNativeClass nativeClass && nativeClass.getPtr() == ptr;
-    }
-
-    public static CApiNativeStub nativeStubLookupGet(HandleContext context, long pointer, int idx) {
-        assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
-        if (idx <= 0) {
-            if (PythonContext.DEBUG_CAPI && HandleContext.getShadowTable(context.nativeStubLookupShadowTable, pointer) != null) {
-                throw CompilerDirectives.shouldNotReachHere();
-            }
-            return null;
-        }
-        CApiNativeStub result = context.nativeStubLookup[idx];
-        if (PythonContext.DEBUG_CAPI && HandleContext.getShadowTable(context.nativeStubLookupShadowTable, pointer) != result) {
-            throw CompilerDirectives.shouldNotReachHere();
-        }
-        return result;
-    }
-
-    /**
-     * Reserves a free slot in the handle table that can later be used to store a
-     * {@link PythonObjectReference} using {@link #nativeStubLookupPut}. If the handle table is
-     * currently too small, it will be enlarged.
-     *
-     * @throws OverflowException Indicates that we cannot resize the handle table anymore. This
-     *             essentially indicates a Python-level MemoryError.
-     */
-    static int nativeStubLookupReserve(HandleContext context) throws OverflowException {
-        int idx = context.nativeStubLookupFreeStack.pop();
-        if (idx == -1) {
-            idx = resizeNativeStubLookupTable(context);
-        }
-        assert context.nativeStubLookup[idx] == null;
-        return idx;
-    }
-
-    @TruffleBoundary
-    private static int resizeNativeStubLookupTable(HandleContext context) throws OverflowException {
-        int oldSize = context.nativeStubLookup.length;
-        // exponentially grow until 1 MB; then linearly grow by 1 MB
-        int newSize;
-        if (oldSize < HandleContext.DEFAULT_CAPACITY) {
-            newSize = HandleContext.DEFAULT_CAPACITY;
-        } else {
-            newSize = oldSize >= HandleContext.LINEAR_THRESHOLD ? PythonUtils.addExact(oldSize, HandleContext.LINEAR_THRESHOLD) : PythonUtils.multiplyExact(oldSize, 2);
-        }
-        assert newSize != oldSize;
-        if (LOGGER.isLoggable(Level.FINE)) {
-            LOGGER.fine(String.format("Resizing native stub lookup table: %d -> %d", oldSize, newSize));
-        }
-        context.nativeStubLookup = Arrays.copyOf(context.nativeStubLookup, newSize);
-        context.nativeStubLookupFreeStack.pushRange(Math.max(oldSize, HandleContext.FIRST_VALID_INDEX), newSize);
-        return context.nativeStubLookupFreeStack.pop();
-    }
-
-    static int nativeStubLookupPut(HandleContext context, int idx, CApiNativeStub value, long pointer) {
-        assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
-        assert idx > 0;
-        assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-        assert value instanceof PythonObject || value instanceof PythonObjectReference || CApiContext.isSpecialSingleton(value);
-        assert context.nativeStubLookup[idx] == null || context.nativeStubLookup[idx] == value;
-        context.nativeStubLookup[idx] = value;
-        if (PythonContext.DEBUG_CAPI) {
-            CApiNativeStub prev = HandleContext.putShadowTable(context.nativeStubLookupShadowTable, pointer, value);
-            if (prev != null && prev != value) {
-                throw CompilerDirectives.shouldNotReachHere();
-            }
-        }
-        return idx;
-    }
-
-    static void nativeStubLookupReplaceByWeak(HandleContext context, int idx, PythonObjectReference value, long pointer) {
-        assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
-        assert idx > 0;
-        assert idx == value.handleTableIndex;
-        assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-        assert context.nativeStubLookup[idx] == value.get();
-        context.nativeStubLookup[idx] = value;
-        if (PythonContext.DEBUG_CAPI) {
-            CApiNativeStub prev = HandleContext.putShadowTable(context.nativeStubLookupShadowTable, pointer, value);
-            if (prev != value.get()) {
-                throw CompilerDirectives.shouldNotReachHere();
-            }
-        }
-    }
-
-    public static void nativeStubLookupRemove(HandleContext context, PythonObjectReference ref) {
-        assert HandlePointerConverter.pointsToPyHandleSpace(ref.pointer);
-        nativeStubLookupRemove(context, ref.handleTableIndex);
-    }
-
-    public static CApiNativeStub nativeStubLookupRemove(HandleContext context, int idx) {
-        if (USE_PINNED_NATIVE_COMPANIONS) {
-            throw CompilerDirectives.shouldNotReachHere();
-        }
-        assert idx >= HandleContext.FIRST_VALID_INDEX;
-        CApiNativeStub result = context.nativeStubLookup[idx];
-        assert result instanceof PythonObjectReference || result instanceof PythonObject || CApiContext.isSpecialSingleton(result);
-        context.nativeStubLookup[idx] = null;
-        context.nativeStubLookupFreeStack.push(idx);
-        if (PythonContext.DEBUG_CAPI && HandleContext.removeShadowTable(context.nativeStubLookupShadowTable, result) != result) {
-            throw CompilerDirectives.shouldNotReachHere();
-        }
-        return result;
     }
 
     public static final class HandlePointerConverter {
@@ -1456,7 +1233,7 @@ public abstract class CApiTransitions {
                 obj.setNativePointer(ptr);
                 pollReferenceQueueIfPending(pythonContext);
                 HandleContext context = pythonContext.handleContext;
-                nativeLookupPut(context, ptr, PythonObjectReference.createReplacement(context, obj, ptr, false));
+                nativeLookupPut(context, ptr, new NativeReplacementReference(context, obj, ptr, false));
             }
         }
     }
@@ -1476,7 +1253,7 @@ public abstract class CApiTransitions {
         logVoid(clazz, ptr);
         clazz.setNativePointer(ptr);
         HandleContext context = getContext();
-        PythonObjectReference pythonObjectReference = PythonObjectReference.createReplacement(context, clazz, ptr, allocatedFromJava);
+        NativeReplacementReference pythonObjectReference = new NativeReplacementReference(context, clazz, ptr, allocatedFromJava);
         nativeLookupPut(context, ptr, pythonObjectReference);
         try {
             return nativeTypeLookupPut(context, pythonObjectReference, ptr);

@@ -40,8 +40,6 @@
  */
 package com.oracle.graal.python.builtins.modules;
 
-import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
-
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MAJOR;
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MICRO;
 import static com.oracle.graal.python.PythonLanguage.GRAALVM_MINOR;
@@ -101,23 +99,16 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.GraalPythonModuleBuiltinsFactory.DebugNodeFactory;
 import com.oracle.graal.python.builtins.modules.cext.PythonCextCapsuleBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.array.PArray;
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
 import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
-import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper.ToNativeStorageNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.copying.NativeLibraryLocator;
 import com.oracle.graal.python.builtins.objects.cext.copying.NativeLibraryToolException;
-import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
-import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.code.PCode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
@@ -185,7 +176,6 @@ import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.exception.ExceptionUtils;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.exception.PythonExitException;
-import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.PSequence;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
@@ -1405,23 +1395,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
         @Specialization
         @TruffleBoundary
         static Object doManaged(Object object) {
-            if (USE_PINNED_NATIVE_COMPANIONS) {
-                if (object instanceof PythonObject pythonObject) {
-                    assert HandlePointerConverter.pointsToPyHandleSpace(pythonObject.getNativePointer());
-                    PythonContext context = PythonContext.get(null);
-                    assert PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), pythonObject.getNativePointer()) != null;
-                    return pythonObject.getNativePointer();
-                }
-                return NativeMemory.NULLPTR;
-            }
-            if (object instanceof PythonAbstractNativeObject) {
-                return -1;
-            }
-            if (object instanceof PythonObject pythonObject) {
-                long untagged = HandlePointerConverter.pointerToStub(pythonObject.getNativePointer());
-                return CStructAccess.readIntField(untagged, CFields.GraalPyObject__handle_table_index__i);
-            }
-            return -1;
+            return NativeCompanions.get().getDebugId(PythonContext.get(null), object);
         }
     }
 
@@ -1432,19 +1406,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
         @TruffleBoundary
         static boolean doGeneric(Object arg,
                         @Bind Node node) {
-            PythonContext context = PythonContext.get(null);
-            if (USE_PINNED_NATIVE_COMPANIONS) {
-                if (!(arg instanceof Long l)) {
-                    throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
-                }
-                PinnedGraalPyObject graalPyVarObject = PinnedGraalPyObject.fromTaggedPointer(context.getCApiContext(), l);
-                return graalPyVarObject.isReferentRooted();
-            }
-            if (!(arg instanceof Integer id)) {
-                throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
-            }
-            CApiNativeStub ref = CApiTransitions.nativeStubLookupGet(context.handleContext, 0, id);
-            return ref instanceof PythonAbstractObject || ref instanceof PythonObjectReference pythonObjectReference && pythonObjectReference.isStrongReference();
+            return NativeCompanions.get().isStrongDebugReference(node, PythonContext.get(null), arg);
         }
     }
 
