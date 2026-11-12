@@ -40,7 +40,6 @@
  */
 package com.oracle.graal.python.builtins.objects.cext.capi.transitions;
 
-import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 
 import com.oracle.graal.python.builtins.objects.PNone;
@@ -120,13 +119,11 @@ public abstract class NativeCompanions {
         }
     }
 
-    private static final NativeCompanions INSTANCE = USE_PINNED_NATIVE_COMPANIONS ? new PinnedNativeCompanions() : new HandleTableNativeCompanions();
-
     NativeCompanions() {
     }
 
     public static NativeCompanions get() {
-        return INSTANCE;
+        return NativeImagePinningSupport.INSTANCE;
     }
 
     /** Creates the selected backend's context, including the shared native state. */

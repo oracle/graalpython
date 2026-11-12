@@ -63,6 +63,7 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.CApiLoggers;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.GCListRemoveNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObjectGCDelNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObjectGCTrackNode;
@@ -110,7 +111,7 @@ import com.oracle.truffle.api.strings.TruffleString;
 
 final class HandleTableNativeCompanions extends NativeCompanions {
 
-    private static final TruffleLogger LOGGER = CApiContext.getLogger(CApiTransitions.class);
+    private static final TruffleLogger LOGGER = CApiLoggers.getLogger(CApiTransitions.class);
 
     HandleTableNativeCompanions() {
     }

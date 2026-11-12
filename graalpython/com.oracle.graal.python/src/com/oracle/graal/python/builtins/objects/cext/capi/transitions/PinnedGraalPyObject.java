@@ -39,20 +39,23 @@
  * SOFTWARE.
  */
 
-package com.oracle.graal.python.builtins.objects.cext.capi;
+package com.oracle.graal.python.builtins.objects.cext.capi.transitions;
 
-import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
+import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.USE_PINNED_NATIVE_COMPANIONS;
+import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.allocate;
+import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.allocateLongArray;
+import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.addressOfPinnedArray;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.util.function.ToLongFunction;
 import java.util.logging.Level;
 
-import org.graalvm.nativeimage.ImageSingletons;
-import org.graalvm.nativeimage.impl.PinnedObjectSupport;
-import org.graalvm.word.Pointer;
-import org.graalvm.word.WordFactory;
+import org.graalvm.nativeimage.Platform;
+import org.graalvm.nativeimage.Platforms;
 
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeStorageReference;
@@ -67,8 +70,6 @@ import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleLogger;
 
-import sun.misc.Unsafe;
-
 public class PinnedGraalPyObject implements CApiNativeStub {
 
     private static final TruffleLogger LOGGER = CApiContext.getLogger(PinnedGraalPyObject.class);
@@ -77,20 +78,23 @@ public class PinnedGraalPyObject implements CApiNativeStub {
      * NOTE: all fields must be registered for reflective access since some of them are not accessed
      * from Java and may be removed which results in an incompatible layout.
      */
-    public Object managedObject;
-    public PinnedGraalPyObject next;
-    public PinnedGraalPyObject prev;
-    public long gcNext;
-    public long gcPrev;
-    public long obRefcnt;
-    public long obType;
-    public long handleTableIndex; /* unused */
+    private Object managedObject;
+    private PinnedGraalPyObject next;
+    private PinnedGraalPyObject prev;
+    private long gcNext;
+    private long gcPrev;
+    private long obRefcnt;
+    private long obType;
+    private long handleTableIndex; /* unused */
 
-    public long allocateUnicodeData(long byteLength) {
+    private PinnedGraalPyObject() {
+    }
+
+    long allocateUnicodeData(long byteLength) {
         throw CompilerDirectives.shouldNotReachHere("Unicode data requested from a non-Unicode native companion");
     }
 
-    public long allocateUnicodeUtf8(long byteLength) {
+    long allocateUnicodeUtf8(long byteLength) {
         throw CompilerDirectives.shouldNotReachHere("UTF-8 data requested from a non-Unicode native companion");
     }
 
@@ -130,7 +134,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
         @TruffleBoundary
         @Override
-        public long allocateUnicodeData(long byteLength) {
+        long allocateUnicodeData(long byteLength) {
             assert USE_PINNED_NATIVE_COMPANIONS;
             assert PythonContext.get(null).ownsGil();
             if (auxiliaryStorage == null) {
@@ -154,7 +158,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
         @TruffleBoundary
         @Override
-        public long allocateUnicodeUtf8(long byteLength) {
+        long allocateUnicodeUtf8(long byteLength) {
             assert USE_PINNED_NATIVE_COMPANIONS;
             assert PythonContext.get(null).ownsGil();
             if (auxiliaryStorage == null) {
@@ -226,48 +230,23 @@ public class PinnedGraalPyObject implements CApiNativeStub {
      * Returns the layout classes whose fields are addressed by native code.
      *
      * <p>The specialized classes intentionally remain private. Native Image reflection registration
-     * is performed by {@link com.oracle.graal.python.runtime.PythonCryptoFeature}, which obtains the
+     * is performed by {@link CApiNativeImageFeature}, which obtains the
      * classes through this method without exposing them as part of the Java API.
      */
-    public static Class<?>[] getNativeImageLayoutClasses() {
+    static Class<?>[] getNativeImageLayoutClasses() {
         return new Class<?>[]{PinnedGraalPyObject.class, PinnedGraalPyVarObject.class, PinnedGraalPyFloatObject.class,
                         PinnedGraalPyUnicodeObject.class, PinnedGraalPyUnicodeObjectRefs.class};
     }
 
-    public static PinnedGraalPyObject createPyObject(long initialRefCnt, long obType) {
-        checkPinnedAllocation();
+    static PinnedGraalPyObject createPyObject(long initialRefCnt, long obType) {
         PinnedGraalPyObject object = allocate(PinnedGraalPyObject.class);
-        object.obRefcnt = initialRefCnt;
-        object.obType = obType;
+        initialize(object, initialRefCnt, obType);
         return object;
-    }
-
-    @TruffleBoundary
-    private static <T> T allocate(Class<T> clazz) {
-        try {
-            return ImageSingletons.lookup(PinnedObjectSupport.class).allocateInstance(clazz);
-        } catch (InstantiationException e) {
-            throw CompilerDirectives.shouldNotReachHere(e);
-        }
-    }
-
-    private static long[] allocateLongArray(int n) {
-        return (long[]) ImageSingletons.lookup(PinnedObjectSupport.class).newArray(long.class, n);
-    }
-
-    private static void checkPinnedAllocation() {
-        if (!USE_PINNED_NATIVE_COMPANIONS) {
-            throw CompilerDirectives.shouldNotReachHere("Pinned native companions are not enabled");
-        }
     }
 
     private static int longArrayLength(long byteLength) {
         assert byteLength > 0;
         return Math.toIntExact((byteLength - 1) / Long.BYTES + 1);
-    }
-
-    private static long addressOfPinnedArray(long[] array) {
-        return ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedArrayElement(array, 0).rawValue();
     }
 
     private static boolean isUnicodeBufferStorage(Object storage) {
@@ -285,30 +264,24 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         return CompilerDirectives.shouldNotReachHere("inconsistent Unicode native storage: " + message);
     }
 
-    public static PinnedGraalPyObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
-        checkPinnedAllocation();
+    static PinnedGraalPyObject createPyFloatObject(long initialRefCnt, long obType, double obFval) {
         PinnedGraalPyFloatObject object = allocate(PinnedGraalPyFloatObject.class);
-        object.obRefcnt = initialRefCnt;
-        object.obType = obType;
+        initialize(object, initialRefCnt, obType);
         object.obFval = obFval;
         return object;
     }
 
-    public static PinnedGraalPyObject createPyUnicodeObject(long initialRefCnt, long obType, long length) {
-        checkPinnedAllocation();
+    static PinnedGraalPyObject createPyUnicodeObject(long initialRefCnt, long obType, long length) {
         PinnedGraalPyUnicodeObjectRefs object = allocate(PinnedGraalPyUnicodeObjectRefs.class);
-        object.obRefcnt = initialRefCnt;
-        object.obType = obType;
+        initialize(object, initialRefCnt, obType);
         object.length = length;
         object.hash = -1;
         return object;
     }
 
-    public static PinnedGraalPyObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, long dataLength) {
-        checkPinnedAllocation();
+    static PinnedGraalPyObject createPyUnicodeObjectWithData(long initialRefCnt, long obType, long length, long state, long dataLength) {
         PinnedGraalPyUnicodeObjectRefs object = allocate(PinnedGraalPyUnicodeObjectRefs.class);
-        object.obRefcnt = initialRefCnt;
-        object.obType = obType;
+        initialize(object, initialRefCnt, obType);
         object.length = length;
         object.hash = -1;
         object.state = state;
@@ -316,177 +289,217 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         return object;
     }
 
-    public static PinnedGraalPyObject createPyVarObject(long initialRefCnt, long obType, long obSize, long obItem) {
-        checkPinnedAllocation();
+    static PinnedGraalPyObject createPyVarObject(long initialRefCnt, long obType, long obSize, long obItem) {
         PinnedGraalPyVarObject object = allocate(PinnedGraalPyVarObject.class);
-        object.obRefcnt = initialRefCnt;
-        object.obType = obType;
+        initialize(object, initialRefCnt, obType);
         object.obSize = obSize;
         object.obItem = obItem;
         return object;
     }
+
+    private static void initialize(PinnedGraalPyObject object, long initialRefCnt, long obType) {
+        object.obRefcnt = initialRefCnt;
+        object.obType = obType;
+    }
+
+    /* The native projections consist of consecutive eight-byte slots, starting at ob_refcnt. */
+    private static final Projection[] PROJECTIONS = {
+                    new Projection(PinnedGraalPyObject.class, CStructs.GraalPyObject,
+                                    new FieldProjection("obType", CFields.PyObject__ob_type),
+                                    new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i)),
+                    new Projection(PinnedGraalPyVarObject.class, CStructs.GraalPyVarObject,
+                                    new FieldProjection("obType", CFields.PyObject__ob_type),
+                                    new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i),
+                                    new FieldProjection("obSize", CFields.GraalPyVarObject__ob_size),
+                                    new FieldProjection("obItem", CFields.GraalPyVarObject__ob_item)),
+                    new Projection(PinnedGraalPyFloatObject.class, CStructs.GraalPyFloatObject,
+                                    new FieldProjection("obType", CFields.PyObject__ob_type),
+                                    new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i),
+                                    new FieldProjection("obFval", CFields.GraalPyFloatObject__ob_fval)),
+                    new Projection(PinnedGraalPyUnicodeObjectRefs.class, CStructs.GraalPyUnicodeObject,
+                                    new FieldProjection("obType", CFields.PyObject__ob_type),
+                                    new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i),
+                                    new FieldProjection("length", CFields.GraalPyUnicodeObject__length),
+                                    new FieldProjection("hash", CFields.GraalPyUnicodeObject__hash),
+                                    new FieldProjection("state", CFields.GraalPyUnicodeObject__state),
+                                    new FieldProjection("utf8Length", CFields.GraalPyUnicodeObject__utf8_length),
+                                    new FieldProjection("utf8", CFields.GraalPyUnicodeObject__utf8),
+                                    new FieldProjection("data", CFields.GraalPyUnicodeObject__data))
+    };
 
     @TruffleBoundary
     public static int init(PythonContext context) {
         if (!USE_PINNED_NATIVE_COMPANIONS) {
             return -1;
         }
+        return Math.toIntExact(context.getUnsafe().objectFieldOffset(layoutField(PinnedGraalPyObject.class, "obRefcnt")));
+    }
 
-        Unsafe unsafe = context.getUnsafe();
-        try {
-            return (int) fieldOffset(unsafe, PinnedGraalPyObject.class, "obRefcnt");
-        } catch (NoSuchFieldException e) {
-            throw layoutError("missing base layout field", e);
+    /** Check the image's final field offsets, never the build JVM's object layout. */
+    @Platforms(Platform.HOSTED_ONLY.class)
+    static void verifyLayout(ToLongFunction<Field> fieldOffset) {
+        long base = fieldOffset.applyAsLong(layoutField(PinnedGraalPyObject.class, "obRefcnt"));
+        if (base < 2 * Long.BYTES || !PInt.isIntRange(base)) {
+            throw layoutError("obRefcnt offset is outside the C API offset range: " + base);
+        }
+        checkOffset("GC prefix gcNext", fieldOffset.applyAsLong(layoutField(PinnedGraalPyObject.class, "gcNext")), base - 2 * Long.BYTES);
+        checkOffset("GC prefix gcPrev", fieldOffset.applyAsLong(layoutField(PinnedGraalPyObject.class, "gcPrev")), base - Long.BYTES);
+        for (Projection projection : PROJECTIONS) {
+            for (int i = 0; i < projection.fields.length; i++) {
+                FieldProjection field = projection.fields[i];
+                long actual = fieldOffset.applyAsLong(layoutField(projection.layoutClass, field.name));
+                checkOffset(projection.cStruct + "." + field.name, actual - base, (i + 1L) * Long.BYTES);
+            }
         }
     }
 
+    /** The loaded C library must implement the contract already verified by the image builder. */
     @TruffleBoundary
-    public static void verify(PythonContext context) {
+    public static void verifyNativeLayout() {
         if (!USE_PINNED_NATIVE_COMPANIONS) {
             return;
         }
-
-        Unsafe unsafe = context.getUnsafe();
-        long obRefcntOffset = context.getCApiContext().obRefcntOffset;
-        try {
-            checkRelativeField(unsafe, PinnedGraalPyObject.class, "obRefcnt", obRefcntOffset, CFields.PyObject__ob_refcnt.offset(), "base object");
-            checkField(unsafe, PinnedGraalPyObject.class, "gcNext", obRefcntOffset - CStructs.PyGC_Head.size(), "GC prefix");
-            checkField(unsafe, PinnedGraalPyObject.class, "gcPrev", obRefcntOffset - Long.BYTES, "GC prefix");
-
-            checkProjection(unsafe, obRefcntOffset, PinnedGraalPyObject.class, CStructs.GraalPyObject, "base object",
-                            new FieldProjection("obType", CFields.PyObject__ob_type.offset()),
-                            new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i.offset()));
-            checkProjection(unsafe, obRefcntOffset, PinnedGraalPyVarObject.class, CStructs.GraalPyVarObject, "variable object",
-                            new FieldProjection("obType", CFields.PyObject__ob_type.offset()),
-                            new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i.offset()),
-                            new FieldProjection("obSize", CFields.GraalPyVarObject__ob_size.offset()),
-                            new FieldProjection("obItem", CFields.GraalPyVarObject__ob_item.offset()));
-            checkProjection(unsafe, obRefcntOffset, PinnedGraalPyFloatObject.class, CStructs.GraalPyFloatObject, "float object",
-                            new FieldProjection("obType", CFields.PyObject__ob_type.offset()),
-                            new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i.offset()),
-                            new FieldProjection("obFval", CFields.GraalPyFloatObject__ob_fval.offset()));
-            checkProjection(unsafe, obRefcntOffset, PinnedGraalPyUnicodeObject.class, CStructs.GraalPyUnicodeObject, "Unicode object",
-                            new FieldProjection("obType", CFields.PyObject__ob_type.offset()),
-                            new FieldProjection("handleTableIndex", CFields.GraalPyObject__handle_table_index__i.offset()),
-                            new FieldProjection("length", CFields.GraalPyUnicodeObject__length.offset()),
-                            new FieldProjection("hash", CFields.GraalPyUnicodeObject__hash.offset()),
-                            new FieldProjection("state", CFields.GraalPyUnicodeObject__state.offset()),
-                            new FieldProjection("utf8Length", CFields.GraalPyUnicodeObject__utf8_length.offset()),
-                            new FieldProjection("utf8", CFields.GraalPyUnicodeObject__utf8.offset()),
-                            new FieldProjection("data", CFields.GraalPyUnicodeObject__data.offset()));
-        } catch (NoSuchFieldException e) {
-            throw layoutError("missing layout field", e);
-        }
-        if (!PInt.isIntRange(obRefcntOffset)) {
-            throw layoutError("obRefcnt offset is outside the C API offset range: " + obRefcntOffset, null);
-        }
-    }
-
-    private static void checkProjection(Unsafe unsafe, long obRefcntOffset, Class<?> layoutClass, CStructs cStruct, String name,
-                    FieldProjection... fields) throws NoSuchFieldException {
-        long previous = 0;
-        for (FieldProjection projection : fields) {
-            long actual = fieldOffset(unsafe, layoutClass, projection.name);
-            if (actual - obRefcntOffset != projection.expectedOffset) {
-                throw layoutError(name + " field " + projection.name + " has offset " + (actual - obRefcntOffset) +
-                                ", expected " + projection.expectedOffset, null);
+        checkOffset("PyObject.ob_refcnt", CFields.PyObject__ob_refcnt.offset(), 0);
+        checkOffset("PyGC_Head size", CStructs.PyGC_Head.size(), 2 * Long.BYTES);
+        for (Projection projection : PROJECTIONS) {
+            for (int i = 0; i < projection.fields.length; i++) {
+                FieldProjection field = projection.fields[i];
+                checkOffset(field.cField.toString(), field.cField.offset(), (i + 1L) * Long.BYTES);
             }
-            if (actual < obRefcntOffset || (previous != 0 && actual != previous + Long.BYTES)) {
-                throw layoutError(name + " field " + projection.name + " is not in the expected contiguous order", null);
-            }
-            previous = actual;
-        }
-
-        long last = obRefcntOffset + cStruct.size() - Long.BYTES;
-        if (previous != last) {
-            throw layoutError(name + " last field ends at offset " + (previous - obRefcntOffset + Long.BYTES) +
-                            ", expected C structure size " + cStruct.size(), null);
+            checkOffset(projection.cStruct + " size", projection.cStruct.size(), (projection.fields.length + 1L) * Long.BYTES);
         }
     }
 
-    private static void checkField(Unsafe unsafe, Class<?> layoutClass, String fieldName, long expectedOffset, String projection) throws NoSuchFieldException {
-        long actual = fieldOffset(unsafe, layoutClass, fieldName);
-        if (actual != expectedOffset) {
-            throw layoutError(projection + " field " + fieldName + " has offset " + actual + ", expected " + expectedOffset, null);
+    private static void checkOffset(String name, long actual, long expected) {
+        if (actual != expected) {
+            throw layoutError(name + " has offset or size " + actual + ", expected " + expected);
         }
     }
 
-    private static void checkRelativeField(Unsafe unsafe, Class<?> layoutClass, String fieldName, long baseOffset, long expectedOffset, String projection) throws NoSuchFieldException {
-        long actual = fieldOffset(unsafe, layoutClass, fieldName);
-        if (actual - baseOffset != expectedOffset) {
-            throw layoutError(projection + " field " + fieldName + " has offset " + (actual - baseOffset) + ", expected " + expectedOffset, null);
-        }
-    }
-
-    private static long fieldOffset(Unsafe unsafe, Class<?> layoutClass, String fieldName) throws NoSuchFieldException {
+    private static Field layoutField(Class<?> layoutClass, String fieldName) {
         Class<?> current = layoutClass;
         while (current != null) {
             try {
-                return unsafe.objectFieldOffset(current.getDeclaredField(fieldName));
+                return current.getDeclaredField(fieldName);
             } catch (NoSuchFieldException e) {
                 current = current.getSuperclass();
             }
         }
-        throw new NoSuchFieldException(layoutClass.getName() + "." + fieldName);
+        throw layoutError("missing field " + layoutClass.getName() + "." + fieldName);
     }
 
-    private static RuntimeException layoutError(String message, Throwable cause) {
-        if (cause == null) {
-            return CompilerDirectives.shouldNotReachHere("incompatible pinned native companion layout: " + message);
-        }
-        return CompilerDirectives.shouldNotReachHere("incompatible pinned native companion layout: " + message, cause);
+    private static RuntimeException layoutError(String message) {
+        return CompilerDirectives.shouldNotReachHere("incompatible pinned native companion layout: " + message);
     }
 
-    private record FieldProjection(String name, long expectedOffset) {
+    private record FieldProjection(String name, CFields cField) {
     }
 
-    public void setSpecialSingleton(PythonAbstractObject managedObject) {
+    private record Projection(Class<?> layoutClass, CStructs cStruct, FieldProjection... fields) {
+    }
+
+    static PinnedGraalPyObject createRootListHead() {
+        PinnedGraalPyObject head = new PinnedGraalPyObject();
+        head.next = head;
+        head.prev = head;
+        return head;
+    }
+
+    void root(PinnedGraalPyObject head) {
+        assert next == null && prev == null;
+        PinnedGraalPyObject tail = head.prev;
+        assert tail.next == head;
+        next = head;
+        prev = tail;
+        tail.next = this;
+        head.prev = this;
+    }
+
+    void unroot() {
+        assert next != null && prev != null;
+        // Once unrooted, collection is no longer under our control. Untrack native GC first.
+        assert gcNext == 0;
+        prev.next = next;
+        next.prev = prev;
+        prev = null;
+        next = null;
+    }
+
+    PinnedGraalPyObject firstRoot() {
+        return next == this ? null : next;
+    }
+
+    boolean isRooted() {
+        return next != null;
+    }
+
+    boolean isAttached() {
+        return managedObject != null;
+    }
+
+    boolean isGcTracked() {
+        return gcNext != 0;
+    }
+
+    long getRefCount() {
+        return obRefcnt;
+    }
+
+    Object getReferent() {
+        return managedObject instanceof WeakReference<?> weakReference ? weakReference.get() : managedObject;
+    }
+
+    void clearReferent() {
+        assert !isRooted() && !isGcTracked();
+        managedObject = null;
+    }
+
+    void setSpecialSingleton(PythonAbstractObject managedObject) {
         assert USE_PINNED_NATIVE_COMPANIONS;
         assert !(managedObject instanceof PythonObject);
         assert CApiContext.isSpecialSingleton(managedObject);
         this.managedObject = managedObject;
     }
 
-    public void setManagedObject(PythonObject managedObject) {
+    void setManagedObject(PythonObject managedObject) {
         assert USE_PINNED_NATIVE_COMPANIONS;
-        managedObject.nativeCompanion = this;
+        managedObject.attachNativeCompanion(this);
         this.managedObject = managedObject;
     }
 
-    public void makeStrongReferent() {
+    void makeStrongReferent() {
         assert USE_PINNED_NATIVE_COMPANIONS;
         if (managedObject instanceof WeakReference<?> weakReference) {
             managedObject = weakReference.get();
         }
     }
 
-    public void makeWeakReferent() {
+    void makeWeakReferent() {
         assert USE_PINNED_NATIVE_COMPANIONS;
         assert managedObject instanceof PythonAbstractObject;
         managedObject = new WeakReference<>(managedObject);
     }
 
-    public long pinnedGraalPyObjectToTaggedPointer(CApiContext context) {
+    long toTaggedPointer(CApiContext context) {
         assert USE_PINNED_NATIVE_COMPANIONS;
-        long pinnedObjectPointer = ImageSingletons.lookup(PinnedObjectSupport.class).addressOfPinnedObject(this).rawValue();
+        long pinnedObjectPointer = NativeImagePinningSupport.addressOfPinnedObject(this);
         return HandlePointerConverter.stubToPointer(pinnedObjectPointer + context.obRefcntOffset);
     }
 
-    public static PinnedGraalPyObject fromTaggedPointer(CApiContext context, long taggedPointer) {
+    static PinnedGraalPyObject fromTaggedPointer(CApiContext context, long taggedPointer) {
         assert USE_PINNED_NATIVE_COMPANIONS;
-        Pointer pointerToObRefcnt = WordFactory.pointer(HandlePointerConverter.pointerToStub(taggedPointer));
-        Pointer objectPointer = pointerToObRefcnt.subtract(context.obRefcntOffset);
+        long objectPointer = HandlePointerConverter.pointerToStub(taggedPointer) - context.obRefcntOffset;
         if (LOGGER.isLoggable(Level.FINER)) {
-            LOGGER.finer(PythonUtils.formatJString("Loading pinned native companion from 0x%x - %d = 0x%x", taggedPointer, context.obRefcntOffset, objectPointer.rawValue()));
+            LOGGER.finer(PythonUtils.formatJString("Loading pinned native companion from 0x%x - %d = 0x%x", taggedPointer, context.obRefcntOffset, objectPointer));
         }
-        Object object = objectPointer.toObject();
+        Object object = NativeImagePinningSupport.objectAtAddress(objectPointer);
         if (LOGGER.isLoggable(Level.FINER)) {
             LOGGER.finer(PythonUtils.formatJString("Loaded object '%s'", object));
         }
         return (PinnedGraalPyObject) object;
     }
 
-    public static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
+    static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
         Object wrapper = fromTaggedPointer(cApiContext, taggedPointer).managedObject;
         if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, wrapper instanceof PythonAbstractObject)) {
             return (PythonAbstractObject) wrapper;
@@ -496,7 +509,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     @TruffleBoundary
-    public static boolean verifyRefcount(long pointer, long expectedRefcount) {
+    static boolean verifyRefcount(long pointer, long expectedRefcount) {
         if (!USE_PINNED_NATIVE_COMPANIONS || !HandlePointerConverter.pointsToPyHandleSpace(pointer)) {
             return true;
         }
@@ -508,7 +521,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
      * companion may still hold a strong referent. Conversely, a rooted companion with a weak
      * referent survives native GC cycle breaking without keeping the managed cycle alive.
      */
-    public boolean isReferentRooted() {
-        return next != null && managedObject instanceof PythonAbstractObject;
+    boolean isReferentRooted() {
+        return isRooted() && managedObject instanceof PythonAbstractObject;
     }
 }

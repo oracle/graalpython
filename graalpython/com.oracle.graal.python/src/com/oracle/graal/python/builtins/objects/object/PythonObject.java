@@ -33,7 +33,7 @@ import java.util.List;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
-import com.oracle.graal.python.builtins.objects.cext.capi.PinnedGraalPyObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
@@ -96,7 +96,16 @@ public class PythonObject extends PythonAbstractObject {
 
     private long nativePointer = UNINITIALIZED;
     public PythonObjectReference ref;
-    public PinnedGraalPyObject nativeCompanion;
+    private PinnedGraalPyObject nativeCompanion;
+
+    public final PinnedGraalPyObject getNativeCompanion() {
+        return nativeCompanion;
+    }
+
+    public final void attachNativeCompanion(PinnedGraalPyObject companion) {
+        assert nativeCompanion == null && companion != null;
+        nativeCompanion = companion;
+    }
 
     @SuppressWarnings("this-escape") // escapes in the assertion
     public PythonObject(Object pythonClass, Shape instanceShape) {

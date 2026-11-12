@@ -75,9 +75,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 
 import org.graalvm.collections.Pair;
-import org.graalvm.nativeimage.ImageInfo;
-import org.graalvm.nativeimage.ImageSingletons;
-import org.graalvm.nativeimage.impl.PinnedObjectSupport;
 import org.graalvm.shadowed.com.ibm.icu.impl.Punycode;
 import org.graalvm.shadowed.com.ibm.icu.text.StringPrepParseException;
 
@@ -95,6 +92,8 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
@@ -175,8 +174,7 @@ public final class CApiContext {
      * CApiContext is initialized at image build time. Freeze the selected GC's capability in the
      * image; on the JVM and with unsupported image GCs, retain the handle-table implementation.
      */
-    public static final boolean USE_PINNED_NATIVE_COMPANIONS = ImageInfo.inImageBuildtimeCode() &&
-                    ImageSingletons.lookup(PinnedObjectSupport.class).supportsPinnedAllocation();
+    public static final boolean USE_PINNED_NATIVE_COMPANIONS = NativeImagePinningSupport.USE_PINNED_NATIVE_COMPANIONS;
     private static final TruffleString T_PY_INIT = tsLiteral("PyInit_");
     private static final TruffleString T_PY_INIT_U = tsLiteral("PyInitU_");
     private static final TruffleString T_PY_MOD_EXPORT = tsLiteral("PyModExport_");
@@ -184,7 +182,7 @@ public final class CApiContext {
     private static final TruffleString T_GRAALPY_TEST_CAPI = tsLiteral("_testcapi");
     private static final TruffleString T_GRAALPY_TEST_CAPI_NAME = tsLiteral("__graalpython__._testcapi");
 
-    public static final String LOGGER_CAPI_NAME = "capi";
+    public static final String LOGGER_CAPI_NAME = CApiLoggers.LOGGER_NAME;
 
     private static final CApiTiming TIMING_INVOKE_MODULE_INIT = CApiTiming.create(true, "invokeModuleInit");
     private static final CApiTiming TIMING_INVOKE_CAPI_INIT = CApiTiming.create(true, "invokeCApiInit");
@@ -377,7 +375,7 @@ public final class CApiContext {
     public final int obRefcntOffset;
 
     public static TruffleLogger getLogger(Class<?> clazz) {
-        return PythonLanguage.getLogger(LOGGER_CAPI_NAME + "." + clazz.getSimpleName());
+        return CApiLoggers.getLogger(clazz);
     }
 
     public CApiContext(PythonContext context, NativeLibrary library, NativeLibraryLocator locator) {
@@ -1025,7 +1023,7 @@ public final class CApiContext {
                 boolean prevAllowSideEffects = safepoint.setAllowSideEffects(false);
                 try {
                     CApiContext cApiContext = loadCApi(node, context, name, path, reason);
-                    PinnedGraalPyObject.verify(context);
+                    PinnedGraalPyObject.verifyNativeLayout();
                     assert context.getCApiState() == PythonContext.CApiState.INITIALIZING;
                     initializeThreadStateCurrentForAttachedThreads(context);
                     CApiTransitions.initializeReferenceQueuePolling(context.handleContext);
