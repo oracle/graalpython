@@ -411,12 +411,12 @@ final class HandleTableNativeCompanions extends NativeCompanions {
              * may now need to introduce a weak reference.
              */
             PythonObjectReference pythonObjectReference;
-            if ((pythonObjectReference = pythonObject.ref) != null) {
+            if ((pythonObjectReference = pythonObject.getNativeObjectReference()) != null) {
                 hasWeakRef.enter(inliningTarget);
                 pythonObjectReference.transitionOwnership(inliningTarget, ownership, transition, gcTrackNode, gcListRemoveNode);
                 Reference.reachabilityFence(pythonObject);
             } else if (ownership != Ownership.NATIVE_OWNED) {
-                // 'pythonObject.ref == null' -> reference is strong
+                // The table still holds the referent directly.
 
                 assert !USE_PINNED_NATIVE_COMPANIONS;
 
@@ -479,7 +479,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                  */
                 assert ref instanceof PythonObject;
                 PythonObject pythonObject = (PythonObject) ref;
-                assert pythonObject.ref == null;
+                assert pythonObject.getNativeObjectReference() == null;
 
                 // Pointer notifications cannot reclaim a live companion, so no materialization is needed.
                 makeDirectReferenceWeak(inliningTarget, handleContext, pythonObject, taggedPointer, handleTableIndex,

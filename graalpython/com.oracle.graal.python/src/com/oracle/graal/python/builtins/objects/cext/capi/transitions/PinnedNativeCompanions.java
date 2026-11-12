@@ -366,7 +366,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
                 Reference.reachabilityFence(pythonObject);
             } else {
                 // Full off-heap replacement structs share PythonObjectReference on both backends.
-                PythonObjectReference reference = pythonObject.ref;
+                PythonObjectReference reference = pythonObject.getNativeObjectReference();
                 assert reference != null;
                 hasWeakRef.enter(inliningTarget);
                 reference.transitionOwnership(inliningTarget, ownership, transition, gcTrackNode, gcListRemoveNode);

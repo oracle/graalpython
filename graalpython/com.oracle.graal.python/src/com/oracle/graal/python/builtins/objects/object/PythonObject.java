@@ -25,6 +25,7 @@
  */
 package com.oracle.graal.python.builtins.objects.object;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
 import static com.oracle.graal.python.nodes.truffle.TruffleStringMigrationHelpers.assertNoJavaString;
 
 import java.util.ArrayList;
@@ -95,11 +96,28 @@ public class PythonObject extends PythonAbstractObject {
     private Object pythonClass;
 
     private long nativePointer = UNINITIALIZED;
-    public PythonObjectReference ref;
-    private PinnedGraalPyObject nativeCompanion;
+    /**
+     * Either a pinned companion or the reference managing an off-heap companion's lifetime.
+     * Full replacement structures use PythonObjectReference on both backends.
+     */
+    private Object nativeCompanion;
+
+    public final PythonObjectReference getNativeObjectReference() {
+        // Full off-heap replacements also use references when pinned companions are enabled.
+        assert !USE_PINNED_NATIVE_COMPANIONS || !HandlePointerConverter.pointsToPyHandleSpace(nativePointer);
+        return (PythonObjectReference) nativeCompanion;
+    }
+
+    public final void attachNativeObjectReference(PythonObjectReference reference) {
+        // An off-heap replacement can be unlinked and later registered again.
+        assert nativeCompanion == null || nativeCompanion instanceof PythonObjectReference;
+        assert reference != null;
+        nativeCompanion = reference;
+    }
 
     public final PinnedGraalPyObject getNativeCompanion() {
-        return nativeCompanion;
+        assert USE_PINNED_NATIVE_COMPANIONS;
+        return (PinnedGraalPyObject) nativeCompanion;
     }
 
     public final void attachNativeCompanion(PinnedGraalPyObject companion) {

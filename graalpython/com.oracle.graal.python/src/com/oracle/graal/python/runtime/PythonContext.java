@@ -108,6 +108,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.PThreadState;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
@@ -547,7 +548,8 @@ public final class PythonContext extends Python3Core {
              * 'CApiTransitions.pollReferenceQueue'.
              */
             if (dict != null) {
-                if (dict.isNative() && dict.ref == null) {
+                if (dict.isNative() && ((CApiContext.USE_PINNED_NATIVE_COMPANIONS && HandlePointerConverter.pointsToPyHandleSpace(dict.getNativePointer())) ||
+                                dict.getNativeObjectReference() == null)) {
                     CApiTransitions.releaseNativeWrapper(context, dict.getNativePointer());
                 }
                 dict = null;

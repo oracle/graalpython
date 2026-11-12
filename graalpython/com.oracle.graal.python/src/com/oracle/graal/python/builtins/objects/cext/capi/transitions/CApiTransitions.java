@@ -249,7 +249,7 @@ public abstract class CApiTransitions {
             this.pointer = pointer;
             this.strongReference = strong ? referent : null;
             this.gc = gc;
-            referent.ref = this;
+            referent.attachNativeObjectReference(this);
         }
 
         public final boolean isStrongReference() {
