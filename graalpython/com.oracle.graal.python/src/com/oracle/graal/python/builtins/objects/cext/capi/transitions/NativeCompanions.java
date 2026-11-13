@@ -143,11 +143,8 @@ public abstract class NativeCompanions {
         return true;
     }
 
-    /** Whether the native GC can observe a stub after its managed referent was collected. */
-    public boolean isFreed(PythonContext context, long pointer) {
-        assertCompanionPointer(pointer);
-        return load(context, pointer, true) == null;
-    }
+    /** Best-effort check for freed native storage, independent of managed referent reachability. */
+    public abstract boolean isFreed(PythonContext context, long pointer);
 
     /** Loads a referent, allowing null for collected references and optionally for missing stubs. */
     abstract PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing);

@@ -657,6 +657,19 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     }
 
     @Override
+    public boolean isFreed(PythonContext context, long pointer) {
+        assertCompanionPointer(pointer);
+        int index = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
+        /*
+         * A cleared weak referent does not mean its native stub was freed. Queue polling
+         * releases the managed refcount later, and native owners may keep the stub alive
+         * even after its handle is retired (index zero). Only a missing registration for
+         * an unretired handle indicates a freed stub.
+         */
+        return index != 0 && ((HandleTableContext) context.handleContext).get(pointer, index) == null;
+    }
+
+    @Override
     PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing) {
         CApiNativeStub reference = lookup(context, pointer);
         if (reference instanceof PythonAbstractObject object) {
