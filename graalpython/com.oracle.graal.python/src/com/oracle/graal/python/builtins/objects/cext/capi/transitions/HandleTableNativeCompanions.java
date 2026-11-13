@@ -198,7 +198,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             return idx;
         }
 
-        private void replaceByWeak(int idx, StubReference value, long pointer) {
+        private void replaceByReference(int idx, StubReference value, long pointer) {
             assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
             assert idx > 0;
             assert idx == value.handleTableIndex;
@@ -279,7 +279,11 @@ final class HandleTableNativeCompanions extends NativeCompanions {
         private final int handleTableIndex;
 
         StubReference(HandleContext context, PythonObject referent, long pointer, int handleTableIndex, boolean gc) {
-            super(context, referent, false, pointer, gc);
+            this(context, referent, pointer, handleTableIndex, gc, false);
+        }
+
+        StubReference(HandleContext context, PythonObject referent, long pointer, int handleTableIndex, boolean gc, boolean strong) {
+            super(context, referent, strong, pointer, gc);
             assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
             assert handleTableIndex >= HandleTableContext.FIRST_VALID_INDEX;
             this.handleTableIndex = handleTableIndex;
@@ -344,6 +348,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
 
         PythonContext context = PythonContext.get(inliningTarget);
         if (transition == OwnershipTransition.RETURN_TO_MANAGED) {
+            // Native views install a StubReference and cannot reach this eager reclamation path.
             if (pythonObject instanceof PString stringObject && !stringObject.isMaterialized()) {
                 /*
                  * The native companion is about to be released, so materialization must not
@@ -363,7 +368,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
              * need to create a PythonObjectReference.
              */
             StubReference pythonObjectReference = new StubReference(handleContext, pythonObject, taggedPointer, handleTableIndex, gc);
-            ((HandleTableContext) handleContext).replaceByWeak(handleTableIndex, pythonObjectReference, taggedPointer);
+            ((HandleTableContext) handleContext).replaceByReference(handleTableIndex, pythonObjectReference, taggedPointer);
 
             /*
              * As soon as the reference is made weak, we remove it from the GC list because
@@ -654,6 +659,33 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     @Override
     public long allocateUnicodeUtf8(PString string, long size) {
         return NativeMemory.malloc(size);
+    }
+
+    @Override
+    public Object getUnicodeDataOwner(PString string) {
+        return string;
+    }
+
+    @Override
+    @TruffleBoundary
+    public void prepareUnicodeDataView(PString string) {
+        PythonContext context = PythonContext.get(null);
+        assert context.ownsGil();
+        if (string.getNativeObjectReference() == null) {
+            /*
+             * A native view can outlive the original PString reference. Register cleanup now so
+             * RETURN_TO_MANAGED cannot eagerly free its buffer. The view retains the PString,
+             * and normal reference-queue cleanup releases the stub after both become unreachable.
+             * Preserve any native ownership root when replacing the direct table entry.
+             */
+            long pointer = string.getNativePointer();
+            assertCompanionPointer(pointer);
+            int index = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
+            boolean gc = (GetTypeFlagsNode.executeUncached(GetClassNode.executeUncached(string)) & TypeFlags.HAVE_GC) != 0;
+            boolean strong = Ownership.fromRefCount(string.getRefCount()).requiresNativeRoot();
+            StubReference reference = new StubReference(context.handleContext, string, pointer, index, gc, strong);
+            ((HandleTableContext) context.handleContext).replaceByReference(index, reference, pointer);
+        }
     }
 
     @Override

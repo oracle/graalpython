@@ -98,6 +98,25 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         throw CompilerDirectives.shouldNotReachHere("UTF-8 data requested from a non-Unicode native companion");
     }
 
+    /** Returns the data array, or null when the data buffer uses off-heap fallback storage. */
+    final long[] getPinnedUnicodeData() {
+        if (!(this instanceof PinnedGraalPyUnicodeObjectRefs unicode) || unicode.data == 0) {
+            throw invalidUnicodeStorage("Unicode data buffer is not allocated");
+        }
+        Object storage = unicode.auxiliaryStorage;
+        if (storage instanceof UnicodeBufferOwners buffers) {
+            storage = buffers.data;
+        }
+        if (storage instanceof long[] array) {
+            assert addressOfPinnedArray(array) == unicode.data;
+            return array;
+        }
+        if (storage instanceof NativeStorageReference) {
+            return null;
+        }
+        throw invalidUnicodeStorage("unknown data buffer storage");
+    }
+
     private static final class PinnedGraalPyVarObject extends PinnedGraalPyObject {
         public long obSize;
         public long obItem;
@@ -261,6 +280,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     private static RuntimeException invalidUnicodeStorage(String message) {
+        CompilerDirectives.transferToInterpreterAndInvalidate();
         return CompilerDirectives.shouldNotReachHere("inconsistent Unicode native storage: " + message);
     }
 

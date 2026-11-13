@@ -319,6 +319,19 @@ final class PinnedNativeCompanions extends NativeCompanions {
     }
 
     @Override
+    public Object getUnicodeDataOwner(PString string) {
+        long[] data = string.getNativeCompanion().getPinnedUnicodeData();
+        // Off-heap cleanup is tied to the companion, so retain its PString owner in that case.
+        return data != null ? data : string;
+    }
+
+    @Override
+    public void prepareUnicodeDataView(PString string) {
+        // Ownership transfers only unroot the companion; they never explicitly free its buffers.
+        assert string.getNativeCompanion() != null;
+    }
+
+    @Override
     PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing) {
         return PinnedGraalPyObject.loadManagedObject(context.getCApiContext(), pointer);
     }

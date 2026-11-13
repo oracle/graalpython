@@ -61,6 +61,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.GraalPyUnicodeObjectUtil;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
@@ -104,6 +105,10 @@ import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.interop.InteropLibrary;
+import com.oracle.truffle.api.interop.TruffleObject;
+import com.oracle.truffle.api.library.ExportLibrary;
+import com.oracle.truffle.api.library.ExportMessage;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
@@ -113,6 +118,33 @@ import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
 import com.oracle.truffle.api.strings.TruffleStringIterator;
 
 public abstract class StringNodes {
+
+    /**
+     * TruffleString retains interop pointer objects, but not owners of raw long addresses. This
+     * object retains the pinned data array directly. Off-heap buffers must instead be copied.
+     * It is allocated only when materialization permits sharing, never by PyUnicode_New itself.
+     */
+    @ExportLibrary(InteropLibrary.class)
+    static final class NativeUnicodeData implements TruffleObject {
+        private final long pointer;
+        // Retained solely to keep the backing storage alive for this pointer object's lifetime.
+        @SuppressWarnings("unused") private final Object owner;
+
+        NativeUnicodeData(long pointer, Object owner) {
+            this.pointer = pointer;
+            this.owner = owner;
+        }
+
+        @ExportMessage
+        boolean isPointer() {
+            return true;
+        }
+
+        @ExportMessage
+        long asPointer() {
+            return pointer;
+        }
+    }
 
     @GenerateUncached
     @GenerateInline
@@ -158,7 +190,15 @@ public abstract class StringNodes {
             } catch (OverflowException e) {
                 throw CompilerDirectives.shouldNotReachHere(e);
             }
-            TruffleString materialized = fromNativePointerNode.execute(data, 0, byteLength, compactionLevel, copyNativeData);
+            Object owner = copyNativeData ? null : NativeCompanions.get().getUnicodeDataOwner(x);
+            // A pinned array survives with its pointer owner. A PString does not prevent context
+            // shutdown from freeing off-heap data, while this string may survive in a shared AST.
+            copyNativeData |= !(owner instanceof long[]);
+            Object pointer = copyNativeData ? data : new NativeUnicodeData(data, owner);
+            TruffleString materialized = fromNativePointerNode.execute(pointer, 0, byteLength, compactionLevel, copyNativeData);
+            if (materialized.isNative()) {
+                NativeCompanions.get().prepareUnicodeDataView(x);
+            }
             x.setMaterialized(materialized);
             return materialized;
         }

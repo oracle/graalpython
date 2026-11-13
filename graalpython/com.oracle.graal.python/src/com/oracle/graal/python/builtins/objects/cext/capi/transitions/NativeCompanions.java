@@ -208,6 +208,16 @@ public abstract class NativeCompanions {
 
     public abstract long allocateUnicodeUtf8(PString string, long size);
 
+    /** Owner to retain in a native Unicode view; pinned arrays can outlive their companions. */
+    public abstract Object getUnicodeDataOwner(PString string);
+
+    /**
+     * Prevents eager reclamation of Unicode storage shared by a native view, including across
+     * ownership transfers. Called only when materialization shares the native buffer. The view
+     * must retain {@link #getUnicodeDataOwner(PString)} for its lifetime.
+     */
+    public abstract void prepareUnicodeDataView(PString string);
+
     /**
      * Releases a companion during explicit wrapper teardown. The caller must hold the GIL and
      * supply a valid tagged companion pointer, excluding tagged immediates. This is not a

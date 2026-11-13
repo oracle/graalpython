@@ -1219,6 +1219,80 @@ class TestPyUnicode(CPyExtTestCase):
 
 
 class TestUnicodeObject(unittest.TestCase):
+    def test_unicode_new_materialized_string_survives_collection(self):
+        TestUnicodeNewLifetime = CPyExtType(
+            "TestUnicodeNewLifetime",
+            r'''
+            static PyObject *held_unicode = NULL;
+
+            static PyObject* create_unicode(PyObject* self, PyObject* args) {
+                Py_ssize_t length;
+                unsigned int character;
+                int hold = 0;
+                PyObject *callback = Py_None;
+                if (!PyArg_ParseTuple(args, "nI|pO", &length, &character, &hold, &callback)) {
+                    return NULL;
+                }
+                PyObject *result = PyUnicode_New(length, character);
+                if (result == NULL) {
+                    return NULL;
+                }
+                int kind = PyUnicode_KIND(result);
+                void *data = PyUnicode_DATA(result);
+                for (Py_ssize_t i = 0; i < length; i++) {
+                    PyUnicode_WRITE(kind, data, i, character);
+                }
+                if (hold) {
+                    Py_XSETREF(held_unicode, Py_NewRef(result));
+                }
+                if (callback != Py_None) {
+                    PyObject *callback_result = PyObject_CallOneArg(callback, result);
+                    if (callback_result == NULL) {
+                        Py_DECREF(result);
+                        return NULL;
+                    }
+                    Py_DECREF(callback_result);
+                }
+                return result;
+            }
+
+            static PyObject* release_unicode(PyObject* self, PyObject* unused) {
+                Py_CLEAR(held_unicode);
+                Py_RETURN_NONE;
+            }
+            ''',
+            tp_methods='''
+            {"create_unicode", (PyCFunction)create_unicode, METH_VARARGS | METH_STATIC, ""},
+            {"release_unicode", (PyCFunction)release_unicode, METH_NOARGS | METH_STATIC, ""}
+            ''',
+        )
+
+        for character in (0x61, 0xe9, 0x20ac, 0x1f600):
+            for length in (37, 256 * 1024):
+                for hold in (False, True):
+                    for before_return in (False, True):
+                        with self.subTest(character=character, length=length, hold=hold, before_return=before_return):
+                            shared = []
+
+                            def materialize(value):
+                                shared.append(str(value))
+
+                            try:
+                                # A callback can share the native view before RETURN_TO_MANAGED.
+                                original = TestUnicodeNewLifetime.create_unicode(
+                                    length, character, hold, materialize if before_return else None)
+                                if not before_return:
+                                    materialize(original)
+                            finally:
+                                TestUnicodeNewLifetime.release_unicode()
+                            del original
+                            for _ in range(3):
+                                gc.collect()
+                            # Only the shared TruffleString should keep its backing storage alive.
+                            replacements = [TestUnicodeNewLifetime.create_unicode(length, character + 1) for _ in range(4)]
+                            assert shared[0] == chr(character) * length
+                            assert all(value == chr(character + 1) * length for value in replacements)
+
     def test_fromordinal_latin1_cache(self):
         TestOrdinalCache = CPyExtType(
             "TestOrdinalCache",
