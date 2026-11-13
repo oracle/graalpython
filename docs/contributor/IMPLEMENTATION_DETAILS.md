@@ -207,283 +207,354 @@ safepoint action mechanism can thus be used to kill threads waiting on the GIL.
 
 ### High-level
 
-C extensions assume reference counting, but on the managed side we want to leverage
-Java's tracing garbage collector (GC). This creates a mismatch. The approach is to do both, reference
-counting and tracing GC, at the same time.
+C extensions use reference counting, while managed Python objects use Java's tracing garbage collector
+(GC). GraalPy combines both schemes. Native code maintains reference counts through `Py_INCREF`,
+`Py_DECREF`, and their variants. Managed references are not counted individually; a baseline of
+`PythonObject.MANAGED_REFCNT` (currently 10) represents managed ownership in the native reference count.
+Immortal objects use the separate `IMMORTAL_REFCNT` sentinel.
 
-On the native side we use reference counting. The native code is responsible for doing
-the counting, i.e., calling the `Py_IncRef` and `Py_DecRef` API functions. Inside those
-functions we add special handling for the point when first reference from the native
-code is created and when the last reference from the native code is destroyed.
+A managed object exposed to C usually has a **native companion** containing the fields that native code
+accesses directly. Ordinary native ownership keeps both the companion and its managed referent alive.
+GraalPy supports two companion backends: an off-heap stub with a handle-table lookup, and a pinned Java
+object whose address is exposed to native code. Objects allocated by extensions themselves continue to
+use native memory with managed wrappers under either backend.
 
-On the managed side we rely on tracing GC, so managed references are not ref-counted.
-For the ref-counting scheme on the native side, we approximate all the managed references
-as a single reference, i.e., we increment the `refcount` when object is referenced from managed
-code, and using a `PhantomReference` and reference queue we decrement the `refcount` when
-there are no longer any managed references (but we do not clean the object as long as
-`refcount > 0`, because that means that there are still native references to it).
+Address stability, allocation lifetime, and referent reachability are separate concerns. Pinning
+prevents an object from moving; it does not make the object reachable. Similarly, a weak Java referent
+can be collected while its native companion is still allocated and awaiting cleanup.
 
 ### Details
 
-There are two kinds of Python objects in GraalPy: managed and native.
+#### Memory Layouts
 
-Below is a rough draft of the types and memory layouts involved and how they connect:
+The following diagrams show the two companion backends and the native-object wrappers shared by
+both. `-->` denotes a strong Java reference, `~~>` a weak Java reference, and `==>` a raw native
+pointer. `<-->` represents links in the doubly linked root list. Repeated labels such as `[O]` name
+the same object; raw pointers and integer indices do not establish Java GC roots. Field positions
+are schematic, rather than byte offsets.
 
-- On the left is the managed (Java) heap
-- On the right are memory layouts allocated natively
-- At the top are the classes involved with making built-in and pure Python objects available to native code (with PInt as an example)
-- At the bottom are the classes involved in making our Java code work when natively allocated memory is passed into GraalPy.
+**Handle-table backend**
 
-```
-    Managed Heap                                        Native Heap
-                                                          Stub allocated to represent managed object
-    +---------------------------+                       +-------------------------------+
-+-->| PInt                      |                       | struct PyGC_Head {            |
-|   +---------------------------+                       |    uintptr_t _gc_next         |
-|   | long nativePointer        |---------------+       |    uintptr_t _gc_prev         |
-|   | PythonObjectReference ref |----+          |       | }                             |
-|   | BigInteger value          |    |          +------>| struct GraalPyObject {        |
-|   +---------------------------+    |          |       |    Py_ssize_t ob_refcnt       |
-|                                    |          |       |    PyObject *ob_type          |
-|                                    |          |       |    int32_t handle_table_index |---+
-|                                    |          |       | }                             |   |
-|                                    |          |       +-------------------------------+   |
-|                                    |          |                                           |
-|                                    |          |                                           |
-|                                    |          |                                           |
-|                                    |          |                                           |
-|   +------------------------+       |          |                                           |
-+---| PythonObjectReference  |<------+          |                                           |
-    +------------------------+                  |                                           |
-    | long pointer           |------------------+                                           |
-    | boolean gc             |                                                              |
-+---| boolean freeAtCollect  |                                                              |
-|   +------------------------+                                                              |
-|                                                                                           |
-|   +------------------------+                                                              |
-|_/\| ReferenceQueue         |<---+                                                         |
-| \/+------------------------+    |                                                         |
-|                                 |                                                         |
-|   +---------------------------------------------------+                                   |
-|   | HandleContext                                     |                                   |
-|   +---------------------------------------------------+    index into nativeStubLookup    |
-|   | PythonObjectreference[] nativeStubLookup          |-----------------------------------+
-|   | HashMap<Long, NativeObjectReference> nativeLookup |
-|   +---------------------------------------------------+
-|                                                 |
-|   +-----------------------+                     |       Object allocated by native extension
-+---| NativeObjectReference |                     |     +--------------------------------+
-    +-----------------------+                     +-----| struct PyObject {              |
- +->|                       |---+                       |   Py_ssize_t ob_refcnt         |
- |  +-----------------------+   |                       |   PyObject *ob_type            |
- |                              +---------------------->|   ...                          |
- |  +--------------------+                              |   // extension defined memory  |
- +->| PythonNativeObject |----------------------------->|                                |
-    +--------------------+                              +--------------------------------+
-    |                    |
-    +--------------------+
+The diagram includes an installed `StubReference`. A table slot can instead root `[O]` directly,
+with no `[R]` attached yet. Native-to-managed lookup follows `[C].handle_table_index` to `lookup[i]`,
+then resolves the managed object.
 
+```text
+Managed heap                                        Native heap
++------------------------------------------+        +----------------------------------------+
+| PythonObject [O]                         |        | PyGC_Head (GC types only)              |
+| nativePointer                            |=======>| GraalPyObject / ... [C]                |
+| nativeCompanion --> [R]                  |        |   ob_refcnt                            |
++------------------------------------------+        |   ob_type                              |
+                                                    |   handle_table_index = i               |
+                                                    +----------------------------------------+
++------------------------------------------+
+| StubReference [R]                        |
+| pointer ==> [C]                          |
+| handleTableIndex = i                     |
+| gc                                       |
+| weak referent ~~> [O]                    |
+| strongReference --> [O] (while rooted)   |
++------------------------------------------+
++------------------------------------------+
+| HandleTableContext                       |
+| lookup[i] --> [R] (or directly [O])      |
+| freeStack, shadowTable                   |
+| referenceQueue (collected references)    |
++------------------------------------------+
+
+Native objects (shared wrapper machinery):
++------------------------------------------+        +----------------------------------------+
+| PythonAbstractNativeObject [W]           |        | struct PyObject [N]                    |
+| ref --> [NR]                             |        | ob_refcnt                              |
++------------------------------------------+        | ob_type                                |
+                                                    | extension-defined fields               |
+                                                    +----------------------------------------+
++------------------------------------------+
+| NativeObjectReference [NR]               |
+| pointer ==> [N]                          |
+| weak referent ~~> [W]                    |
++------------------------------------------+
+HandleContext.nativeLookup[address of N] --> [NR]
 ```
 
-Managed objects store a pointer to native `GraalPyObject` subinstances when
-they go to native, native objects are represented throughout the interpreters
-as `PythonAbstractNativeObject`. Both have associated weak references,
-`PythonObjectReference` and `NativeObjectReference`, respectively.
+**Pinned backend**
+
+All boxes in the upper part are Java heap objects. The native pointer addresses the C projection
+inside `[C]`, not a separate off-heap companion. The diagram shows `[C]` linked into the root list
+because native ownership requires it. In `GC_WEAK`, `managedObject` holds a weak reference to `[O]`,
+while `[C]` remains on the root list for outstanding native references. In `MANAGED_ONLY`, `[C]` is
+unlinked from that list.
+
+```text
+Managed heap (Native Image)
++------------------------------------------+        +----------------------------------------+
+| PythonObject [O]                         |        | PinnedGraalPyObject [C]                |
+| nativeCompanion                          |------->| managedObject --> [O]                  |
+| nativePointer ==> tag(&[C].obRefcnt)     |        | next / prev <--> [H] / neighbors       |
++------------------------------------------+        | gcNext / gcPrev                        |
+                                                    | obRefcnt / obType                      |
+                                                    | handleTableIndex (unused)              |
+                                                    | (C projection begins at obRefcnt)      |
+                                                    +----------------------------------------+
++------------------------------------------+
+| PinnedHandleContext                      |
+| keepAliveListHead --> [H]                |
++------------------------------------------+
++------------------------------------------+
+| PinnedGraalPyObject [H] (list sentinel)  |
+| next / prev <--> [C] / other companions  |
++------------------------------------------+
+
+Managed heap                                        Native heap
+Native objects (shared wrapper machinery):
++------------------------------------------+        +----------------------------------------+
+| PythonAbstractNativeObject [W]           |        | struct PyObject [N]                    |
+| ref --> [NR]                             |        | ob_refcnt                              |
++------------------------------------------+        | ob_type                                |
+                                                    | extension-defined fields               |
+                                                    +----------------------------------------+
++------------------------------------------+
+| NativeObjectReference [NR]               |
+| pointer ==> [N]                          |
+| weak referent ~~> [W]                    |
++------------------------------------------+
+HandleContext.nativeLookup[address of N] --> [NR]
+```
 
 #### Managed Objects
 
-Managed objects are allocated in the interpreter. If there is no native code
-involved, we do not do anything special and let the Java GC handle them. If
-native code wants to create any kind of object that is implemented as a
-built-in (in GraalPy) or in pure Python, we do an upcall and create the managed
-object. This object is immediately passed back to native code directly,
-and goes through the same transformation as one that was created from Python or
-Java code and is, for example, passed as an argument.
+Managed objects are implemented in Java, whether created by Python code or by an upcall from a C API
+such as `PyList_New`. If an object never crosses a native boundary, Java GC handles it normally.
+When native code needs a pointer to a managed object:
 
-When a managed object is passed to a native extension code:
+1. Primitive representations such as `TruffleString`, Java integers, and Java doubles may first be
+   promoted to a `PythonAbstractObject`, for example `PString`, `PInt`, or `PFloat`. Representable
+   integers and floats can also use tagged immediate values without allocating a companion.
+2. `CreateNativeCompanionNode` selects the backend's creation node. The companion stores fields such
+   as `ob_refcnt` and `ob_type`, with specialized layouts for variable-sized objects, floats, and
+   Unicode. Objects participating in native cycle collection also have a `PyGC_Head` projection.
+3. `PythonObject.nativePointer` records the pointer so subsequent transitions reuse an attached
+   companion and preserve pointer identity while native references exist. The high bit marks
+   companion pointers; C API accessors remove the tag before accessing their projected fields.
 
-* We allocate a `GraalPyObject`, `GraalPyVarObject`, or `GraalPyFloatObject` in
-  off-heap memory. The native pointer is stored inside the
-  `PythonAbstractObject`, because pointer identity is relied upon by some
-  extensions we saw in the wild. (See PythonToNativeNode)
-    * If the object was a "primitive" (TruffleString, int, long, boolean) we must
-      first promote the object to an appropriate instance of
-      `PythonAbstractObject` (e.g. `PString` is the promoted object for
-      `TruffleString` and `PInt` for Java `int`, `long`, `boolean`).
-    * For container types (such as tuples, lists), when their elements are
-      accessed any primitive elements are (like the previous step) boxed into a
-      `PythonAbstractObject`.
+`PythonObject` has one object-valued `nativeCompanion` field in addition to `nativePointer`. It holds
+either a `PythonObjectReference` for off-heap storage or a `PinnedGraalPyObject` for pinned storage.
+These representations do not require separate fields on every managed object.
 
-* When a C API transition needs a native pointer for a managed object, we:
-    * Allocate a native stub that will represent the object on the native side.
-      We allocate room for the `refcount` and type pointer to avoid upcalls for
-      reading those. For some types such as floats, we also store the
-      double value into native memory to avoid upcalls (see
-      `FirstToNativeNode`). We also store a custom 32-bit integer into the native
-      memory with an index into the `nativeStubLookup` array.
-    * Create `PythonObjectReference`: a weak reference to the
-      `PythonObjectNativeWrapper`. It is stored in `nativeStubLookup` for
-      lookup. When this reference is enqueued (meaning no managed references to
-      the object exist anymore), we decrement the `refcount` by `MANAGED_REFCNT`
-      and if the recount reached `0`, we deallocate the object's native memory.
-      Otherwise, we need to wait for the native code to eventually
-      call `Py_DecRef` and make it `0` (see `AllocateNativeObjectStubNode`). The
-      field `gc` indicates if this object has a GC header prepended to the
-      pointer. The field `freeAtCollect` indicates this pointer can be free'd
-      immediately when the reference is enqueued.
-    * Initialize the `refcount` field to a constant `MANAGED_REFCNT` (larger
-      number, because some extensions like to special case on some small
-      `refcount` values)
-    * Set the high bit of the allocated pointer to quickly identify stubs
-      in native code. This allows us to make small
-      modifications to the existing macros for checking types and refcounts in
-      the Python C API.
+##### Backend Selection and Context State
 
-* When extension code creates a new reference, it calls `Py_IncRef`.
-  In the C implementation of `Py_IncRef`, we check if a managed
-  object with `refcount==MANAGED_REFCNT` wants to increment its `refcount`.
-  To ensure the object remains alive while native references exist,
-  we set the `PythonObjectReference.strongReference` field which keeps
-  the `PythonObjectNativeWrapper` alive even after all managed references are gone.
+`NativeCompanions` is the facade for companion allocation, lookup, rooting, and cleanup. Its
+`HandleTableNativeCompanions` and `PinnedNativeCompanions` implementations own their storage-specific
+operations. Creation nodes and ownership-update nodes have corresponding backend implementations,
+which own their cached child nodes and profiles. `UpdateNativeOwnershipNode` is an inlined-only node
+for updates where the managed object is available; `UpdateNativeCompanionOwnershipNode` handles
+updates through a companion pointer.
 
-* When extension code is done with the object, it calls `Py_DecRef`. In the
-  C implementation of `Py_DecRef`, we check if a managed object with
-  `refcount == MANAGED_REFCNT+1` wants to decrement its `refcount` to `MANAGED_REFCNT`,
-  which means that there are no native references to that object anymore.
-  We then clear the `PythonObjectReference.strongReference` field, and the
-  memory management is then again left solely to the Java tracing GC.
+`NativeImagePinningSupport` encapsulates the Native Image pinning API and selects the singleton backend.
+`USE_PINNED_NATIVE_COMPANIONS` is computed at image build time by querying
+`PinnedObjectSupport.supportsPinnedAllocation()`. The JVM and images whose GC does not support pinned
+allocation use the handle table. Being in Native Image alone is insufficient to select pinning.
+The selection is constant during execution, allowing partial evaluation to eliminate backend dispatch.
+The facade and backend-selection classes are initialized during image building, avoiding runtime
+class-initialization checks when accessing the backend.
+
+The common `CApiTransitions.HandleContext` has two final backend subclasses. `HandleTableContext` owns
+its lookup array, free-index stack, and optional diagnostic shadow table. `PinnedHandleContext` owns
+the pinned-companion root list. Inheritance keeps table lookups direct without an additional context
+state object. The base context retains shared facilities such as `nativeLookup`, `nativeTypeLookup`,
+and the reference queue for actual native allocations and full replacement structures.
+
+##### Handle-table Companions
+
+`HandleTableNativeCompanions` allocates off-heap `GraalPyObject` structures and related layouts through
+`AllocateNativeObjectStubNode`. A companion contains a `handle_table_index` identifying a slot in the
+context's lookup array. Native-to-managed conversion reads this index and resolves the table entry.
+Index zero is reserved for unregistered or retired handles.
+
+A table slot contains either the managed object directly or a `StubReference`, a backend-specific
+subclass of `PythonObjectReference`. The latter is a Java `WeakReference` registered with the context's
+reference queue, with an optional `strongReference` used while native ownership requires a root.
+The managed object's `nativeCompanion` field holds this reference when one has been installed.
+
+When a weak referent is collected, queue processing removes its table entry and subtracts
+`MANAGED_REFCNT` from the stub's reference count. A zero result permits deallocation. A mixed cycle can
+leave native references outstanding: in that case, cleanup sets the stub's index to zero before the
+slot is reused and removes the stub from native GC lists. The remaining native references eventually
+release the allocation.
+
+A cleared weak referent therefore does not imply freed native storage. The table backend's
+`isFreed()` diagnostic checks handle registration rather than treating a null Java referent as proof
+of a freed stub. Resolving a companion into a usable managed object is a separate operation: collected
+referents are tolerated on designated GC paths and rejected where a live object is required.
+
+##### Pinned Companions
+
+`PinnedNativeCompanions` allocates specialized `PinnedGraalPyObject` instances in the Java heap using
+Native Image's pinned-allocation support. Native code accesses a C-compatible projection within the
+object, and native-to-managed conversion recovers the companion from its address and reads its
+referent. No handle-table entry is needed; the projected handle-index slot remains part of the layout
+contract for compatibility.
+
+A doubly linked list rooted in `PinnedHandleContext` keeps companions alive while native ownership
+requires it. A companion normally holds its managed referent strongly. Cycle collection can replace
+that reference with a weak reference while keeping the companion itself rooted for outstanding native
+pointers. When only managed ownership remains, the backend removes the context root. The managed
+object can still keep its companion alive through `nativeCompanion`; otherwise Java GC reclaims it.
+Before a companion is unrooted, it must be removed from native GC lists, which contain raw addresses
+that Java GC cannot update or treat as roots.
+
+`CApiNativeImageFeature` registers the specialized layouts and preserves fields accessed from C. It
+verifies their final Native Image field offsets in `beforeCompilation`, using the shared projection
+contract in `PinnedGraalPyObject`. C API initialization additionally checks the loaded native
+library's structure sizes and field offsets against that contract. Layout mismatches fail early
+rather than allowing native code to access incorrect Java fields.
+
+##### Ownership States and Operations
+
+`NativeCompanions.Ownership` names four states. These are derived from reference counts and roots;
+there is no additional per-object enum field.
+
+| State | Meaning |
+| --- | --- |
+| `MANAGED_ONLY` | Managed reachability owns the object; the companion needs no native ownership root. |
+| `NATIVE_OWNED` | Native references require roots for both the companion and its managed referent. |
+| `GC_WEAK` | Native cycle collection has weakened the referent, while outstanding native references still require the companion to survive. |
+| `IMMORTAL` | The object remains rooted until context teardown and ignores ordinary ownership updates. |
+
+Operations describe why ownership changes, independently of the resulting reference count:
+
+1. `REFCOUNT_CHANGED` synchronizes roots with native ownership while preserving companion identity.
+   Acquiring a native reference can restore a strong referent; dropping the last native reference
+   returns liveness to managed GC.
+2. `RETURN_TO_MANAGED` transfers a C return value's reference to the interpreter. If no native owner
+   remains, the table backend can detach and free an eligible stub. The pinned backend removes its
+   root and leaves reclamation to Java GC. Storage shared with a managed Unicode view must remain alive.
+3. `WEAKEN_FOR_GC` breaks a mixed cycle after its native references have been replicated into Java.
+   The caller first clears the companion's native GC links. Weakening must preserve allocations
+   required by outstanding native references and must not mutate the GC list being traversed.
+
+Pinning does not eliminate off-heap replacement structures for managed classes and native subtypes.
+Those objects require full C layouts rather than small companions, and continue to use untagged
+pointers, `PythonObjectReference` lifetime machinery, and the common native lookup facilities on both
+backends.
 
 ##### Unicode Objects
 
-Managed strings exposed to native code use `GraalPyUnicodeObject` as their
-native companion. Like CPython, GraalPy supports two allocation layouts:
+Managed strings exposed to C use a `GraalPyUnicodeObject` companion. `PyUnicode_New` creates an
+unmaterialized `PString` and allocates writable native character data immediately. In contrast, an
+existing materialized managed string gets native character data lazily when the C API requests it.
+The companion also caches a UTF-8 buffer when conversion requires one.
 
-* **Compact:** The native allocation is over-allocated, and the character data
-  follows the structure at `sizeof(GraalPyUnicodeObject)`.
-* **Non-compact:** The structure's `data` field points to a separately allocated
-  buffer.
+The physical storage depends on the backend:
 
-Native character data is stored only in this companion, not duplicated in
-hidden managed attributes. `PyUnicode_New` delegates to
-`GraalPyPrivate_Unicode_New` and eagerly creates a compact companion because a
-native-created string is expected to need native data. In contrast, when an
-existing managed `PString` is passed to native code, its character data remains
-uninitialized until requested through the C API. GraalPy then allocates and
-initializes a non-compact buffer lazily.
+1. The table backend supports compact allocations, where character data follows the structure, and
+   non-compact allocations, where `data` points to a separate off-heap buffer. `PyUnicode_New` uses
+   the compact layout; lazily filled managed strings use non-compact storage.
+2. The pinned backend stores character and UTF-8 bytes in pinned `long[]` arrays, retaining their
+   owners in the companion. If Native Image rejects a large pinned array, it falls back to an
+   off-heap allocation registered for reference-queue cleanup. Tagged Unicode accessors use the
+   companion's `data` field even when the object is logically compact; the bytes need not follow
+   the Java object in memory.
+
+A materialized `TruffleString` can outlive the original `PString` and its companion. A raw character
+address cannot keep that storage alive. `StringMaterializeNode` therefore either copies the data or
+passes a `NativeUnicodeData` interop pointer object that retains its buffer owner to TruffleString.
+`NativeCompanions.getUnicodeDataOwner()` and `prepareUnicodeDataView()` implement the lifetime policy:
+
+1. A view of a pinned data array retains that array directly, allowing it to survive independently
+   of the original string and companion.
+2. Off-heap data is copied into managed storage. Retaining its owning `PString` cannot prevent
+   context shutdown from freeing the native buffer, while the TruffleString may survive in a shared
+   AST. This applies to table allocations and the pinned backend's off-heap fallback.
+
+Returning to managed code or dropping a native reference must preserve this ownership chain. It is
+insufficient for the original `PString` to be alive only while materialization reads its data.
 
 #### Native Objects
 
-Native objects allocated using `PyObject_GC_New` in the native code are backed
-by native memory and may never be passed to managed code (as a return value of
-extension function or as an argument to some C API call). If a native object is
-not made available to managed code, it is just reference counted as usual,
-and when `Py_DecRef` reduces its count to `0`, it deallocates the object.
+Objects allocated by extensions, for example using `PyObject_GC_New`, retain their actual C layouts
+and native addresses. If such an object is never exposed to managed code, ordinary reference counting
+and native cycle collection handle its lifetime.
 
+When it crosses into managed code, `CApiTransitions.createAbstractNativeObject` creates a
+`PythonAbstractNativeObject` mirror, adds `MANAGED_REFCNT` to the native reference count, and registers
+a `NativeObjectReference` in `HandleContext.nativeLookup`, keyed by the native address. Subsequent
+transitions reuse a live mirror. The reference is weak, allowing the Java mirror to be collected even
+while the C allocation has native owners; a later transition can recreate the mirror.
 
-If a native object is passed to managed code (see
-CApiTransitions.createAbstractNativeObject):
-* We increment the `refcount` of the native object by `MANAGED_REFCNT`
-* We create:
-  * `PythonAbstractNativeObject` Java object to mirror it on the managed side
-  * `NativeObjectReference`, a weak reference to the
-    `PythonAbstractNativeObject` which will be enqueued when it is no longer
-    referenced from managed objects.
-* Add mapping: native object address => `NativeObjectReference` into hash map
-  `CApiTransitions.nativeLookup`
-  * Next time we just fetch the existing wrapper and don't do any of this
-* When `NativeObjectReference` is enqueued, we decrement the `refcount` by
-  `MANAGED_REFCNT`
-  * If the `refcount` falls to `0`, it means that there are no references to the
-    object even from native code, and we can destroy it. If it does not fall to
-    `0`, we just wait for the native code to eventually call `Py_DecRef` that
-    makes it fall to `0`.
+When the mirror is collected, reference-queue processing removes its lookup entry and subtracts
+`MANAGED_REFCNT`. If that reaches zero, native destruction releases the object and its owned
+references. Otherwise, the C allocation survives until its remaining native references disappear.
+This mechanism is shared by both companion backends; pinned companions do not replace extension
+objects with Java allocations.
 
 ##### Memory Pressure
 
-Since native allocations are not visible to the JVM, we can run into trouble if
-an application allocates only small managed objects that have large amounts of
-off-heap memory attached. In such cases, the GC does not see any memory
-pressure and may not collect the objects with associated native memory.
-To address this, we track off-heap allocations and count the allocated bytes.
-In order to correctly account for free'd memory, we prepend a header that
-stores the allocated size in the Python APIs memory management functions.
+A small managed wrapper can own a large off-heap allocation without creating enough Java heap
+pressure to trigger collection. GraalPy accounts for memory allocated through the Python allocator
+APIs, including allocation-size headers used to account for frees. Native-memory thresholds are
+controlled by `InitialNativeMemory` and `MaxNativeMemory`; exceeding the current barrier triggers Java
+GC and reference-queue cleanup.
 
-When we exceed a configurable threshold (`MaxNativeMemory`), we force a full Java GC,
-which also triggers a native Python cycle collection (see below). Unfortunately
-not all extensions use that API, so we *also* run a background thread
-that watches process RSS (see the `BackgroundGCTask*` context options). If
-RSS increases too quickly and we are allocating weak references for native objects,
-we force GCs more frequently.
+Extensions can allocate outside these APIs, so a background task also watches process RSS (see the
+`BackgroundGCTask*` context options). If RSS grows quickly while native-object weak references are
+being created, it requests more frequent collections. GPU memory needs additional measures: for
+example, the PyTorch compatibility patch retries an allocation after forcing GC when a CUDA
+allocation fails.
 
-For things that allocate GPU memory this is still not enough, since there are no
-APIs we can use to get GPU allocation rate across platforms. For PyTorch (for example)
-we apply a patch that forces a GC whenever a CUDA allocation fails and retries.
-Additionally, some extensions cause such a high rate of stub allocations that polling
-weak references on a lower priority background thread was too slow. To address this,
-we also poll during transitions to prevent our handle table from growing too rapidly.
+Reference-queue cleanup runs with the GIL and an initialized native thread state because releasing
+native objects can re-enter the C API. A coordinator mediates between the queue watcher and polling
+at C API transitions. Polling at transitions also prevents native cleanup from falling behind a high
+allocation rate. Native cycle collection temporarily disables queue polling so cleanup cannot mutate
+the GC lists while they are being processed.
 
 #### Weak References
 
-TODO
+The Java weak references used for native lifetime bookkeeping are distinct from Python `weakref`
+objects. Python weak references to native objects refer to their managed mirrors.
+`HandleContext.nativeWeakRef` additionally tracks the native referents for shutdown cleanup;
+`PyObject_ClearWeakRefs` removes them from that tracking. Teardown must respect remaining native
+owners and run required cleanup while the C API is still available.
 
 ### Cycle GC
 
-We leverage the CPython's GC module to detect cycles for objects that participate
-in the reference counting scheme (native objects or managed objects that got passed
-to native code).
-See: https://devguide.python.org/internals/garbage-collector/index.html.
+GraalPy adapts CPython's cyclic collector for native objects and managed companions tracked by native
+GC. Java GC handles the managed heap. Two properties prevent either collector from solving mixed
+cycles alone:
 
-There are two issues:
+1. Native objects referenced from managed code carry a `MANAGED_REFCNT` contribution until wrapper
+   cleanup runs, so their reference counts do not directly reveal Java reachability.
+2. Native `tp_traverse` cannot enumerate ordinary Java references inside managed objects as counted
+   C references.
 
-* Objects that are referenced from the managed code have `refcount >= MANAGED_REFCNT` and
-until Java GC runs we do not know if they are garbage or not.
-* We cannot traverse the managed objects: since we don't do refcounting on the managed
-side, we cannot traverse them and decrement refcounts to see if there is a cycle.
+The collector makes mixed cycles visible to Java before weakening their native-to-managed roots:
 
-The high level solution is that when we see a "dead" cycle going through an object with a managed reference,
-(i.e., cycle not referenced by any native object from the "outside" of the collected set,
-which may be, however, referenced from managed),
-we fully replicate the object graphs (and the cycle) on the managed side (refcounts of native objects
-in the cycle, which were not referenced from managed yet, will get new `NativeObjectReference`
-created and `refcount` incremented by `MANAGED_REFCNT`). Managed objects already refer
-to the `PythonAbstractNativeObject` wrappers of the native objects (e.g., some Python container
-with managed storage), but we also make the native wrappers refer to whatever their referents
-are on the Java side (we use `tp_traverse` to find their referents).
+1. Native traversal identifies candidate cycles and uses `tp_traverse` to replicate native outgoing
+   references in `PythonAbstractNativeObject.replicatedNativeReferences`. It creates managed mirrors
+   where needed, adding their managed reference-count contributions.
+2. A second reachability pass uses the updated counts and follows native roots through native
+   intermediates. Managed objects reachable from those roots must remain strongly rooted.
+3. The collector clears the native GC links of the remaining weak candidates and applies
+   `WEAKEN_FOR_GC`. The pinned backend preserves roots for companions with outstanding native
+   references while weakening their referents; the table backend likewise keeps the stubs allocated
+   while weakening the table references. If replication fails, candidates must not be weakened.
+4. Java GC can now collect an otherwise unreachable mixed graph. Queue processing drops managed
+   reference-count contributions from native allocations, and native destruction releases outgoing
+   references. Pinned companions lose their native roots as those native owners release them and
+   are reclaimed by Java GC when no managed owner remains.
 
-As part of that, we make the objects in the cycle only weakly referenced on the Java side.
-One can think about this as pushing the baseline reference count when the
-object is eligible for being GC'ed and thus freed. Normally when the object has
-`refcount > MANAGED_REFCNT` we keep it alive with a strong reference assuming that
-there are some native references to it. In this case, we know that all the native
-references to that object are part of potentially dead cycle, and we do not
-count them into this limit. Let us call this limit *weak to strong limit*.
+For example, consider a managed list referring to a native object that refers back to the list. After
+replication, the native object's Java mirror also refers to the list, so Java GC can see the whole
+cycle. The list's native root can then be weakened. If the graph is unreachable, the mirror dies;
+queue processing drops its managed reference count and native destruction releases the reference to
+the list's companion. The table backend frees the stub once all reference-count contributions are
+gone. The pinned backend unroots the companion once only managed ownership remains.
 
-After this, if the objects on the managed side (the managed objects or `PythonAbstractNativeObject`
-mirrors of native objects) are garbage, eventually Java GC will collect them.
-This will push their references to the reference queue. When polled from the queue (`CApiTransitions#pollReferenceQueue`),
-we decrement the `refcount` by `MANAGED_REFCNT` (no managed references anymore) and
-if their `refcount` falls to `0`, they are freed - as part of that, we call the
-`tp_clear` slot for native objects, which should call `Py_CLEAR` for their references,
-which does `Py_DecRef` - eventually all objects in the cycle should fall to `refcount` `0`.
-
-*Example: managed object `o1` has `refcount` `MANAGED_REFCNT+1`: `MANAGED_REFCNT` representing all managed
-references, and `+1` for some native object `o2` referencing it. Native object `o2` has
-refcount `MANAGED_REFCNT`, because it is referenced only from managed (from `o1`).
-Both `o1` and `o2` form a cycle that was already transformed to managed during cycle GC.
-The reference queue processing will subtract `MANAGED_REFCNT` from `o1`'s `refcount` making it `1`.
-Then the reference queue processing will subtract `MANAGED_REFCNT` from `o2`'s `refcount` making it fall
-to `0` - this triggers the `tp_clear` of `o2`, which should subtract the final `1` from `o1`'s refcount.*
-
-If some of the managed objects are not garbage, and they passed back to native code,
-the native code can then access and resurrect the whole cycle. W.r.t. the refcounts
-integrity this is fine, because we did not alter the refcounts. The native references
-between the objects are still factored in their refcounts. What may seem like a problem
-is that we pushed the *weak to strong limit* for some objects. Such an object may be
-passed to native, get `Py_IncRef`'ed making it strong reference again. Since `Py_DecRef` is
-checking the same `MANAGED_REFCNT` limit for all objects, the subsequent `Py_DecRef`
-call for this object will not detect that the reference should be made weak again!
-However, this is OK, it only prolongs the collection: we will make it weak again in
-the next run of the cycle GC on the native side.
+If managed code still reaches the graph, it remains usable. A new native owner restores strong
+rooting through the ordinary ownership-update operation. A later native GC pass can weaken a cycle
+again when the additional native root disappears. Companion allocation lifetime must remain valid
+throughout, even if a weak referent is cleared before native cleanup finishes.
 
 ## C extension copying
 
