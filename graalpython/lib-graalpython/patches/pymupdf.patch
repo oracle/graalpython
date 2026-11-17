@@ -1,8 +1,19 @@
+diff --git a/pipcl.py b/pipcl.py
+index 8557f15..379208b 100644
+--- a/pipcl.py
++++ b/pipcl.py
+@@ -2621,0 +2622,6 @@
++
++
++# GraalPy's cross-compilation driver may select an explicit limited API target.
++if os.environ.get("Py_LIMITED_API"):
++    def current_py_limited_api():
++        return os.environ["Py_LIMITED_API"]
 diff --git a/setup.py b/setup.py
-index 5fba2c9..6f0daa1 100755
+index 5fba2c9..72c9a64 100755
 --- a/setup.py
 +++ b/setup.py
-@@ -1451,0 +1452,49 @@
+@@ -1451,0 +1452,53 @@
 +if sys.implementation.name == "graalpy":
 +    import os
 +    import re
@@ -23,13 +34,17 @@ index 5fba2c9..6f0daa1 100755
 +    def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
 +        wheel_directory = Path(wheel_directory).absolute()
 +        sdir = Path(__file__).absolute().parent
-+        cpythonname = os.environ.get("CPYTHON_EXE", "python3.12")
++        # Keep this aligned with GraalPy's Python version: the build interpreter also
++        # selects the limited API target used by SWIG.
++        cpythonname = os.environ.get("CPYTHON_EXE", "python3.13")
 +        cpython = shutil.which(cpythonname) or cpythonname
 +        if not os.path.exists(cpython):
 +            raise RuntimeError(f"{cpythonname} must be available on the PATH for cross-compilation")
 +        env = os.environ.copy()
 +        env["PIPCL_PYTHON_CONFIG"] = str(Path(sys.executable).parent / "graalpy-config")
 +        env["PYMUPDF_SETUP_PY_LIMITED_API"] = "1"
++        # SWIG 4.4.1's API guards compare against prereleases; select 3.13.0 final.
++        env["Py_LIMITED_API"] = "0x030d00f0"
 +        subprocess.run(
 +            [cpython, "setup.py", "bdist_wheel"],
 +            env=env,
