@@ -1228,6 +1228,10 @@ public abstract class TypeNodes {
             if (typeSlots != null && length(typeSlots) != 0) {
                 return true;
             }
+            // a heap type changes the layout only through __slots__, and its mro() may hide the __new__ of its base
+            if (type instanceof PythonClass pythonClass && !pythonClass.isStaticBase()) {
+                return false;
+            }
             Object typeNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(type), ReadAttributeFromObjectNode.getUncached(), true);
             Object baseNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(base), ReadAttributeFromObjectNode.getUncached(), true);
             return typeNewMethod != baseNewMethod;
