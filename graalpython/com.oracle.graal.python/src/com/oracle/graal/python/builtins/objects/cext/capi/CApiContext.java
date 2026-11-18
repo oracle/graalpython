@@ -46,6 +46,7 @@ import static com.oracle.graal.python.builtins.objects.PythonAbstractObject.UNIN
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.drainReferenceQueueNow;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writePtrField;
 import static com.oracle.graal.python.builtins.objects.object.PythonObject.IMMORTAL_REFCNT;
 import static com.oracle.graal.python.nodes.BuiltinNames.T___GRAALPYTHON__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___FILE__;
@@ -106,6 +107,7 @@ import com.oracle.graal.python.builtins.objects.cext.common.LoadCExtException.Im
 import com.oracle.graal.python.builtins.objects.cext.copying.NativeLibraryLocator;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
+import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccessFactory.WriteObjectNewRefNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.exception.PBaseException;
@@ -116,6 +118,9 @@ import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.str.StringNodes;
 import com.oracle.graal.python.builtins.objects.str.StringUtils;
+import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
+import com.oracle.graal.python.builtins.objects.type.TypeFlags;
+import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -144,6 +149,7 @@ import com.oracle.graal.python.util.Function;
 import com.oracle.graal.python.util.PythonSystemThreadTask;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.graal.python.util.SuppressFBWarnings;
+import com.oracle.graal.python.util.WeakIdentityHashMap;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
@@ -208,6 +214,8 @@ public final class CApiContext {
 
     /** corresponds to {@code unicodeobject.c: interned} */
     private final ConcurrentWeakSet<PString> pstringInterningCache = new ConcurrentWeakSet<>();
+    private final WeakIdentityHashMap<PythonManagedClass, ManagedTypeNativeMetadata> nativeTypeMetadata = new WeakIdentityHashMap<>();
+
     private static final int CHARACTER_SINGLETON_LENGTH = 256;
     /** Context-local equivalents of CPython's immortal one-byte bytes singletons. */
     private long bytesCharacters = NULLPTR;
@@ -394,6 +402,31 @@ public final class CApiContext {
 
     public ConcurrentWeakSet<PString> getPstringInterningCache() {
         return pstringInterningCache;
+    }
+
+    @TruffleBoundary
+    public ManagedTypeNativeMetadata getNativeTypeMetadata(PythonManagedClass type) {
+        assert context.ownsGil();
+        ManagedTypeNativeMetadata metadata = nativeTypeMetadata.get(type);
+        if (metadata == null) {
+            metadata = new ManagedTypeNativeMetadata();
+            nativeTypeMetadata.put(type, metadata);
+        }
+        return metadata;
+    }
+
+    @TruffleBoundary
+    public void updateNativeTypeName(PythonManagedClass type, boolean qualified) {
+        assert context.ownsGil();
+        long pointer = type.getNativePointer();
+        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) != 0) {
+            PString value = getNativeTypeMetadata(type).getName(type, qualified);
+            WriteObjectNewRefNodeGen.getUncached().write(pointer,
+                            qualified ? CFields.PyHeapTypeObject__ht_qualname : CFields.PyHeapTypeObject__ht_name, value);
+            if (!qualified) {
+                writePtrField(pointer, CFields.PyTypeObject__tp_name, context.stringToNativeUtf8Bytes(type.getName(), true));
+            }
+        }
     }
 
     public long getOrCreateBytesCharacters() {
