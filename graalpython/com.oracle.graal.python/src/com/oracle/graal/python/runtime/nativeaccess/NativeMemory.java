@@ -108,6 +108,21 @@ public final class NativeMemory {
         }
     }
 
+    /** Returns the last occurrence of {@code character} in a zero-terminated string, or NULL. */
+    public static long strrchr(long pointer, int character) {
+        byte target = (byte) character;
+        long result = NULLPTR;
+        for (long current = pointer;; current++) {
+            byte value = readByte(current);
+            if (value == target) {
+                result = current;
+            }
+            if (value == 0) {
+                return result;
+            }
+        }
+    }
+
     public static long mallocByteArray(long count) {
         assert count > 0;
         return malloc(count);

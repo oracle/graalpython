@@ -256,6 +256,23 @@ class TestClassobject(CPyExtTestCase):
         assert Names.read(Unqualified, 2)[1] == 'builtins'
         assert Names.read(Unqualified, 3)[1] == Names.read(Unqualified, 4)[1] == 'Unqualified'
 
+    def test_native_type_name_slices(self):
+        Names = _native_type_name_reader()
+        for index, (tp_name, name, module) in enumerate((
+            ('páckage.外側.Nämé', 'Nämé', 'páckage.外側'),
+            ('Nämé', 'Nämé', 'builtins'),
+            ('.Native', 'Native', ''),
+            ('package.', '', 'package'),
+        )):
+            Static = CPyExtType(f'NativeNameSlice{index}', tp_name=tp_name)
+            assert Static.__name__ == name
+            assert Static.__qualname__ == name
+            assert Static.__module__ == module
+            assert Names.read(Static, 0)[1] == name
+            assert Names.read(Static, 1)[1] == name
+            assert Names.read(Static, 2)[1] == module
+            assert Names.read(Static, 3)[1] == Names.read(Static, 4)[1] == tp_name
+
 
 def _native_type_name_reader():
     return CPyExtType('NativeTypeNameReader', r'''

@@ -50,6 +50,7 @@ import static com.oracle.graal.python.annotations.ArgDescriptor.Py_ssize_t;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Direct;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_name;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readPtrField;
 import static com.oracle.graal.python.nodes.BuiltinNames.T_BUILTINS;
 import static com.oracle.graal.python.nodes.BuiltinNames.T___MAIN__;
 import static com.oracle.graal.python.nodes.HiddenAttr.AS_BUFFER;
@@ -109,7 +110,6 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTpNameNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
@@ -127,6 +127,7 @@ import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
 import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.nativeaccess.NativeFunctionPointer;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.MroSequenceStorage;
 import com.oracle.graal.python.util.PythonUtils;
@@ -208,13 +209,13 @@ public final class PythonCextTypeBuiltins {
             }
             return module;
         }
-        TruffleString tpName = GetTpNameNode.executeUncached(type);
-        int length = tpName.codePointLengthUncached(TS_ENCODING);
-        int dot = tpName.lastIndexOfCodePointUncached('.', length, 0, TS_ENCODING);
-        if (dot < 0) {
+        long tpName = readPtrField(type.getPtr(), PyTypeObject__tp_name);
+        long dot = NativeMemory.strrchr(tpName, '.');
+        if (dot == NULLPTR) {
             return T_BUILTINS;
         }
-        PString module = PFactory.createString(PythonLanguage.get(null), tpName.substringUncached(0, dot, TS_ENCODING, true));
+        TruffleString moduleName = TruffleString.fromNativePointerUncached(tpName, 0, Math.toIntExact(dot - tpName), TruffleString.Encoding.UTF_8, true).switchEncodingUncached(TS_ENCODING);
+        PString module = PFactory.createString(PythonLanguage.get(null), moduleName);
         module.intern();
         return PythonContext.get(null).getCApiContext().getPstringInterningCache().intern(module, s -> s);
     }
