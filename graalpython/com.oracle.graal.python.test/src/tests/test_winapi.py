@@ -100,6 +100,36 @@ class WinapiPipeTests(unittest.TestCase):
     def test_pending_partial_read(self):
         self.check_partial_read(pending=True)
 
+    def test_pending_read_broken_pipe(self):
+        api = self.api
+        ov, err = api.ReadFile(self.reader.fileno(), 128, overlapped=True)
+        try:
+            self.assertEqual(err, api.ERROR_IO_PENDING)
+            # ERROR_IO_INCOMPLETE is not exported by CPython's _winapi.
+            self.assertEqual(ov.GetOverlappedResult(False), (0, 996))
+            self.writer.close()
+            self.assertEqual(api.WaitForSingleObject(ov.event, 5000), api.WAIT_OBJECT_0)
+            with self.assertRaises(OSError) as cm:
+                ov.GetOverlappedResult(True)
+            self.assertEqual(cm.exception.winerror, api.ERROR_BROKEN_PIPE)
+            with self.assertRaises(EOFError):
+                self.reader.recv_bytes()
+        finally:
+            ov.cancel()
+            try:
+                ov.GetOverlappedResult(True)
+            except OSError:
+                pass
+
+    def test_cancel_pending_read(self):
+        api = self.api
+        ov, err = api.ReadFile(self.reader.fileno(), 128, overlapped=True)
+        try:
+            self.assertEqual(err, api.ERROR_IO_PENDING)
+        finally:
+            ov.cancel()
+            self.assertEqual(ov.GetOverlappedResult(True), (0, api.ERROR_OPERATION_ABORTED))
+
     def test_message_boundaries(self):
         # Queue multiple messages so total available differs from the bytes
         # remaining in the first message after the initial 128-byte read.

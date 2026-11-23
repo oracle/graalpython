@@ -558,17 +558,9 @@ class _WinapiOverlapped:
             code = ctypes.get_last_error()
             if code != ERROR_IO_INCOMPLETE:
                 self.pending = False
+            if code not in (0, ERROR_MORE_DATA, ERROR_OPERATION_ABORTED, ERROR_IO_INCOMPLETE):
+                raise _winerror(code)
         self._last_result = (transferred.value, code)
-        # Temporary diagnostics for the Windows multiprocessing peer-close failure.
-        if code not in (0, ERROR_MORE_DATA, ERROR_IO_INCOMPLETE):
-            print(
-                f"[winapi-overlapped] GetOverlappedResult: handle={self.handle}, "
-                f"wait={wait}, result={result}, transferred={transferred.value}, "
-                f"winerror={code}, pending={self.pending}, "
-                f"Internal={self._overlapped.Internal:#x}, "
-                f"InternalHigh={self._overlapped.InternalHigh}",
-                file=sys.stderr, flush=True,
-            )
         return self._last_result
 
     getresult = GetOverlappedResult
