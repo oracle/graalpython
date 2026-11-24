@@ -269,6 +269,8 @@ public abstract class TextIOWrapperNodes {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class FindLineEndingNode extends Node {
+        private static final int[] UNIVERSAL_NEWLINE_CHARS = {'\r', '\n'};
+
         /**
          * Finds the line ending in {@code line}, starting at code-point index {@code start}. If it
          * is found, returns the length of the line, i.e. the number of code points between
@@ -299,31 +301,19 @@ public abstract class TextIOWrapperNodes {
         @Specialization(guards = {"!self.isReadTranslate()", "self.isReadUniversal()"})
         static int doUniversal(@SuppressWarnings("unused") PTextIOBase self, TruffleString line, int start, int[] consumed,
                         @Shared @Cached TruffleString.CodePointLengthNode codePointLengthNode,
-                        @Shared @Cached TruffleString.IndexOfCodePointNode indexOfCodePointNode) {
-            /*
-             * Universal newline search. Find any of \r, \r\n, \n The decoder ensures that \r\n are
-             * not split in two pieces
-             */
+                        @Cached TruffleString.IntIndexOfAnyIntUTF32Node indexOfAnyIntNode,
+                        @Shared @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
             int len = codePointLengthNode.execute(line, TS_ENCODING);
-            int nlpos = indexOfCodePointNode.execute(line, '\n', start, len, TS_ENCODING);
-            int crpos = indexOfCodePointNode.execute(line, '\r', start, len, TS_ENCODING);
-            if (crpos < 0) {
-                if (nlpos < 0) {
-                    consumed[0] = len - start;
-                    return -1;
-                }
-                return nlpos - start + 1; // \n
+            int pos = indexOfAnyIntNode.execute(line, start, len, UNIVERSAL_NEWLINE_CHARS);
+            if (pos < 0) {
+                consumed[0] = len - start;
+                return -1;
             }
-            if (nlpos < 0) {
-                return crpos - start + 1; // \r
+            // The decoder keeps CRLF together across chunks.
+            if (pos + 1 < len && codePointAtIndexNode.execute(line, pos) == '\r' && codePointAtIndexNode.execute(line, pos + 1) == '\n') {
+                return pos - start + 2;
             }
-            if (nlpos < crpos) {
-                return nlpos - start + 1; // \n
-            }
-            if (nlpos == crpos + 1) {
-                return nlpos - start + 1; // \r\n
-            }
-            return crpos - start + 1;   // \r
+            return pos - start + 1;
         }
 
         @Specialization(guards = {"!self.isReadTranslate()", "!self.isReadUniversal()"})
@@ -331,7 +321,7 @@ public abstract class TextIOWrapperNodes {
                         @Shared @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Cached TruffleString.IndexOfStringNode indexOfStringNode,
                         @Shared @Cached TruffleString.IndexOfCodePointNode indexOfCodePointNode,
-                        @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
+                        @Shared @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
             int len = codePointLengthNode.execute(line, TS_ENCODING);
             TruffleString readNl = self.getReadNewline();
             int nlLen = codePointLengthNode.execute(readNl, TS_ENCODING);
