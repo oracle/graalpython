@@ -52,7 +52,6 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIntersect;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
@@ -444,7 +443,7 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached HashingStorageLen lenNode,
                         @Cached InlinedConditionProfile swapProfile,
-                        @Cached HashingStorageIntersect intersectNode) {
+                        @Cached SetNodes.IntersectKeysNode intersectNode) {
             HashingStorage storage1 = left.getDictStorage();
             HashingStorage storage2 = right.getDictStorage();
             // Try to minimize the number of __eq__ calls
@@ -481,12 +480,13 @@ public final class SetBuiltins extends PythonBuiltins {
         Object doCached(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
+                        @Shared @Cached InlinedConditionProfile noArgsProfile) {
+            HashingStorage storage = self.getDictStorage();
+            HashingStorage result = noArgsProfile.profile(inliningTarget, args.length == 0) ? copyNode.execute(inliningTarget, storage) : storage;
             for (int i = 0; i < len; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
             }
             return createResult(self, result);
         }
@@ -494,12 +494,13 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization(replaces = "doCached")
         Object doGeneric(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
+                        @Shared @Cached InlinedConditionProfile noArgsProfile) {
+            HashingStorage storage = self.getDictStorage();
+            HashingStorage result = noArgsProfile.profile(inliningTarget, args.length == 0) ? copyNode.execute(inliningTarget, storage) : storage;
             for (int i = 0; i < args.length; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
             return createResult(self, result);
@@ -512,13 +513,9 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization(guards = "isOther(other)")
         Object doSet(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
-                        @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode,
-                        @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
-            result = intersectNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, other));
-            return PFactory.createSet(language, result);
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode) {
+            HashingStorage result = intersectNode.execute(frame, inliningTarget, self.getDictStorage(), other, true);
+            return createResult(self, result);
         }
 
         protected Object createResult(PSet self, HashingStorage result) {

@@ -1391,14 +1391,7 @@ public class HashingStorageNodes {
     }
 
     @ValueType
-    public static final class ResultAndOther {
-        final ObjectHashMap result;
-        final HashingStorage other;
-
-        public ResultAndOther(ObjectHashMap result, HashingStorage other) {
-            this.result = result;
-            this.other = other;
-        }
+    public record ResultAndOther(ObjectHashMap result, HashingStorage other) {
     }
 
     @GenerateUncached
@@ -1468,52 +1461,6 @@ public class HashingStorageNodes {
             assert copiedLeft == result;
             forEachRight.execute(frame, inliningTarget, rightStorage, callback, result);
 
-            return result;
-        }
-    }
-
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    @ImportStatic({PGuards.class})
-    public abstract static class HashingStorageIntersectCallback extends HashingStorageForEachCallback<ResultAndOther> {
-
-        @Override
-        public abstract ResultAndOther execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ResultAndOther accumulator);
-
-        @Specialization
-        static ResultAndOther doGeneric(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ResultAndOther acc,
-                        @Cached PutNode putResultNode,
-                        @Cached HashingStorageGetItemWithHash getFromOther,
-                        @Cached HashingStorageIteratorKey iterKey,
-                        @Cached HashingStorageIteratorKeyHash iterHash) {
-            Object key = iterKey.execute(inliningTarget, storage, it);
-            long hash = iterHash.execute(frame, inliningTarget, storage, it);
-            Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other, key, hash);
-            if (otherValue != null) {
-                putResultNode.put(frame, inliningTarget, acc.result, key, hash, otherValue);
-            }
-            return acc;
-        }
-    }
-
-    /**
-     * In case the key is in both, this keeps the value from {@code b}.
-     */
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    @ImportStatic({PGuards.class})
-    public abstract static class HashingStorageIntersect extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
-
-        @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
-                        @Cached HashingStorageForEach forEachA,
-                        @Cached HashingStorageIntersectCallback callback) {
-            final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
-            ResultAndOther acc = new ResultAndOther(result, bStorage);
-            forEachA.execute(frame, inliningTarget, aStorage, callback, acc);
             return result;
         }
     }

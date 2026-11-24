@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -44,8 +44,21 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeErro
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageNode;
+import com.oracle.graal.python.builtins.objects.common.HashingStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemWithHash;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.ResultAndOther;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
@@ -59,6 +72,7 @@ import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
 import com.oracle.truffle.api.dsl.Fallback;
+import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.NeverDefault;
@@ -66,6 +80,7 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 
 public abstract class SetNodes {
 
@@ -136,6 +151,94 @@ public abstract class SetNodes {
 
         public static AddNode getUncached() {
             return SetNodesFactory.AddNodeGen.getUncached();
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class IntersectKeysCallback extends HashingStorageForEachCallback<ResultAndOther> {
+
+        @Override
+        public abstract ResultAndOther execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ResultAndOther accumulator);
+
+        @Specialization
+        static ResultAndOther doGeneric(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ResultAndOther acc,
+                        @Cached PutNode putResultNode,
+                        @Cached HashingStorageGetItemWithHash getFromOther,
+                        @Cached HashingStorageIteratorKey iterKey,
+                        @Cached HashingStorageIteratorKeyHash iterHash) {
+            Object key = iterKey.execute(inliningTarget, storage, it);
+            long hash = iterHash.execute(frame, inliningTarget, storage, it);
+            Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other(), key, hash);
+            if (otherValue != null) {
+                putResultNode.put(frame, inliningTarget, acc.result(), key, hash, PNone.NONE);
+            }
+            return acc;
+        }
+    }
+
+    /**
+     * Intersect keys for a set result without retaining values from the source storages.
+     */
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class IntersectKeysNode extends Node {
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+
+        @Specialization
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
+                        @Cached HashingStorageForEach forEachA,
+                        @Cached IntersectKeysCallback callback) {
+            final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
+            ResultAndOther acc = new ResultAndOther(result, bStorage);
+            forEachA.execute(frame, inliningTarget, aStorage, callback, acc);
+            return result;
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class IntersectSmallerStorageNode extends Node {
+        // The result takes keys from the iterated storage. Prefer the first argument on ties.
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage first, HashingStorage second);
+
+        @Specialization
+        static HashingStorage intersect(Frame frame, Node inliningTarget, HashingStorage first, HashingStorage second,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached InlinedConditionProfile swapProfile,
+                        @Cached IntersectKeysNode intersectNode) {
+            if (swapProfile.profile(inliningTarget, lenNode.execute(inliningTarget, first) > lenNode.execute(inliningTarget, second))) {
+                HashingStorage originalFirst = first;
+                first = second;
+                second = originalFirst;
+            }
+            return intersectNode.execute(frame, inliningTarget, first, second);
+        }
+    }
+
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class IntersectOperandNode extends Node {
+        abstract HashingStorage execute(VirtualFrame frame, Node inliningTarget, HashingStorage left, Object other, boolean copyLeft);
+
+        @Specialization
+        static HashingStorage intersectSet(VirtualFrame frame, Node inliningTarget, HashingStorage left, PBaseSet other,
+                        @SuppressWarnings("unused") boolean copyLeft,
+                        @Cached IntersectSmallerStorageNode intersectNode) {
+            return intersectNode.execute(frame, inliningTarget, other.getDictStorage(), left);
+        }
+
+        @Fallback
+        static HashingStorage intersectIterable(VirtualFrame frame, Node inliningTarget, HashingStorage left, Object other, boolean copyLeft,
+                        @Cached HashingStorageCopy copyNode,
+                        @Cached GetSetStorageNode getOther,
+                        @Cached IntersectKeysNode intersectNode) {
+            // Materializing the iterable can run Python code that mutates the receiver.
+            HashingStorage storage = copyLeft ? copyNode.execute(inliningTarget, left) : left;
+            return intersectNode.execute(frame, inliningTarget, storage, getOther.execute(frame, inliningTarget, other));
         }
     }
 

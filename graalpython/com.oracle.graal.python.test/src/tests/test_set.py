@@ -312,6 +312,35 @@ def test_intersection():
     #     assert id(s) != id(z)
 
 
+def test_intersection_uses_smaller_set_keys():
+    class Key:
+        def __hash__(self):
+            if not hashing_allowed:
+                raise AssertionError("intersection must use the stored hashes")
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, Key)
+
+    hashing_allowed = True
+    large_key, small_key, tied_key = Key(), Key(), Key()
+    large = {1, 2, large_key}
+    frozen = frozenset(large)
+    small = {small_key}
+    tied = {tied_key}
+    hashing_allowed = False
+
+    assert next(iter(large.intersection(small))) is small_key
+    assert next(iter(small.intersection(large))) is small_key
+    assert next(iter(small.intersection(tied))) is tied_key
+    assert next(iter(large.intersection(small, tied))) is tied_key
+    result = frozen.intersection(small, tied)
+    assert type(result) is frozenset
+    assert next(iter(result)) is tied_key
+    assert large.intersection_update(small) is None
+    assert next(iter(large)) is small_key
+
+
 def test_same_id():
     empty_ids = set([id(frozenset()) for i in range(100)])
     assert len(empty_ids) == 1
