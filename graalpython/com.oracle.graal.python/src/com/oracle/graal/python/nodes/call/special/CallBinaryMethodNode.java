@@ -148,7 +148,7 @@ public abstract class CallBinaryMethodNode extends AbstractCallMethodNode {
         return invokeNode.execute(frame, inliningTarget, callNode, cachedFunc, args);
     }
 
-    @Specialization(guards = {"cachedFunc != null", "isSingleContext()", "getPFunction(func) == cachedFunc", "hasSimpleSignature(cachedFunc, 3)"}, excludeForUncached = true, //
+    @Specialization(guards = {"cachedFunc != null", "isSingleContext()", "isSameObject(getPFunctionNoCast(func), cachedFunc)", "hasSimpleSignature(cachedFunc, 3)"}, excludeForUncached = true, //
                     assumptions = "cachedFunc.getCodeStableAssumption()", limit = "getCallSiteInlineCacheMaxDepth()")
     public static Object callPMethod(VirtualFrame frame, PMethod func, Object arg1, Object arg2,
                     @Bind Node inliningTarget,

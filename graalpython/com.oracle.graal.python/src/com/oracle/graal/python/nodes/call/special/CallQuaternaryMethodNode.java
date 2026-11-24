@@ -134,7 +134,7 @@ public abstract class CallQuaternaryMethodNode extends AbstractCallMethodNode {
         return invokeNode.execute(frame, inliningTarget, callNode, cachedFunc, args);
     }
 
-    @Specialization(guards = {"cachedFunc != null", "isSingleContext()", "getPFunction(func) == cachedFunc", "hasSimpleSignature(cachedFunc, 5)"}, excludeForUncached = true, //
+    @Specialization(guards = {"cachedFunc != null", "isSingleContext()", "isSameObject(getPFunctionNoCast(func), cachedFunc)", "hasSimpleSignature(cachedFunc, 5)"}, excludeForUncached = true, //
                     assumptions = "cachedFunc.getCodeStableAssumption()", limit = "getCallSiteInlineCacheMaxDepth()")
     public static Object callPMethod(VirtualFrame frame, PMethod func, Object arg1, Object arg2, Object arg3, Object arg4,
                     @Bind Node inliningTarget,
