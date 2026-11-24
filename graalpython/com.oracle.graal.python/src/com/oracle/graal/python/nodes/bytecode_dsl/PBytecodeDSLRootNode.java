@@ -2379,6 +2379,10 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return cachedShape.getDynamicType() == PythonBuiltinClassType.PythonClass;
         }
 
+        static PythonManagedClass getManagedClassOrNull(Object receiver) {
+            return receiver instanceof PythonManagedClass klass ? klass : null;
+        }
+
         public static Assumption getTypeStableAssumptionForReceiver(PythonManagedClass klass) {
             return klass instanceof PythonClass pc ? pc.getTypeStableAssumption() : null;
         }
@@ -2390,15 +2394,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         @Specialization(guards = {
-                        "isSingleContext()", "!isNoValue(result)", //
+                        "isSingleContext()", "cachedReceiver != null", "!isNoValue(result)", //
                         "!hasMaterializedDict(cachedShape)", "isBuiltinTypeType(cachedShape)", //
-                        /* dynamic checks: */ "cachedReceiver == receiver"}, //
+                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)"}, //
                         rewriteOn = {UnexpectedResultException.class, InvalidAssumptionException.class}, limit = "3")
-        static int doTypeInt(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, PythonManagedClass receiver,
+        static int doTypeInt(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("receiver.getShape()") Shape cachedShape,
-                        @Cached("loadCacheableTypeAttr(receiver, key)") Object result,
-                        @Cached("receiver") PythonManagedClass cachedReceiver,
+                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached("cachedReceiver.getShape()") Shape cachedShape,
+                        @Cached("loadCacheableTypeAttr(cachedReceiver, key)") Object result,
                         @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws UnexpectedResultException, InvalidAssumptionException {
             assert !shouldInternConstant(key) || isInterned(key);
             checkAssumption(typeStableAssumption);
@@ -2410,15 +2414,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         @ForceQuickening
         @Specialization(guards = {
-                        "isSingleContext()", "!isNoValue(result)", //
+                        "isSingleContext()", "cachedReceiver != null", "!isNoValue(result)", //
                         "!hasMaterializedDict(cachedShape)", "isBuiltinTypeType(cachedShape)", //
-                        /* dynamic checks: */ "cachedReceiver == receiver"}, //
+                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)"}, //
                         rewriteOn = InvalidAssumptionException.class, replaces = "doTypeInt", limit = "3")
-        static Object doType(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, PythonManagedClass receiver,
+        static Object doType(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("receiver.getShape()") Shape cachedShape,
-                        @Cached("loadCacheableTypeAttr(receiver, key)") Object result,
-                        @Cached("receiver") PythonManagedClass cachedReceiver,
+                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached("cachedReceiver.getShape()") Shape cachedShape,
+                        @Cached("loadCacheableTypeAttr(cachedReceiver, key)") Object result,
                         @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws InvalidAssumptionException {
             assert !shouldInternConstant(key) || isInterned(key);
             checkAssumption(typeStableAssumption);
@@ -2427,15 +2431,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         @ForceQuickening
         @Specialization(guards = {
-                        "canCacheBuiltinTypeMultiContext(result, cachedReceiver)", "!isNoValue(result)", //
+                        "cachedReceiver != null", "canCacheBuiltinTypeMultiContext(result, cachedReceiver)", "!isNoValue(result)", //
                         "!hasMaterializedDict(cachedShape)", "isBuiltinTypeType(cachedShape)", //
-                        /* dynamic checks: */ "cachedReceiver == receiver"}, //
+                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)"}, //
                         limit = "3", excludeForUncached = true)
-        static Object doBuiltinTypeMultiContext(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, PythonManagedClass receiver,
+        static Object doBuiltinTypeMultiContext(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("receiver.getShape()") Shape cachedShape,
-                        @Cached("loadCacheableTypeAttr(receiver, key)") Object result,
-                        @Cached(value = "receiver", weak = true) PythonManagedClass cachedReceiver) {
+                        @Cached(value = "getManagedClassOrNull(receiver)", weak = true) PythonManagedClass cachedReceiver,
+                        @Cached("cachedReceiver.getShape()") Shape cachedShape,
+                        @Cached("loadCacheableTypeAttr(cachedReceiver, key)") Object result) {
             assert !shouldInternConstant(key) || isInterned(key);
             return result;
         }
@@ -2452,15 +2456,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         @ForceQuickening
         @Specialization(guards = {
-                        "isSingleContext()", "!isNoValue(result)", //
+                        "isSingleContext()", "cachedReceiver != null", "!isNoValue(result)", //
                         "!hasMaterializedDict(cachedShape)", "isBuiltinTypeType(cachedShape)", //
-                        /* dynamic checks: */ "cachedReceiver == receiver"}, //
+                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)"}, //
                         limit = "3", excludeForUncached = true, rewriteOn = InvalidAssumptionException.class)
-        static Object doTypeMutableNonDescriptor(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, PythonManagedClass receiver,
+        static Object doTypeMutableNonDescriptor(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("receiver.getShape()") Shape cachedShape,
-                        @Cached("loadCacheableTypeAttr(receiver, key, true)") Object result,
-                        @Cached("receiver") PythonManagedClass cachedReceiver,
+                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached("cachedReceiver.getShape()") Shape cachedShape,
+                        @Cached("loadCacheableTypeAttr(cachedReceiver, key, true)") Object result,
                         @Cached("getTypeStableAssumptionForValue(result)") Assumption valueTypeStableAssumption,
                         @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws InvalidAssumptionException {
             assert !shouldInternConstant(key) || isInterned(key);
