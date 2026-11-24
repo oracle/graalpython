@@ -225,6 +225,7 @@ import com.oracle.graal.python.builtins.objects.tuple.PTupleGetter;
 import com.oracle.graal.python.builtins.objects.tuple.StructSequence.BuiltinTypeDescriptor;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.PythonClass;
+import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetMroStorageNode;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlot;
@@ -869,12 +870,9 @@ public final class PFactory {
         return new PMappingproxy(cls, shape, object);
     }
 
-    public static PReferenceType createReferenceType(PythonLanguage language, Object object) {
-        return createReferenceType(language, PythonBuiltinClassType.PReferenceType, PythonBuiltinClassType.PReferenceType.getInstanceShape(language), object);
-    }
-
-    public static PReferenceType createReferenceType(PythonLanguage language, Object cls, Shape shape, Object object) {
-        return createReferenceType(language, cls, shape, object, null, null);
+    public static PReferenceType createSubclassReference(PythonLanguage language, PythonManagedClass subclass, ReferenceQueue<Object> queue, long key) {
+        PythonBuiltinClassType type = PythonBuiltinClassType.PReferenceType;
+        return new PReferenceType(type, type.getInstanceShape(language), subclass, null, queue, key);
     }
 
     public static PReferenceType createReferenceType(PythonLanguage language, Object cls, Shape shape, Object object, Object callback, ReferenceQueue<Object> queue) {

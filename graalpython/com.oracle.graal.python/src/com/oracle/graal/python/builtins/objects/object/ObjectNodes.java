@@ -107,6 +107,7 @@ import com.oracle.graal.python.builtins.objects.str.StringNodes;
 import com.oracle.graal.python.builtins.objects.str.StringUtils.SimpleTruffleStringFormatNode;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
+import com.oracle.graal.python.builtins.objects.type.PythonClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetCachedTpSlotsNode;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
@@ -323,6 +324,12 @@ public abstract class ObjectNodes {
         }
 
         @Specialization
+        static Object id(PythonClass self,
+                        @Bind Node inliningTarget) {
+            return self.getObjectId(inliningTarget, null);
+        }
+
+        @Specialization
         static Object id(PythonAbstractNativeObject self) {
             return self.getPtr();
         }
@@ -394,7 +401,8 @@ public abstract class ObjectNodes {
                             object instanceof PInt ||
                             object instanceof PFloat ||
                             object instanceof PString ||
-                            object instanceof PythonBuiltinClass);
+                            object instanceof PythonBuiltinClass ||
+                            object instanceof PythonClass);
         }
 
         @Specialization(guards = "isDefaultCase(self)")

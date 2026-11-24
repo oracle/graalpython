@@ -96,6 +96,7 @@ public final class HiddenAttr {
     public static final HiddenAttr GETBUFFER = new HiddenAttr("__getbuffer__");
     public static final HiddenAttr RELEASEBUFFER = new HiddenAttr("__releasebuffer__");
     public static final HiddenAttr WEAKLIST = new HiddenAttr("__weaklist__");           // _weakref
+    public static final HiddenAttr SUBCLASS_REFERENCE_QUEUE = new HiddenAttr("subclassReferenceQueue");
     public static final HiddenAttr WEAK_REF_QUEUE = new HiddenAttr("weakRefQueue");     // _weakref
     public static final HiddenAttr ENCODER_OBJECT = new HiddenAttr("encoder_object");   // cjkcodecs
     public static final HiddenAttr DECODER_OBJECT = new HiddenAttr("decoder_object");   // cjkcodecs

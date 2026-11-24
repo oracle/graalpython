@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -54,12 +54,15 @@ public class PReferenceType extends PythonBuiltinObject {
         private Object callback;
         private final PReferenceType ref;
         private final long pointer;
+        private final long subclassKey;
 
-        public WeakRefStorage(PReferenceType ref, Object referent, Object callback, ReferenceQueue<Object> queue) {
+        private WeakRefStorage(PReferenceType ref, Object referent, Object callback, ReferenceQueue<Object> queue, long subclassKey) {
             super(referent, queue);
             this.callback = callback;
             this.ref = ref;
             this.pointer = CApiTransitions.getNativePointer(referent);
+            this.subclassKey = subclassKey;
+            assert pointer == 0 || subclassKey == 0;
         }
 
         public Object getCallback() {
@@ -78,6 +81,11 @@ public class PReferenceType extends PythonBuiltinObject {
         public long getPointer() {
             return pointer;
         }
+
+        public long getSubclassKey() {
+            assert subclassKey != 0;
+            return subclassKey;
+        }
     }
 
     private WeakRefStorage store;
@@ -85,8 +93,13 @@ public class PReferenceType extends PythonBuiltinObject {
 
     @TruffleBoundary
     public PReferenceType(Object cls, Shape instanceShape, Object pythonObject, Object callback, ReferenceQueue<Object> queue) {
+        this(cls, instanceShape, pythonObject, callback, queue, 0);
+    }
+
+    @TruffleBoundary
+    public PReferenceType(Object cls, Shape instanceShape, Object pythonObject, Object callback, ReferenceQueue<Object> queue, long subclassKey) {
         super(cls, instanceShape);
-        this.store = new WeakRefStorage(this, pythonObject, callback, queue);
+        this.store = new WeakRefStorage(this, pythonObject, callback, queue, subclassKey);
     }
 
     /**

@@ -569,6 +569,8 @@ clear_tp_mro(PyTypeObject *self, int final)
 }
 
 
+// GraalPy initializes the subclass registry in GraalPyPrivate_Type_AddSubclass.
+#if 0 // GraalPy change
 static PyObject *
 init_tp_subclasses(PyTypeObject *self)
 {
@@ -585,6 +587,7 @@ init_tp_subclasses(PyTypeObject *self)
     self->tp_subclasses = (void *)subclasses;
     return subclasses;
 }
+#endif // GraalPy change
 
 static void
 clear_tp_subclasses(PyTypeObject *self)
@@ -5776,16 +5779,7 @@ done:
 static void
 type_dealloc_common(PyTypeObject *type)
 {
-#if 0 // GraalPy change
-    PyObject *bases = lookup_tp_bases(type);
-    if (bases != NULL) {
-        PyObject *exc = PyErr_GetRaisedException();
-        remove_all_subclasses(type, bases);
-        PyErr_SetRaisedException(exc);
-    }
-#endif // GraalPy change
-
-    // GraalPy change
+    // GraalPy change: the upcall also unlinks the subclass from its bases.
     GraalPyPrivate_Type_NotifyDealloc(type, type->tp_version_tag);
     type->tp_version_tag = 0;
 }
@@ -8550,28 +8544,8 @@ add_subclass(PyTypeObject *base, PyTypeObject *type)
     if (key == NULL)
         return -1;
 
-    PyObject *ref = PyWeakref_NewRef((PyObject *)type, NULL);
-    if (ref == NULL) {
-        Py_DECREF(key);
-        return -1;
-    }
-
-    // Only get tp_subclasses after creating the key and value.
-    // PyWeakref_NewRef() can trigger a garbage collection which can execute
-    // arbitrary Python code and so modify base->tp_subclasses.
-    PyObject *subclasses = lookup_tp_subclasses(base);
-    if (subclasses == NULL) {
-        subclasses = init_tp_subclasses(base);
-        if (subclasses == NULL) {
-            Py_DECREF(key);
-            Py_DECREF(ref);
-            return -1;
-        }
-    }
-    assert(PyDict_CheckExact(subclasses));
-
-    int result = PyDict_SetItem(subclasses, key, ref);
-    Py_DECREF(ref);
+    // GraalPy change: register the weakref and initialize the base registry in one upcall.
+    int result = GraalPyPrivate_Type_AddSubclass(base, type, key);
     Py_DECREF(key);
     return result;
 }
