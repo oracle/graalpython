@@ -246,6 +246,49 @@ def test_difference_update():
             assert s == set('efghih')
 
 
+def test_small_difference_update_uses_stored_hashes():
+    class Key:
+        def __hash__(self):
+            if not hashing_allowed:
+                raise AssertionError("set keys must use their stored hashes")
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, Key)
+
+    hashing_allowed = True
+    key = Key()
+    active = {key, 1, 2, 3}
+    other = {Key()}
+    hashing_allowed = False
+
+    copy = active.difference()
+    active.difference_update(other, iter([1]))
+    assert active == {2, 3}
+    assert len(copy) == 4
+
+    alias = copy
+    copy -= other
+    assert copy is alias
+    assert copy == {1, 2, 3}
+    copy.difference_update(copy)
+    assert copy == set()
+
+
+def test_small_difference_update_during_comparison():
+    class Key:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            active.__init__([2, 3, 4])
+            return True
+
+    active = {Key(), 1, 2}
+    active.difference_update({0, 3})
+    assert active == {2, 4}
+
+
 def test_sub_and_super():
     for thetype in [set, frozenset]:
         p, q, r = map(thetype, ['ab', 'abcde', 'def'])

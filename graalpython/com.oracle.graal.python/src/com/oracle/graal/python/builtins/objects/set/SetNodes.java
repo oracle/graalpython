@@ -45,11 +45,13 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeErro
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemWithHash;
@@ -58,6 +60,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.ResultAndOther;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
@@ -239,6 +242,66 @@ public abstract class SetNodes {
             // Materializing the iterable can run Python code that mutates the receiver.
             HashingStorage storage = copyLeft ? copyNode.execute(inliningTarget, left) : left;
             return intersectNode.execute(frame, inliningTarget, storage, getOther.execute(frame, inliningTarget, other));
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class DifferenceUpdateNode extends Node {
+
+        abstract void execute(Frame frame, Node inliningTarget, PSet self, HashingStorage other);
+
+        @Specialization
+        static void update(Frame frame, Node inliningTarget, PSet self, HashingStorage other,
+                        @Cached HashingStorageForEach forEach,
+                        @Cached RemoveKeysCallback removeKeys,
+                        @Cached HashingStorageDiff diff) {
+            HashingStorage storage = self.getDictStorage();
+            if (other == EmptyStorage.INSTANCE || other instanceof EconomicMapStorage map && map.size() == 0) {
+                return;
+            }
+            if (storage == other) {
+                self.setDictStorage(EmptyStorage.INSTANCE);
+            } else if (storage instanceof EconomicMapStorage left && other instanceof EconomicMapStorage right && right.getUsedHashes() < left.size()) {
+                forEach.execute(frame, inliningTarget, right, removeKeys, self);
+            } else if (storage != EmptyStorage.INSTANCE) {
+                self.setDictStorage(diff.execute(frame, inliningTarget, storage, other));
+            }
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class RemoveKeysCallback extends HashingStorageForEachCallback<PSet> {
+
+        @Override
+        public abstract PSet execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, PSet self);
+
+        @Specialization
+        static PSet removeKey(Frame frame, Node inliningTarget, HashingStorage other, HashingStorageIterator cursor, PSet self,
+                        @Cached HashingStorageIteratorKey keyNode,
+                        @Cached HashingStorageIteratorKeyHash hashNode,
+                        @Cached ObjectHashMap.RemoveNode removeNode,
+                        @Cached HashingStorageDelItem delItem) {
+            Object key = keyNode.execute(inliningTarget, other, cursor);
+            long hash = hashNode.execute(frame, inliningTarget, other, cursor);
+            HashingStorage storage;
+            do {
+                storage = self.getDictStorage();
+                if (storage == EmptyStorage.INSTANCE) {
+                    return self;
+                }
+                if (storage instanceof EconomicMapStorage map) {
+                    removeNode.execute(frame, inliningTarget, map, key, hash);
+                } else {
+                    delItem.execute(frame, inliningTarget, storage, key, self);
+                    return self;
+                }
+                // Equality can replace the set's storage. Retry the removal on the new storage.
+            } while (storage != self.getDictStorage());
+            return self;
         }
     }
 

@@ -637,9 +637,8 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static PBaseSet doPBaseSet(VirtualFrame frame, PSet left, PBaseSet right,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageDiff diffNode) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), right.getDictStorage());
-            left.setDictStorage(storage);
+                        @Cached SetNodes.DifferenceUpdateNode updateNode) {
+            updateNode.execute(frame, inliningTarget, left, right.getDictStorage());
             return left;
         }
 
@@ -655,9 +654,11 @@ public final class SetBuiltins extends PythonBuiltins {
     public abstract static class DifferenceNode extends PythonBuiltinNode {
 
         @Specialization(guards = "isNoValue(other)")
-        static PSet doSet(@SuppressWarnings("unused") VirtualFrame frame, PSet self, @SuppressWarnings("unused") PNone other,
+        static PSet doSet(PSet self, @SuppressWarnings("unused") PNone other,
+                        @Bind Node inliningTarget,
+                        @Shared @Cached HashingStorageCopy copyNode,
                         @Bind PythonLanguage language) {
-            return PFactory.createSet(language, self.getDictStorage());
+            return PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
         }
 
         @Specialization(guards = {"args.length == len", "args.length < 32"}, limit = "3")
@@ -720,36 +721,31 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
                         @Shared @Cached GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached SetNodes.DifferenceUpdateNode updateNode) {
             for (int i = 0; i < len; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, args[i]));
+                updateNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, args[i]));
             }
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
         @Specialization(replaces = "doCached")
         static PNone doSet(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached GetSetStorageNode getHashingStorage,
+                        @Shared @Cached SetNodes.DifferenceUpdateNode updateNode) {
             for (Object o : args) {
-                result = diffNode.execute(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, o));
+                updateNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, o));
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
         @Specialization
         static PNone doSet(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = diffNode.execute(frame, inliningTarget, self.getDictStorage(), getHashingStorage.execute(frame, inliningTarget, other));
-            self.setDictStorage(result);
+                        @Shared @Cached GetSetStorageNode getHashingStorage,
+                        @Shared @Cached SetNodes.DifferenceUpdateNode updateNode) {
+            updateNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, other));
             return PNone.NONE;
         }
     }

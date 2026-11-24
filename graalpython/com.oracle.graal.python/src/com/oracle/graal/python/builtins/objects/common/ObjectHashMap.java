@@ -351,6 +351,11 @@ public class ObjectHashMap extends HashingStorage {
         }
     }
 
+    /** Returns the number of entry slots an iterator may visit, including deleted entries. */
+    public final int getUsedHashes() {
+        return usedHashes;
+    }
+
     int getEntryCapacity() {
         return keysAndValues.length >> 1;
     }
@@ -928,9 +933,14 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached PyObjectRichCompareBool eqNode) {
             while (true) {
                 try {
-                    return doRemove(frame, inliningTarget, map, key, keyHash, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
-                                    collisionFoundNoValue, collisionFoundEqKey, compactProfile,
-                                    eqNode);
+                    Object result = doRemove(frame, inliningTarget, map, key, keyHash, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
+                                    collisionFoundNoValue, collisionFoundEqKey, eqNode);
+                    // A missed lookup must not move entries underneath live iterators.
+                    if (result != null && CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, map.needsCompaction(entryCapacity))) {
+                        compactProfile.enter(inliningTarget);
+                        map.compact();
+                    }
+                    return result;
                 } catch (RestartLookupException ignore) {
                     lookupRestart.enter(inliningTarget);
                     entryCapacity = map.getEntryCapacity();
@@ -944,14 +954,8 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        InlinedBranchProfile compactProfile,
                         PyObjectRichCompareBool eqNode) throws RestartLookupException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
-            // TODO: move this to the point after we find the value to remove?
-            if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, map.needsCompaction(entryCapacity))) {
-                compactProfile.enter(inliningTarget);
-                map.compact();
-            }
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
             int indicesOffset = getIndicesOffset(entryCapacity);
