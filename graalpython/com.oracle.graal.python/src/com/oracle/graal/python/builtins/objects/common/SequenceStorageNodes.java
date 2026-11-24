@@ -1730,7 +1730,7 @@ public abstract class SequenceStorageNodes {
 
         public abstract void execute(SequenceStorage s, SliceInfo info, SequenceStorage iterable, boolean canGeneralize);
 
-        @Specialization(limit = "MAX_BASIC_STORAGES", guards = {"self.getClass() == cachedClass", "self.getClass() == sequence.getClass()", "replacesWholeSequence(cachedClass, self, info)"})
+        @Specialization(limit = "MAX_BASIC_STORAGES", guards = {"self.getClass() == cachedClass", "self.getClass() == sequence.getClass()", "replacesWholeSequence(self, info)"})
         static void doWholeSequence(ArrayBasedSequenceStorage self, @SuppressWarnings("unused") SliceInfo info, ArrayBasedSequenceStorage sequence, @SuppressWarnings("unused") boolean canGeneralize,
                         @Cached("self.getClass()") Class<? extends ArrayBasedSequenceStorage> cachedClass) {
             ArrayBasedSequenceStorage selfProfiled = cachedClass.cast(self);
@@ -1878,8 +1878,8 @@ public abstract class SequenceStorageNodes {
             }
         }
 
-        protected static boolean replacesWholeSequence(Class<? extends ArrayBasedSequenceStorage> cachedClass, ArrayBasedSequenceStorage s, SliceInfo info) {
-            return info.start == 0 && info.step == 1 && info.stop == cachedClass.cast(s).length();
+        protected static boolean replacesWholeSequence(ArrayBasedSequenceStorage s, SliceInfo info) {
+            return info.start == 0 && info.step == 1 && info.stop == s.length();
         }
     }
 
