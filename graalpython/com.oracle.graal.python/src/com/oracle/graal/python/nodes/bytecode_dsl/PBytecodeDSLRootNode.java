@@ -1649,7 +1649,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @Specialization(guards = "!hasLocals(frame)")
         public static void performGlobals(VirtualFrame frame, TruffleString name,
                         @Cached DeleteGlobalNode deleteNode) {
-            deleteNode.executeWithGlobals(frame, PArguments.getGlobals(frame), name);
+            deleteNode.executeWithGlobals(frame, PArguments.getGlobalsNoCast(frame), name);
         }
 
         public static boolean hasLocals(VirtualFrame frame) {
@@ -2800,7 +2800,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @Specialization
         public static void perform(VirtualFrame frame, TruffleString name,
                         @Cached DeleteGlobalNode deleteNode) {
-            deleteNode.executeWithGlobals(frame, PArguments.getGlobals(frame), name);
+            deleteNode.executeWithGlobals(frame, PArguments.getGlobalsNoCast(frame), name);
         }
     }
 
@@ -3687,7 +3687,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @InliningCutoff
         public static Object doImport(VirtualFrame frame, TruffleString name, TruffleString[] fromList, int level,
                         @Cached ImportNode node) {
-            return node.execute(frame, name, PArguments.getGlobals(frame), fromList, level);
+            return node.execute(frame, name, PArguments.getGlobalsNoCast(frame), fromList, level);
         }
     }
 

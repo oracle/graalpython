@@ -128,11 +128,19 @@ public final class PArguments {
     }
 
     public static PythonObject getGlobals(Object[] arguments) {
-        return (PythonObject) arguments[INDEX_GLOBALS_ARGUMENT];
+        return (PythonObject) getGlobalsNoCast(arguments);
     }
 
     public static PythonObject getGlobals(Frame frame) {
         return getGlobals(frame.getArguments());
+    }
+
+    public static Object getGlobalsNoCast(Object[] arguments) {
+        return arguments[INDEX_GLOBALS_ARGUMENT];
+    }
+
+    public static Object getGlobalsNoCast(Frame frame) {
+        return getGlobalsNoCast(frame.getArguments());
     }
 
     public static PythonObject getGlobalsSafe(Frame frame) {
