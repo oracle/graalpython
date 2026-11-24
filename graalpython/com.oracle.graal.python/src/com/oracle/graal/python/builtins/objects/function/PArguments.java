@@ -184,7 +184,11 @@ public final class PArguments {
     }
 
     public static AbstractTruffleException getException(Frame frame) {
-        return (AbstractTruffleException) getExceptionUnchecked(frame.getArguments());
+        return (AbstractTruffleException) getExceptionUnchecked(frame);
+    }
+
+    public static Object getExceptionUnchecked(Frame frame) {
+        return getExceptionUnchecked(frame.getArguments());
     }
 
     public static Object getExceptionUnchecked(Object[] arguments) {
@@ -197,7 +201,11 @@ public final class PArguments {
     }
 
     public static void setException(Frame frame, AbstractTruffleException exc) {
-        setException(frame.getArguments(), exc);
+        setExceptionUnchecked(frame, exc);
+    }
+
+    public static void setExceptionUnchecked(Frame frame, Object exc) {
+        setExceptionUnchecked(frame.getArguments(), exc);
     }
 
     public static void setException(Object[] arguments, AbstractTruffleException exc) {

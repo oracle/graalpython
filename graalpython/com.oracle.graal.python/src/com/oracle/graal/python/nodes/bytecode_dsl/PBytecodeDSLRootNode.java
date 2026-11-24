@@ -4300,7 +4300,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         @Cached GetClassNode getClass,
                         @Cached ExceptionNodes.GetTracebackNode getTraceback,
                         @Cached PyObjectIsTrueNode isTrue) {
-            AbstractTruffleException savedExcState = PArguments.getException(frame);
+            Object savedExcState = PArguments.getExceptionUnchecked(frame);
             try {
                 Object pythonException = exception;
                 if (exception instanceof PException pException) {
@@ -4322,7 +4322,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                     }
                 }
             } finally {
-                PArguments.setException(frame, savedExcState);
+                PArguments.setExceptionUnchecked(frame, savedExcState);
             }
         }
     }
@@ -4546,7 +4546,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                 // saved exception was fetched from the caller, so what we do is that we override it
                 // to the new caller passed exception state (possibly null meaning we need to fetch
                 // it via stack-walking if needed).
-                AbstractTruffleException callerExceptionState = PArguments.getException(frame.getArguments());
+                Object callerExceptionState = PArguments.getExceptionUnchecked(frame.getArguments());
                 savedException.setObject(bytecode, frame, callerExceptionState);
             }
 
@@ -4557,7 +4557,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (!currentGeneratorException.isCleared(bytecode, frame)) {
                 Object currentGenEx = currentGeneratorException.getObject(bytecode, frame);
                 if (currentGenEx != null) {
-                    PArguments.setException(frame, (PException) currentGenEx);
+                    PArguments.setExceptionUnchecked(frame, currentGenEx);
                 }
             }
 
