@@ -52,7 +52,7 @@ repos:
     language: python
     types: [text]
     files: '\.(java|py|md|c|h|sh)$'
-    exclude: '^graalpython/lib-python/.*|graalpython/com.oracle.graal.python.pegparser/src/com/oracle/graal/python/pegparser/Parser.java'
+    exclude: '^graalpython/lib-python/.*|graalpython/com.oracle.graal.python.pegparser/src/com/oracle/graal/python/pegparser/Parser.java|^graalpython/com\.oracle\.graal\.python\.cext/modules/_sqlite/sqlite/.*'
   - id: check-toml
     exclude: '^graalpython/lib-python/.*'
   - id: check-added-large-files
