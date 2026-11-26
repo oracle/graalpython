@@ -618,14 +618,18 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         }
 
         private void writeInt(int v) {
-            for (int i = 0; i < Integer.SIZE; i += Byte.SIZE) {
-                writeByte((v >> i) & 0xff);
+            try {
+                out.writeInt(Integer.reverseBytes(v));
+            } catch (IOException e) {
+                throw CompilerDirectives.shouldNotReachHere();
             }
         }
 
         private void writeShort(short v) {
-            for (int i = 0; i < Short.SIZE; i += Byte.SIZE) {
-                writeByte((v >> i) & 0xff);
+            try {
+                out.writeShort(Short.reverseBytes(v));
+            } catch (IOException e) {
+                throw CompilerDirectives.shouldNotReachHere();
             }
         }
 
@@ -652,8 +656,10 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         }
 
         private void writeLong(long v) {
-            for (int i = 0; i < Long.SIZE; i += Byte.SIZE) {
-                writeByte((int) ((v >>> i) & 0xff));
+            try {
+                out.writeLong(Long.reverseBytes(v));
+            } catch (IOException e) {
+                throw CompilerDirectives.shouldNotReachHere();
             }
         }
 
