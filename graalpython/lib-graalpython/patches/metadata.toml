@@ -703,7 +703,6 @@ license = 'Apache-2.0'
 [[PyMuPDF.rules]]
 version = "== 1.25.4"
 patch = "pymupdf.patch"
-note = "Building PyMuPDF needs CPython 3.13 on the PATH, or a CPython executable selected with CPYTHON_EXE."
 # That project is AGPL, so do not actually include *any* code of pymupdf in the patch, not even an
 # empty line, in the diff context. The code we write in the patch is UPL - that is compatible with
 # AGPL in the sense that if someone were to apply it and distribute *that*, our patch is now part

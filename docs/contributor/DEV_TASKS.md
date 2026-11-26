@@ -29,16 +29,14 @@ resolved don't have to be resolved again by the next person.
 ### Updating the supported Python minor version
 
 Updating the imported sources does not update third-party package build settings.
-Review versioned CPython build dependencies in
+Review versioned build settings in
 [`graalpython/lib-graalpython/patches`](../../graalpython/lib-graalpython/patches/)
-and the [wheelbuilder scripts](../../scripts/wheelbuilder/README.md#cross-compiling-pymupdf).
-In particular, PyMuPDF's patch selects a CPython build interpreter through
-`CPYTHON_EXE` and overrides `Py_LIMITED_API` in its build helper. Keep both aligned
-with the supported Python minor version. An older limited API target can make
-SWIG compile compatibility fallbacks even when GraalPy implements the newer APIs.
+and the [wheelbuilder scripts](../../scripts/wheelbuilder/README.md#building-pymupdf).
+In particular, PyMuPDF's patch overrides `Py_LIMITED_API` in its build helper.
+Keep this target aligned with the supported Python minor version. An older
+limited API target can make SWIG compile compatibility fallbacks even when
+GraalPy implements the newer APIs.
 
-Check the `CPYTHON_EXE` overrides in the platform-specific PyMuPDF wheelbuilder
-scripts and the host Python selected by `.github/workflows/build-wheels.yml`.
 Rebuild affected wheels after changing the target; existing wheels retain their
 compile-time API selection.
 

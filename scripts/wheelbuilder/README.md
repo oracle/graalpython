@@ -28,26 +28,21 @@ An additional component can be added in between the name and the extension.
 This file is then only run if the process environment contains a variable matching the middle component.
 That can be useful to put things like package installations specific to GitHub Actions while keeping the main build script generic for other platforms.
 
-## Cross-compiling PyMuPDF
+## Building PyMuPDF
 
 The [PyMuPDF compatibility patch](../../graalpython/lib-graalpython/patches/pymupdf.patch)
-runs the package build under CPython, using `graalpy-config` for GraalPy's headers
-and compiler flags. The default build interpreter is `python3.13`; set
-`CPYTHON_EXE` to an executable name or path to override it.
+runs the package build directly under GraalPy, using `graalpy-config` for headers
+and compiler flags and setting GraalPy wheel tags. A separate CPython build
+interpreter is no longer required: GraalPy's native `ctypes` supports the structs
+passed by value by libclang during MuPDF wrapper generation.
+The patch disables libclang's crash recovery so its signal handlers do not
+interfere with the JVM's implicit null checks.
 
-Upstream's build helper derives the limited API target from the build
-interpreter. Keep its Python minor version aligned with GraalPy's so the build
-can use the corresponding APIs. An older target can select SWIG compatibility
-fallbacks even when GraalPy implements the newer APIs.
-
-The patch also selects `Py_LIMITED_API=0x030d00f0` (3.13.0 final) through an
-environment override supported by the patched build helper. SWIG 4.4.1 compares
-against prerelease versions, so the conventional `0x030d0000` target incorrectly
-selects its attribute-lookup fallback instead of `PyType_GetFullyQualifiedName`.
-Review this override along with the build interpreter when updating Python.
-
-The Linux and macOS PyMuPDF scripts set `CPYTHON_EXE` in GitHub Actions, overriding
-the patch default. Review those overrides and the workflow's host Python when
+The patch pins SWIG to 4.4.1 and selects `Py_LIMITED_API=0x030d00f0` (3.13.0 final)
+in the build helper. SWIG 4.4.1 compares against prerelease versions, so the
+conventional `0x030d0000` target incorrectly selects its attribute-lookup fallback
+instead of `PyType_GetFullyQualifiedName`.
+Review this target when
 [updating GraalPy's supported Python version](../../docs/contributor/DEV_TASKS.md#updating-the-supported-python-minor-version),
 then rebuild the wheels to pick up the new target.
 
