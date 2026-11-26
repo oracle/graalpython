@@ -132,6 +132,7 @@
         ["--"] + bench_args,
 
     local bench_base_task(bench=null, benchmarks=$.BENCHMARKS) = {
+        notify_groups+:: ['python', 'python_bench'],
         // private
         name_prefix :: ["pybench"],
         name_suffix :: [],
@@ -245,6 +246,7 @@
     ),
 
     bisect_bench_task:: os_arch_jdk_mixin + test_reports + task_spec({
+        notify_groups+:: ['python', 'python_bench'],
         downloads: downloads(self.os, self.arch),
         name: "bisect-benchmark",
         targets: ['bench'],
