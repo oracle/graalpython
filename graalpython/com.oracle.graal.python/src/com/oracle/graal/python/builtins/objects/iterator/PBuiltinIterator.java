@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2021, Oracle and/or its affiliates.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates.
  * Copyright (c) 2013, Regents of the University of California
  *
  * All rights reserved.
@@ -26,6 +26,8 @@
 // skip GIL
 package com.oracle.graal.python.builtins.objects.iterator;
 
+import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
 import com.oracle.truffle.api.object.Shape;
 
@@ -39,6 +41,12 @@ public abstract class PBuiltinIterator extends PythonBuiltinObject {
 
     public PBuiltinIterator(Object clazz, Shape instanceShape) {
         super(clazz, instanceShape);
+    }
+
+    protected PBuiltinIterator(PBuiltinIterator original, PythonLanguage language) {
+        this(original.getPythonClass(), ((PythonBuiltinClassType) original.getPythonClass()).getInstanceShape(language));
+        this.exhausted = original.exhausted;
+        this.index = original.index;
     }
 
     public final void setExhausted(boolean isExhausted) {

@@ -48,6 +48,7 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.array.ArrayNodes;
 import com.oracle.graal.python.builtins.objects.array.PArray;
+import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -59,6 +60,7 @@ import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDictView;
 import com.oracle.graal.python.builtins.objects.dict.PHashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.iterator.IteratorNodes.CopyHashingStorageIteratorNode;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
@@ -102,6 +104,7 @@ import com.oracle.truffle.api.interop.StopIterationException;
 import com.oracle.truffle.api.interop.UnsupportedMessageException;
 import com.oracle.truffle.api.library.CachedLibrary;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedExactClassProfile;
 import com.oracle.truffle.api.strings.TruffleString;
@@ -226,23 +229,36 @@ public final class IteratorBuiltins extends PythonBuiltins {
 
         @Specialization(guards = "!self.isExhausted()")
         static Object nextHashingStorageIter(Node inliningTarget, PHashingStorageIterator self,
-                        @Exclusive @Cached InlinedConditionProfile sizeChanged,
+                        @Exclusive @Cached InlinedBranchProfile sizeChanged,
+                        @Exclusive @Cached InlinedBranchProfile storageChanged,
+                        @Exclusive @Cached InlinedBranchProfile keysChanged,
                         @Cached HashingStorageLen lenNode,
                         @Cached HashingStorageIteratorNext nextNode,
                         @Cached PHashingStorageIteratorNextValue itValueNode,
-                        @Exclusive @Cached InlinedConditionProfile profile,
-                        @Exclusive @Cached PRaiseNode raiseNode) {
-            HashingStorage storage = self.getHashingStorage();
+                        @Exclusive @Cached InlinedConditionProfile profile) {
+            HashingStorage storage = self.getCurrentStorage();
+            int currentSize = self.getSize() < 0 ? 0 : lenNode.execute(inliningTarget, storage);
+            int size = self.getSize();
+            if (currentSize != size) {
+                sizeChanged.enter(inliningTarget);
+                self.markSizeChanged();
+                String name = PBaseSetIterator.isInstance(self) ? "Set" : "dictionary";
+                throw PRaiseNode.raiseStatic(inliningTarget, RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, name);
+            }
+            self.refreshStorage(inliningTarget, storage, storageChanged);
             final HashingStorageIterator it = self.getIterator();
             if (profile.profile(inliningTarget, nextNode.execute(inliningTarget, storage, it))) {
-                if (sizeChanged.profile(inliningTarget, self.checkSizeChanged(inliningTarget, lenNode))) {
-                    String name = PBaseSetIterator.isInstance(self) ? "Set" : "dictionary";
-                    throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, name);
+                if (CompilerDirectives.injectBranchProbability(CompilerDirectives.SLOWPATH_PROBABILITY, self.index == size) && self instanceof PDictView.PBaseDictIterator) {
+                    // Prevent yielding more values than the size. This can happen when reinserting in a way that doesn't change size
+                    keysChanged.enter(inliningTarget);
+                    self.exhaust();
+                    throw PRaiseNode.raiseStatic(inliningTarget, RuntimeError, ErrorMessages.DICTIONARY_KEYS_CHANGED_DURING_ITERATION);
                 }
                 self.index++;
                 return itValueNode.execute(inliningTarget, self, storage, it);
             }
-            return stopIteration(self);
+            self.exhaust();
+            throw TpIterNextBuiltin.iteratorExhausted();
         }
 
         @Specialization(guards = {"!self.isExhausted()", "self.isPSequence()"})
@@ -354,14 +370,10 @@ public final class IteratorBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "!self.isExhausted()")
-        static int lengthHint(@SuppressWarnings({"unused"}) VirtualFrame frame, PDictView.PBaseDictIterator self,
+        static int lengthHint(PHashingStorageIterator self,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingStorageLen lenNode,
-                        @Shared @Cached InlinedConditionProfile profile) {
-            if (profile.profile(inliningTarget, self.checkSizeChanged(inliningTarget, lenNode))) {
-                return 0;
-            }
-            return self.getSize() - self.getIndex();
+                        @Cached HashingStorageLen lenNode) {
+            return self.lengthHint(inliningTarget, lenNode);
         }
 
         @Specialization(guards = "!self.isExhausted()")
@@ -396,20 +408,6 @@ public final class IteratorBuiltins extends PythonBuiltins {
         @Specialization(guards = "!self.isExhausted()")
         static int lengthHint(PLongSequenceIterator self) {
             int len = self.sequence.length() - self.getIndex();
-            return len < 0 ? 0 : len;
-        }
-
-        @Specialization(guards = "!self.isExhausted()")
-        static int lengthHint(PBaseSetIterator self,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached HashingStorageLen lenNode,
-                        @Shared @Cached InlinedConditionProfile profile) {
-            int size = self.getSize();
-            final int lenSet = lenNode.execute(inliningTarget, self.getHashingStorage());
-            if (profile.profile(inliningTarget, lenSet != size)) {
-                return 0;
-            }
-            int len = size - self.getIndex();
             return len < 0 ? 0 : len;
         }
 
@@ -476,16 +474,13 @@ public final class IteratorBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached SequenceStorageNodes.CreateStorageFromIteratorNode storageNode,
-                        // unused profile to avoid mixing shared and non-shared inlined nodes
-                        @SuppressWarnings("unused") @Shared @Cached InlinedConditionProfile exhaustedProfile,
-                        @Shared @Cached PyObjectGetAttr getAttrNode) {
-            int index = self.index;
-            boolean isExhausted = self.isExhausted();
-            int state = self.getIterator().getState();
-            PList list = PFactory.createList(context.getLanguage(inliningTarget), storageNode.execute(frame, self));
-            self.getIterator().setState(state);
-            self.setExhausted(isExhausted);
-            self.index = index;
+                        @Cached CopyHashingStorageIteratorNode copyNode,
+                        @Exclusive @Cached PyObjectGetAttr getAttrNode) {
+            if (self.getCurrentStorage() instanceof ForeignHashingStorage) {
+                throw PRaiseNode.raiseStatic(inliningTarget, TypeError, ErrorMessages.CANNOT_PICKLE_FOREIGN_MAPPING_ITERATOR);
+            }
+            PHashingStorageIterator copy = copyNode.execute(inliningTarget, self);
+            PList list = PFactory.createList(context.getLanguage(inliningTarget), storageNode.execute(frame, copy));
             return reduceInternal(frame, inliningTarget, list, context, getAttrNode);
         }
 

@@ -48,6 +48,7 @@ import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
 import java.util.ArrayList;
 
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
 import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
@@ -55,6 +56,10 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetSequenceStorageNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictItemIterator;
+import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictKeyIterator;
+import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictValueIterator;
+import com.oracle.graal.python.builtins.objects.dict.PHashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.iterator.IteratorNodesFactory.GetInternalIteratorSequenceStorageNodeGen;
 import com.oracle.graal.python.builtins.objects.iterator.IteratorNodesFactory.GetLengthNodeGen;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -389,6 +394,36 @@ public abstract class IteratorNodes {
                 }
             }
             return PythonUtils.toArray(result);
+        }
+    }
+
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class CopyHashingStorageIteratorNode extends Node {
+        public abstract PHashingStorageIterator execute(Node inliningTarget, PHashingStorageIterator iterator);
+
+        @Specialization
+        static PDictKeyIterator doKeys(PDictKeyIterator iterator,
+                        @Bind PythonLanguage language) {
+            return new PDictKeyIterator(iterator, language);
+        }
+
+        @Specialization
+        static PDictValueIterator doValues(PDictValueIterator iterator,
+                        @Bind PythonLanguage language) {
+            return new PDictValueIterator(iterator, language);
+        }
+
+        @Specialization
+        static PDictItemIterator doItems(PDictItemIterator iterator,
+                        @Bind PythonLanguage language) {
+            return new PDictItemIterator(iterator, language);
+        }
+
+        @Specialization
+        static PBaseSetIterator doSet(PBaseSetIterator iterator,
+                        @Bind PythonLanguage language) {
+            return new PBaseSetIterator(iterator, language);
         }
     }
 }

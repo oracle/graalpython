@@ -286,6 +286,7 @@ public abstract class ErrorMessages {
     public static final TruffleString DESCRIPTOR_REQUIRES_S_OBJ_RECEIVED_P = tsLiteral("descriptor requires a '%s' object but received a '%p'");
     public static final TruffleString DESCRIPTOR_NEED_OBJ = tsLiteral("descriptor '%s' of '%s' object needs an argument");
     public static final TruffleString CHANGED_SIZE_DURING_ITERATION = tsLiteral("%s changed size during iteration");
+    public static final TruffleString DICTIONARY_KEYS_CHANGED_DURING_ITERATION = tsLiteral("dictionary keys changed during iteration");
     public static final TruffleString DICT_MUST_BE_SET_TO_DICT = tsLiteral("__dict__ must be set to a dictionary, not a '%p'");
     public static final TruffleString DICT_UPDATE_SEQ_ELEM_HAS_LENGTH_2_REQUIRED = tsLiteral("dictionary update sequence element #%d has length %d; 2 is required");
     public static final TruffleString DIVISION_BY_ZERO = tsLiteral("division by zero");
@@ -1485,6 +1486,7 @@ public abstract class ErrorMessages {
 
     // pickle
     public static final TruffleString CANNOT_PICKLE_OBJECT_TYPE = tsLiteral("cannot pickle '%p' object");
+    public static final TruffleString CANNOT_PICKLE_FOREIGN_MAPPING_ITERATOR = tsLiteral("cannot pickle an iterator over a foreign mapping");
     public static final TruffleString STRUCT_SIZE_TOO_LONG = tsLiteral("total struct size too long");
     public static final TruffleString OP_FORBIDDEN_ON_OBJECT = tsLiteral("operation forbidden on released %s object");
     public static final TruffleString PICKLE_PROTO_MUST_BE_LE = tsLiteral("pickle protocol must be <= %sd");

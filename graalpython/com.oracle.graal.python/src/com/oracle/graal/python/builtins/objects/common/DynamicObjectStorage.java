@@ -477,12 +477,9 @@ public final class DynamicObjectStorage extends HashingStorage {
         public abstract HashingStorage execute(Node node, HashingStorage receiver);
 
         @Specialization(guards = "!isPythonObject(receiver.getStore())")
-        static HashingStorage clearPlain(Node inliningTarget, DynamicObjectStorage receiver,
-                        @Cached InlinedBranchProfile invalidateLengthProfile,
-                        @Cached DynamicObject.ResetShapeNode resetShapeNode) {
-            receiver.invalidateLength(inliningTarget, invalidateLengthProfile);
-            resetShapeNode.execute(receiver.getStore(), PythonLanguage.get(resetShapeNode).getEmptyShape());
-            return receiver;
+        static HashingStorage clearPlain(@SuppressWarnings("unused") DynamicObjectStorage receiver) {
+            // Active iterators need the old store to translate their cursor after a clear, so keep it a it is
+            return EmptyStorage.INSTANCE;
         }
 
         @Specialization(guards = "isPythonObject(receiver.getStore())")
