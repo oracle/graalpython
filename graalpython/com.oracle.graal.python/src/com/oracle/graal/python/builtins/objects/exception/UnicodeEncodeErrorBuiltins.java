@@ -130,7 +130,8 @@ public final class UnicodeEncodeErrorBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached BaseExceptionAttrNode attrNode,
                         @Cached CastToTruffleStringNode toTruffleStringNode,
-                        @Cached PyObjectStrAsTruffleStringNode strNode,
+                        @Cached PyObjectStrAsTruffleStringNode encodingStrNode,
+                        @Cached PyObjectStrAsTruffleStringNode reasonStrNode,
                         @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode,
                         @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
@@ -144,8 +145,8 @@ public final class UnicodeEncodeErrorBuiltins extends PythonBuiltins {
             final TruffleString object = toTruffleStringNode.execute(inliningTarget, attrNode.get(self, IDX_OBJECT, UNICODE_ERROR_ATTR_FACTORY));
             final long start = attrNode.getLong(self, IDX_START, UNICODE_ERROR_ATTR_FACTORY);
             final long end = attrNode.getLong(self, IDX_END, UNICODE_ERROR_ATTR_FACTORY);
-            final TruffleString encoding = strNode.execute(frame, inliningTarget, attrNode.get(self, IDX_ENCODING, UNICODE_ERROR_ATTR_FACTORY));
-            final TruffleString reason = strNode.execute(frame, inliningTarget, attrNode.get(self, IDX_REASON, UNICODE_ERROR_ATTR_FACTORY));
+            final TruffleString encoding = encodingStrNode.execute(frame, inliningTarget, attrNode.get(self, IDX_ENCODING, UNICODE_ERROR_ATTR_FACTORY));
+            final TruffleString reason = reasonStrNode.execute(frame, inliningTarget, attrNode.get(self, IDX_REASON, UNICODE_ERROR_ATTR_FACTORY));
             if (start < codePointLengthNode.execute(object, TS_ENCODING) && end == start + 1) {
                 final int badChar = codePointAtIndexNode.execute(object, (int) start);
                 String badCharStr;
