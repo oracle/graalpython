@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -75,7 +75,6 @@ import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
@@ -181,31 +180,22 @@ public final class RepeatBuiltins extends PythonBuiltins {
     @Slot(value = SlotKind.tp_repr, isComplex = true)
     @GenerateNodeFactory
     public abstract static class ReprNode extends PythonUnaryBuiltinNode {
-        @Specialization(guards = "self.getCnt() >= 0")
-        static TruffleString reprPos(VirtualFrame frame, PRepeat self,
+        @Specialization
+        static TruffleString repr(VirtualFrame frame, PRepeat self,
                         @Bind Node inliningTarget,
-                        @Shared("getClass") @Cached GetClassNode getClass,
-                        @Shared("getAttr") @Cached PyObjectGetAttr getAttrNode,
-                        @Shared("repr") @Cached PyObjectReprAsObjectNode reprNode,
-                        @Shared("castToTruffleString") @Cached CastToTruffleStringNode castNode,
-                        @Shared("formatter") @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
+                        @Cached GetClassNode getClass,
+                        @Cached PyObjectGetAttr getAttrNode,
+                        @Cached PyObjectReprAsObjectNode reprNode,
+                        @Cached CastToTruffleStringNode castNode,
+                        @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
+            boolean finite = self.getCnt() >= 0;
             Object type = getClass.execute(inliningTarget, self);
-            return simpleTruffleStringFormatNode.format("%s(%s, %d)", castNode.execute(inliningTarget, getAttrNode.execute(frame, inliningTarget, type, T___NAME__)),
-                            castNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getElement())),
-                            self.getCnt());
-        }
-
-        @Specialization(guards = "self.getCnt() < 0")
-        static TruffleString reprNeg(VirtualFrame frame, PRepeat self,
-                        @Bind Node inliningTarget,
-                        @Shared("getClass") @Cached GetClassNode getClass,
-                        @Shared("getAttr") @Cached PyObjectGetAttr getAttrNode,
-                        @Shared("repr") @Cached PyObjectReprAsObjectNode reprNode,
-                        @Shared("castToTruffleString") @Cached CastToTruffleStringNode castNode,
-                        @Shared("formatter") @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
-            Object type = getClass.execute(inliningTarget, self);
-            return simpleTruffleStringFormatNode.format("%s(%s)", castNode.execute(inliningTarget, getAttrNode.execute(frame, inliningTarget, type, T___NAME__)),
-                            castNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getElement())));
+            TruffleString name = castNode.execute(inliningTarget, getAttrNode.execute(frame, inliningTarget, type, T___NAME__));
+            TruffleString elementRepr = castNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getElement()));
+            if (finite) {
+                return simpleTruffleStringFormatNode.format("%s(%s, %d)", name, elementRepr, self.getCnt());
+            }
+            return simpleTruffleStringFormatNode.format("%s(%s)", name, elementRepr);
         }
     }
 }
