@@ -486,7 +486,11 @@ class WildcardList:
 
 
 class PySuite(mx_benchmark.TemporaryWorkdirMixin, mx_benchmark.VmBenchmarkSuite):
-    pass
+    def run_benchmark_harness(self, vm, command, cwd):
+        # These harnesses launch the measured Python processes themselves.
+        binding_hooks = [hook for hook in vm.command_mapper_hooks if hook[0] == "hwloc-bind"]
+        command = mx.apply_command_mapper_hooks(command, binding_hooks)
+        return mx.run(command, cwd=cwd, nonZeroIsFatal=False)
 
 
 class PyPerformanceSuite(PySuite):
@@ -536,7 +540,8 @@ class PyPerformanceSuite(PySuite):
             bms = ["-b", ",".join(DEFAULT_PYPERFORMANCE_BENCHMARKS)]
         with vm.run_environment():
             json_file = f"{vm_venv}.json"
-            retcode = mx.run(
+            retcode = self.run_benchmark_harness(
+                vm,
                 [
                     join(vm_venv, "bin", "pyperformance"),
                     "run",
@@ -547,12 +552,12 @@ class PyPerformanceSuite(PySuite):
                     *bms,
                 ],
                 cwd=workdir,
-                nonZeroIsFatal=False,
             )
             mx.log(f"Return code of benchmark harness: {retcode}")
             # run again in single shot mode for memory measurements
             json_file_memory = f"{vm_venv}_memory.json"
-            retcode = mx.run(
+            retcode = self.run_benchmark_harness(
+                vm,
                 [
                     join(vm_venv, "bin", "pyperformance"),
                     "run",
@@ -565,7 +570,6 @@ class PyPerformanceSuite(PySuite):
                     *bms,
                 ],
                 cwd=workdir,
-                nonZeroIsFatal=False,
             )
             mx.log(f"Return code of benchmark harness: {retcode}")
         shutil.copy(join(workdir, json_file), join(SUITE.dir, "raw_results.json"))
@@ -639,7 +643,8 @@ class PyPySuite(PySuite):
         else:
             bms = ["-b", ",".join(DEFAULT_PYPY_BENCHMARKS)]
         with vm.run_environment():
-            retcode = mx.run(
+            retcode = self.run_benchmark_harness(
+                vm,
                 [
                     sys.executable,
                     join(workdir, "benchmarks", "run_local.py"),
@@ -649,7 +654,6 @@ class PyPySuite(PySuite):
                     *bms,
                 ],
                 cwd=workdir,
-                nonZeroIsFatal=False,
             )
         shutil.copy(join(workdir, json_file), join(SUITE.dir, "raw_results.json"))
         mx.log(f"Return code of benchmark harness: {retcode}")
@@ -742,7 +746,8 @@ class NumPySuite(PySuite):
         if not benchmarks:
             benchmarks = DEFAULT_NUMPY_BENCHMARKS
         with vm.run_environment():
-            retcode = mx.run(
+            retcode = self.run_benchmark_harness(
+                vm,
                 [
                     join(workdir, vm_venv, "bin", "asv"),
                     "run",
@@ -757,7 +762,6 @@ class NumPySuite(PySuite):
                     ),
                 ],
                 cwd=benchdir,
-                nonZeroIsFatal=False,
             )
 
         json_file = glob.glob(join(benchdir, "results", "*", "*numpy*.json"))
@@ -889,7 +893,8 @@ class PandasSuite(PySuite):
         if not benchmarks:
             benchmarks = DEFAULT_PANDAS_BENCHMARKS
         with vm.run_environment():
-            retcode = mx.run(
+            retcode = self.run_benchmark_harness(
+                vm,
                 [
                     join(workdir, vm_venv, "bin", "asv"),
                     "run",
@@ -902,7 +907,6 @@ class PandasSuite(PySuite):
                     "-b", create_asv_benchmark_selection(benchmarks, skipped=SKIPPED_PANDAS_BENCHMARKS),
                 ],
                 cwd=benchdir,
-                nonZeroIsFatal=False,
             )
 
         json_file = glob.glob(join(benchdir, "results", "*", "*pandas*.json"))
