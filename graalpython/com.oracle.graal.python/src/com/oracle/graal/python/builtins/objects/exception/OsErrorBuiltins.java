@@ -103,6 +103,7 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.strings.TruffleString;
 
 @CoreFunctions(extendClasses = PythonBuiltinClassType.OSError)
 public final class OsErrorBuiltins extends PythonBuiltins {
@@ -428,30 +429,30 @@ public final class OsErrorBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached BaseExceptionAttrNode attrNode,
                         @Cached BaseExceptionBuiltins.StrNode baseStrNode,
-                        @Cached PyObjectStrAsTruffleStringNode strNode,
-                        @Cached PyObjectReprAsTruffleStringNode reprNode,
+                        @Cached PyObjectStrAsTruffleStringNode errnoStrNode,
+                        @Cached PyObjectStrAsTruffleStringNode strerrorStrNode,
+                        @Cached PyObjectReprAsTruffleStringNode filenameReprNode,
+                        @Cached PyObjectReprAsTruffleStringNode filename2ReprNode,
                         @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
             // TODO: missing windows code
             final Object filename = attrNode.get(self, IDX_FILENAME, OS_ERROR_ATTR_FACTORY);
             final Object filename2 = attrNode.get(self, IDX_FILENAME2, OS_ERROR_ATTR_FACTORY);
             final Object errno = attrNode.get(self, IDX_ERRNO, OS_ERROR_ATTR_FACTORY);
             final Object strerror = attrNode.get(self, IDX_STRERROR, OS_ERROR_ATTR_FACTORY);
-            if (filename != PNone.NONE) {
-                if (filename2 != PNone.NONE) {
-                    return simpleTruffleStringFormatNode.format("[Errno %s] %s: %s -> %s",
-                                    strNode.execute(frame, inliningTarget, errno != null ? errno : PNone.NONE),
-                                    strNode.execute(frame, inliningTarget, strerror != null ? strerror : PNone.NONE),
-                                    reprNode.execute(frame, inliningTarget, filename),
-                                    reprNode.execute(frame, inliningTarget, filename2));
-                } else {
-                    return simpleTruffleStringFormatNode.format("[Errno %s] %s: %s",
-                                    strNode.execute(frame, inliningTarget, errno != null ? errno : PNone.NONE),
-                                    strNode.execute(frame, inliningTarget, strerror != null ? strerror : PNone.NONE),
-                                    reprNode.execute(frame, inliningTarget, filename));
+            boolean hasFilename = filename != PNone.NONE;
+            if (hasFilename || (errno != PNone.NONE && strerror != PNone.NONE)) {
+                // Convert each field once, with its own cache, before selecting the format.
+                TruffleString errnoStr = errnoStrNode.execute(frame, inliningTarget, hasFilename && errno == null ? PNone.NONE : errno);
+                TruffleString strerrorStr = strerrorStrNode.execute(frame, inliningTarget, hasFilename && strerror == null ? PNone.NONE : strerror);
+                if (hasFilename) {
+                    TruffleString filenameRepr = filenameReprNode.execute(frame, inliningTarget, filename);
+                    if (filename2 != PNone.NONE) {
+                        return simpleTruffleStringFormatNode.format("[Errno %s] %s: %s -> %s", errnoStr, strerrorStr, filenameRepr,
+                                        filename2ReprNode.execute(frame, inliningTarget, filename2));
+                    }
+                    return simpleTruffleStringFormatNode.format("[Errno %s] %s: %s", errnoStr, strerrorStr, filenameRepr);
                 }
-            }
-            if (errno != PNone.NONE && strerror != PNone.NONE) {
-                return simpleTruffleStringFormatNode.format("[Errno %s] %s", strNode.execute(frame, inliningTarget, errno), strNode.execute(frame, inliningTarget, strerror));
+                return simpleTruffleStringFormatNode.format("[Errno %s] %s", errnoStr, strerrorStr);
             }
             return baseStrNode.execute(frame, self);
         }
