@@ -572,6 +572,8 @@ dist-type = 'sdist'
 
 [[pip.rules]]
 version = '== 26.2.2'
+# Adds GraalPy hooks for applying patches and version prioritization. Adds our index as default extra index
+# Backports https://github.com/psf/cachecontrol/pull/502 to fix cache problems on Windows
 patch = 'pip-26.2.2.patch'
 license = 'MIT'
 subdir = 'src'
