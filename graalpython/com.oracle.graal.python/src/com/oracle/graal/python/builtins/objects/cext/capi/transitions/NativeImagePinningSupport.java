@@ -61,7 +61,13 @@ public final class NativeImagePinningSupport {
     }
 
     static boolean supportsPinnedAllocation() {
-        return ImageSingletons.lookup(PinnedObjectSupport.class).supportsPinnedAllocation();
+        try {
+            return ImageSingletons.lookup(PinnedObjectSupport.class).supportsPinnedAllocation();
+        } catch (LinkageError e) {
+            // This runs during image building, before a Python context is available for logging.
+            System.err.println("GraalPy: native image pinning API is unavailable; falling back to handle-table native companions: " + e);
+            return false;
+        }
     }
 
     @TruffleBoundary
