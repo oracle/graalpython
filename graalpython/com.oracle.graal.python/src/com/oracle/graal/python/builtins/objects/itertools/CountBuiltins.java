@@ -162,7 +162,8 @@ public final class CountBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached GetClassNode getClassNode,
                         @Cached PyObjectGetAttr getAttrNode,
-                        @Cached PyObjectReprAsObjectNode reprNode,
+                        @Cached PyObjectReprAsObjectNode cntReprNode,
+                        @Cached PyObjectReprAsObjectNode stepReprNode,
                         @Cached CastToTruffleStringNode castStringNode,
                         @Cached CastToJavaLongExactNode castLongNode,
                         @Cached PyObjectTypeCheck typeCheckNode,
@@ -170,10 +171,10 @@ public final class CountBuiltins extends PythonBuiltins {
                         @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
             Object type = getClassNode.execute(inliningTarget, self);
             TruffleString name = castStringNode.execute(inliningTarget, getAttrNode.execute(frame, inliningTarget, type, T___NAME__));
-            TruffleString cntRepr = castStringNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getCnt()));
+            TruffleString cntRepr = castStringNode.execute(inliningTarget, cntReprNode.execute(frame, inliningTarget, self.getCnt()));
             if (!typeCheckNode.execute(inliningTarget, self.getStep(), PythonBuiltinClassType.PInt) || castLongNode.execute(inliningTarget, self.getStep()) != 1) {
                 hasDefaultStep.enter(inliningTarget);
-                return simpleTruffleStringFormatNode.format("%s(%s, %s)", name, cntRepr, castStringNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getStep())));
+                return simpleTruffleStringFormatNode.format("%s(%s, %s)", name, cntRepr, castStringNode.execute(inliningTarget, stepReprNode.execute(frame, inliningTarget, self.getStep())));
             }
             return simpleTruffleStringFormatNode.format("%s(%s)", name, cntRepr);
         }
