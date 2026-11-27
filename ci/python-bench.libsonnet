@@ -26,6 +26,7 @@
 
     BENCHMARKS:: {
         micro: "micro-graalpython:*",
+        "micro-extended": "micro-extended-graalpython:*",
         micro_native: "micro-native-graalpython:*",
         meso: "meso-graalpython:*",
         macro: "macro-graalpython:~c-oracledb-load",

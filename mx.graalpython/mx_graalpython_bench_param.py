@@ -35,6 +35,7 @@ HARNESS_PATH = os.path.join(_BASE_PATH, 'harness.py')
 PATH_BENCH = os.path.join(_BASE_PATH, 'com.oracle.graal.python.benchmarks')
 PATH_COMMON_PATTERNS = os.path.join(_BASE_PATH, 'common-patterns')
 PATH_MICRO = os.path.join(_BASE_PATH, 'micro')
+PATH_MICRO_EXTENDED = os.path.join(_BASE_PATH, 'micro-extended')
 PATH_MESO = os.path.join(_BASE_PATH, 'meso')
 PATH_MACRO = os.path.join(_BASE_PATH, 'macro')
 PATH_WARMUP = os.path.join(_BASE_PATH, 'warmup')
@@ -210,12 +211,16 @@ MICRO_BENCHMARKS = {
     'regexp-universal-match': ITER_10,
     'regexp-char-class-match': ITER_10,
     'regexp-char-class-no-match': ITER_10,
-    'virtualize-in-try-catch-oom': ITER_10,
     'phase_shift_warmup_baseline': ITER_5 + ['--self-measurement'] + ['500'],
     'phase_shift_warmup': ITER_3 + ['--self-measurement'] + ['1600', '500'],
     'jsonrpc-pipe': ITER_15 + ['500', 'text', 'text', 'mask', '64'],
     'startup': ITER_5 + ['50'],
     'startup-imports': ITER_5 + ['20'],
+}
+
+# Focused microbenchmarks run weekly in CI.
+MICRO_BENCHMARKS_EXTENDED = {
+    'virtualize-in-try-catch-oom': ITER_10,
 }
 
 # For benchmarking the interpreter with --engine.Compilation=false
@@ -492,6 +497,7 @@ PATH_PYTHON_LIB = os.path.join(_graalpython_suite.dir, 'graalpython', 'lib-pytho
 BENCHMARKS = {
     "common-patterns": [PATH_COMMON_PATTERNS, COMMON_PATTERNS_BENCHMARKS],
     "micro": [PATH_MICRO, MICRO_BENCHMARKS],
+    "micro-extended": [PATH_MICRO_EXTENDED, MICRO_BENCHMARKS_EXTENDED],
     "micro-native": [PATH_MICRO, MICRO_NATIVE_BENCHMARKS],
     "meso": [PATH_MESO, MESO_BENCHMARKS],
     "macro": [PATH_MACRO, MACRO_BENCHMARKS],
