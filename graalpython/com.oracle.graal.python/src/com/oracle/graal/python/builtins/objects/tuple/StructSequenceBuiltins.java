@@ -101,6 +101,7 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
@@ -201,6 +202,7 @@ public final class StructSequenceBuiltins extends PythonBuiltins {
                         @Cached TypeNodes.GetTpNameNode getTpNameNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
                         @Cached PyObjectReprAsTruffleStringNode reprNode,
+                        @Cached InlinedLoopConditionProfile loopProfile,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Cached TruffleStringBuilder.ToStringNode toStringNode) {
             Object type = getClassNode.execute(inliningTarget, self);
@@ -210,18 +212,17 @@ public final class StructSequenceBuiltins extends PythonBuiltins {
             SequenceStorage tupleStore = self.getSequenceStorage();
             int visibleSize = tupleStore.length();
             TruffleString[] fieldNames = getFieldNamesNode.execute(inliningTarget, type);
-            if (visibleSize > 0) {
-                appendStringNode.execute(sb, fieldNames[0]);
-                appendStringNode.execute(sb, T_EQ);
-                appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, getItemNode.execute(inliningTarget, tupleStore, 0)));
-                for (int i = 1; i < visibleSize; i++) {
+            loopProfile.profileCounted(inliningTarget, visibleSize);
+            // Keep a single call site for recursively inlined repr implementations.
+            for (int i = 0; loopProfile.inject(inliningTarget, i < visibleSize); i++) {
+                if (i > 0) {
                     appendStringNode.execute(sb, T_COMMA_SPACE);
-                    appendStringNode.execute(sb, fieldNames[i]);
-                    appendStringNode.execute(sb, T_EQ);
-                    appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, getItemNode.execute(inliningTarget, tupleStore, i)));
                 }
-                LoopNode.reportLoopCount(inliningTarget, visibleSize - 1);
+                appendStringNode.execute(sb, fieldNames[i]);
+                appendStringNode.execute(sb, T_EQ);
+                appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, getItemNode.execute(inliningTarget, tupleStore, i)));
             }
+            LoopNode.reportLoopCount(inliningTarget, visibleSize);
             appendStringNode.execute(sb, T_RPAREN);
             return toStringNode.execute(sb);
         }
