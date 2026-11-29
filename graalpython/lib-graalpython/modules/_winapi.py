@@ -558,6 +558,8 @@ class _WinapiOverlapped:
             code = ctypes.get_last_error()
             if code != ERROR_IO_INCOMPLETE:
                 self.pending = False
+            if code not in (0, ERROR_MORE_DATA, ERROR_OPERATION_ABORTED, ERROR_IO_INCOMPLETE):
+                raise _winerror(code)
         self._last_result = (transferred.value, code)
         return self._last_result
 
