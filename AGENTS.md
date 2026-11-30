@@ -75,6 +75,10 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 - When searching for implementation, prefer `graalpython/com.oracle.graal.python/src/...` over vendored `lib-python` unless you are intentionally modifying upstream stdlib/tests.
 - If you see very large files under `com.oracle.graal.python.cext/modules/_sqlite/` or `expat/`, treat them as upstream imports/adaptations (patch carefully).
 
+## CODE REVIEW
+- Check partial-evaluation constants. Trace required constants through every affected Truffle specialization, including requirements imposed by called helpers. A fixed loop bound can coexist with a runtime-derived source offset.
+- Match CPython’s asymptotic complexity. For equivalent Python and C API workloads, GraalPy’s asymptotic time complexity must be no worse than CPython's, including amortized costs across repeated calls.
+
 ## PULL REQUESTS AND JIRA TICKETS
 
 We use Jira and Bitbucket, and each PR should reference a Jira ticket with the form [GR-XXXX] where XXXX is the ticket number.
