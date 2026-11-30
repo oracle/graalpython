@@ -168,11 +168,23 @@ public final class PosixSupportNodes {
         @Specialization(guards = "isWindows()")
         static Object doNativeWindows(Node inliningTarget, NativePosixSupport posixSupport, byte[] path,
                         @Cached TruffleString.FromByteArrayNode fromByteArrayNode,
+                        @Cached TruffleString.IsValidNode isValidNode,
                         @Cached TruffleString.SwitchEncodingNode switchEncodingNode,
                         @Cached TruffleString.CopyToByteArrayNode copyToByteArrayNode) {
             TruffleString utf8 = fromByteArrayNode.execute(path, UTF_8, true);
-            TruffleString utf16 = switchEncodingNode.execute(utf8, UTF_16LE, windowsPathDecodeErrorHandler(inliningTarget, path));
+            TruffleString utf16;
+            if (isValidNode.execute(utf8, UTF_8)) {
+                utf16 = switchEncodingNode.execute(utf8, UTF_16LE);
+            } else {
+                utf16 = transcodeWindowsPathWithErrors(inliningTarget, path, utf8);
+            }
             return posixSupport.createRawPath(copyToByteArrayNode.execute(utf16, UTF_16LE), true);
+        }
+
+        @TruffleBoundary
+        private static TruffleString transcodeWindowsPathWithErrors(Node inliningTarget, byte[] path, TruffleString utf8) {
+            // The custom error handler captures the input and cannot be a partial-evaluation constant.
+            return SwitchEncodingNode.getUncached().execute(utf8, UTF_16LE, windowsPathDecodeErrorHandler(inliningTarget, path));
         }
 
         @Specialization
