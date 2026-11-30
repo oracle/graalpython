@@ -256,16 +256,21 @@ public abstract class SetNodes {
         static void update(Frame frame, Node inliningTarget, PSet self, HashingStorage other,
                         @Cached HashingStorageForEach forEach,
                         @Cached RemoveKeysCallback removeKeys,
-                        @Cached HashingStorageDiff diff) {
+                        @Cached HashingStorageDiff diff,
+                        @Cached InlinedConditionProfile otherEmptyProfile,
+                        @Cached InlinedConditionProfile sameStorageProfile,
+                        @Cached InlinedConditionProfile removeInPlaceProfile,
+                        @Cached InlinedConditionProfile storageNonEmptyProfile) {
             HashingStorage storage = self.getDictStorage();
-            if (other == EmptyStorage.INSTANCE || other instanceof EconomicMapStorage map && map.size() == 0) {
+            if (otherEmptyProfile.profile(inliningTarget, other == EmptyStorage.INSTANCE || other instanceof EconomicMapStorage map && map.size() == 0)) {
                 return;
             }
-            if (storage == other) {
+            if (sameStorageProfile.profile(inliningTarget, storage == other)) {
                 self.setDictStorage(EmptyStorage.INSTANCE);
-            } else if (storage instanceof EconomicMapStorage left && other instanceof EconomicMapStorage right && right.getUsedHashes() < left.size()) {
-                forEach.execute(frame, inliningTarget, right, removeKeys, self);
-            } else if (storage != EmptyStorage.INSTANCE) {
+            } else if (removeInPlaceProfile.profile(inliningTarget,
+                            storage instanceof EconomicMapStorage left && other instanceof EconomicMapStorage right && right.getUsedHashes() < left.size())) {
+                forEach.execute(frame, inliningTarget, other, removeKeys, self);
+            } else if (storageNonEmptyProfile.profile(inliningTarget, storage != EmptyStorage.INSTANCE)) {
                 self.setDictStorage(diff.execute(frame, inliningTarget, storage, other));
             }
         }
@@ -284,17 +289,19 @@ public abstract class SetNodes {
                         @Cached HashingStorageIteratorKey keyNode,
                         @Cached HashingStorageIteratorKeyHash hashNode,
                         @Cached ObjectHashMap.RemoveNode removeNode,
-                        @Cached HashingStorageDelItem delItem) {
+                        @Cached HashingStorageDelItem delItem,
+                        @Cached InlinedConditionProfile emptyStorageProfile,
+                        @Cached InlinedConditionProfile economicMapProfile) {
             Object key = keyNode.execute(inliningTarget, other, cursor);
             long hash = hashNode.execute(frame, inliningTarget, other, cursor);
             HashingStorage storage;
             do {
                 storage = self.getDictStorage();
-                if (storage == EmptyStorage.INSTANCE) {
+                if (emptyStorageProfile.profile(inliningTarget, storage == EmptyStorage.INSTANCE)) {
                     return self;
                 }
-                if (storage instanceof EconomicMapStorage map) {
-                    removeNode.execute(frame, inliningTarget, map, key, hash);
+                if (economicMapProfile.profile(inliningTarget, storage instanceof EconomicMapStorage)) {
+                    removeNode.execute(frame, inliningTarget, (EconomicMapStorage) storage, key, hash);
                 } else {
                     delItem.execute(frame, inliningTarget, storage, key, self);
                     return self;
