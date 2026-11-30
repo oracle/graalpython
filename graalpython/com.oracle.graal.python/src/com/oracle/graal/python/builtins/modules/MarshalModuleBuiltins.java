@@ -400,9 +400,10 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
 
         @TruffleBoundary
         static byte[] dump(PythonLanguage language, Object value, int version, boolean allowCode) throws IOException, MarshalError {
-            Marshal outMarshal = new Marshal(language, version, allowCode);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            Marshal outMarshal = new Marshal(language, version, new DataOutputStream(bytes), allowCode);
             outMarshal.writeObject(value);
-            return outMarshal.outData.toByteArray();
+            return bytes.toByteArray();
         }
 
         @TruffleBoundary
@@ -422,7 +423,7 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
 
         @TruffleBoundary
         static Object loadFile(PythonLanguage language, Object file, boolean allowCode) throws NumberFormatException, MarshalError {
-            Marshal inMarshal = new Marshal(language, file, allowCode);
+            Marshal inMarshal = new Marshal(language, new DataInputStream(new FileLikeInputStream(file)), null, allowCode);
             Object result = inMarshal.readObject();
             if (result == null) {
                 throw new MarshalError(PythonBuiltinClassType.TypeError, ErrorMessages.BAD_MARSHAL_DATA_NULL);
@@ -479,7 +480,6 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         private final PythonLanguage language;
         final HashMap<Object, Integer> refMap;
         final ArrayList<Object> refList;
-        final ByteArrayOutputStream outData;
         final DataOutput out;
         final DataInput in;
         final int version;
@@ -488,8 +488,6 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
         long cacheKey;
         TruffleFile bytecodeFile;
         SourceReference sourceReference;
-        // Offset of the buffer in parent buffer in nested deserializations
-        int baseOffset;
 
         /*
          * A DSL node needs access to its Source during deserialization, but we do not wish to
@@ -498,69 +496,40 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
          */
         Source source = null;
 
-        Marshal(PythonLanguage language, int version) {
-            this(language, version, true);
-        }
-
-        Marshal(PythonLanguage language, int version, boolean allowCode) {
+        /**
+         * Constructor for a Marshal instance that writes output.
+         */
+        Marshal(PythonLanguage language, int version, DataOutput out, boolean allowCode) {
             this.language = language;
             this.version = version;
             this.allowCode = allowCode;
-            this.outData = new ByteArrayOutputStream();
-            this.out = new DataOutputStream(outData);
-            this.refMap = new HashMap<>();
-            this.in = null;
-            this.refList = null;
-        }
-
-        Marshal(PythonLanguage language, int version, DataOutput out) {
-            this.language = language;
-            this.version = version;
-            this.allowCode = true;
-            this.outData = null;
             this.out = out;
             this.refMap = new HashMap<>();
             this.in = null;
             this.refList = null;
         }
 
-        Marshal(PythonLanguage language, byte[] in, int length, long cacheKey) {
-            this(language, in, length, cacheKey, true);
-        }
-
         Marshal(PythonLanguage language, byte[] in, int length, long cacheKey, boolean allowCode) {
-            this(language, SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(in, 0, length)), null, 0, allowCode);
+            this(language, in, length, cacheKey, allowCode, null);
+        }
+
+        Marshal(PythonLanguage language, byte[] in, int length, long cacheKey, boolean allowCode, TruffleFile bytecodeFile) {
+            this(language, SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(in, 0, length)), bytecodeFile, allowCode);
             this.cacheKey = cacheKey;
         }
 
-        Marshal(PythonLanguage language, byte[] in, int length, long cacheKey, TruffleFile bytecodeFile, int baseOffset) {
-            this(language, SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(in, 0, length)), bytecodeFile, baseOffset, true);
-            this.cacheKey = cacheKey;
-        }
-
-        Marshal(PythonLanguage language, Object in) {
-            this(language, in, true);
-        }
-
-        Marshal(PythonLanguage language, Object in, boolean allowCode) {
-            this(language, new DataInputStream(new FileLikeInputStream(in)), null, 0, allowCode);
-        }
-
-        Marshal(PythonLanguage language, DataInput in, TruffleFile bytecodeFile, int baseOffset) {
-            this(language, in, bytecodeFile, baseOffset, true);
-        }
-
-        Marshal(PythonLanguage language, DataInput in, TruffleFile bytecodeFile, int baseOffset, boolean allowCode) {
+        /**
+         * Constructor for a Marshal instance that reads input.
+         */
+        Marshal(PythonLanguage language, DataInput in, TruffleFile bytecodeFile, boolean allowCode) {
             this.language = language;
             this.in = in;
             this.refList = new ArrayList<>();
             this.version = -1;
             this.allowCode = allowCode;
-            this.outData = null;
             this.out = null;
             this.refMap = null;
             this.bytecodeFile = bytecodeFile;
-            this.baseOffset = baseOffset;
         }
 
         private void writeByte(int v) {
@@ -973,6 +942,9 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
                     }
                     writeBytes(lnotab);
                 } else if (v instanceof BytecodeDSLCodeUnit) {
+                    if (!allowCode) {
+                        throw new MarshalError(ValueError, ErrorMessages.MARSHALLING_CODE_OBJECTS_DISALLOWED);
+                    }
                     writeByte(TYPE_GRAALPYTHON_DSL_CODE_UNIT | flag);
                     writeBytecodeDSLCodeUnit((BytecodeDSLCodeUnit) v);
                 } else if (v instanceof Source s) {
@@ -1405,7 +1377,9 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
             int bytecodeSize = readSize();
             int bytecodeOffset = -1;
             if (in instanceof ByteBufferDataInput bufferIn) {
-                bytecodeOffset = baseOffset + bufferIn.position();
+                // Code units cannot occur inside DSL payloads. For file-backed input,
+                // the buffer therefore retains the absolute file position.
+                bytecodeOffset = bufferIn.position();
             }
             byte[] serialized = readNBytes(bytecodeSize, new byte[bytecodeSize]);
             TruffleString name = readString(true);
@@ -1497,9 +1471,10 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
     @TruffleBoundary
     public static byte[] serializeCodeUnit(Node locationForRaise, PythonLanguage language, BytecodeDSLCodeUnit code) {
         try {
-            Marshal marshal = new Marshal(language, CURRENT_VERSION);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            Marshal marshal = new Marshal(language, CURRENT_VERSION, new DataOutputStream(bytes), true);
             marshal.writeCodeUnit(code);
-            return marshal.outData.toByteArray();
+            return bytes.toByteArray();
         } catch (IOException e) {
             throw CompilerDirectives.shouldNotReachHere(e);
         } catch (Marshal.MarshalError me) {
@@ -1512,7 +1487,7 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
     @TruffleBoundary
     public static BytecodeDSLCodeUnit deserializeCodeUnit(Node node, PythonLanguage language, byte[] bytes) {
         try {
-            Marshal marshal = new Marshal(language, bytes, bytes.length, 0);
+            Marshal marshal = new Marshal(language, bytes, bytes.length, 0, true);
             return marshal.readCodeUnit();
         } catch (Marshal.MarshalError me) {
             throw PRaiseNode.raiseStatic(node, me.type, me.message, me.arguments);
@@ -1578,9 +1553,8 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
                                  * different buffer).
                                  */
                                 (deserializerContext, buffer) -> {
-                                    Marshal marshal = new Marshal(language, buffer, bytecodeFile, bytecodeOffset);
+                                    Marshal marshal = new Marshal(language, buffer, null, false);
                                     marshal.sourceReference = sourceReference;
-                                    marshal.cacheKey = cacheKey;
                                     return marshal.readObject();
                                 });
             } catch (IOException e) {
@@ -1655,7 +1629,8 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
              * we must also do the same here. Otherwise, the encoding may be different (e.g., a
              * reference for an already-emitted object).
              */
-            new Marshal(language, CURRENT_VERSION, buffer).writeObject(object);
+            // Child code units belong to co_consts, outside the DSL payload.
+            new Marshal(language, CURRENT_VERSION, buffer, false).writeObject(object);
         }
     }
 
@@ -1669,7 +1644,7 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
 
     @TruffleBoundary
     public static Object fromBytecodeFile(PythonLanguage language, TruffleFile bytecodeFile, TruffleFile sourceFile, byte[] bytes, int offset, int length, long cacheKey) throws IOException {
-        MarshalModuleBuiltins.Marshal marshal = new MarshalModuleBuiltins.Marshal(language, bytes, length + offset, cacheKey, bytecodeFile, 0);
+        MarshalModuleBuiltins.Marshal marshal = new MarshalModuleBuiltins.Marshal(language, bytes, length + offset, cacheKey, true, bytecodeFile);
         marshal.sourceReference = sourceFile == null ? null : new SourceReference(sourceFile);
         marshal.in.skipBytes(offset);
         return marshal.readObject();
