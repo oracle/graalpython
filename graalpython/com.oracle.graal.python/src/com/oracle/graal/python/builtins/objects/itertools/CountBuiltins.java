@@ -64,11 +64,11 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotIterNext.TpIterNextBuiltin;
 import com.oracle.graal.python.lib.PyLongAsLongAndOverflowNode;
+import com.oracle.graal.python.lib.PyLongCheckNode;
 import com.oracle.graal.python.lib.PyNumberAddNode;
 import com.oracle.graal.python.lib.PyNumberCheckNode;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectReprAsObjectNode;
-import com.oracle.graal.python.lib.PyObjectTypeCheck;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
@@ -76,7 +76,6 @@ import com.oracle.graal.python.nodes.function.builtins.PythonTernaryClinicBuilti
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.clinic.ArgumentClinicProvider;
 import com.oracle.graal.python.nodes.object.GetClassNode;
-import com.oracle.graal.python.nodes.util.CastToJavaLongExactNode;
 import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.util.OverflowException;
@@ -100,6 +99,18 @@ public final class CountBuiltins extends PythonBuiltins {
         return CountBuiltinsFactory.getFactories();
     }
 
+    private static boolean isDefaultStep(VirtualFrame frame, Node inliningTarget, Object step,
+                    PyLongCheckNode longCheckNode, PyLongAsLongAndOverflowNode asLongNode) {
+        if (longCheckNode.execute(inliningTarget, step)) {
+            try {
+                return asLongNode.execute(frame, inliningTarget, step) == 1;
+            } catch (OverflowException e) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     @Slot(value = SlotKind.tp_new, isComplex = true)
     @SlotSignature(name = "count", minNumOfPositionalArgs = 1, parameterNames = {"cls", "start", "step"})
     @ArgumentClinic(name = "start", defaultValue = "0")
@@ -116,7 +127,7 @@ public final class CountBuiltins extends PythonBuiltins {
         static Object construct(VirtualFrame frame, Object cls, Object start, Object step,
                         @Bind Node inliningTarget,
                         @Cached PyNumberCheckNode checkNode,
-                        @Cached PyObjectTypeCheck typeCheckNode,
+                        @Cached PyLongCheckNode longCheckNode,
                         @Cached PyLongAsLongAndOverflowNode asLongNode,
                         @Cached TypeNodes.IsTypeNode isTypeNode,
                         @Cached TypeNodes.GetInstanceShape getInstanceShape,
@@ -132,13 +143,11 @@ public final class CountBuiltins extends PythonBuiltins {
             }
             Object cnt = start;
             Object countStep = step;
-            if (typeCheckNode.execute(inliningTarget, start, PythonBuiltinClassType.PInt) && typeCheckNode.execute(inliningTarget, step, PythonBuiltinClassType.PInt)) {
+            if (longCheckNode.execute(inliningTarget, start) && isDefaultStep(frame, inliningTarget, step, longCheckNode, asLongNode)) {
                 try {
-                    if (asLongNode.execute(frame, inliningTarget, step) == 1) {
-                        // counting from an int by 1 yields exact ints, also for an int subclass
-                        cnt = asLongNode.execute(frame, inliningTarget, start);
-                        countStep = 1;
-                    }
+                    // counting from an int by 1 yields exact ints, also for an int subclass
+                    cnt = asLongNode.execute(frame, inliningTarget, start);
+                    countStep = 1;
                 } catch (OverflowException e) {
                     // does not fit: keep the object
                 }
@@ -181,14 +190,14 @@ public final class CountBuiltins extends PythonBuiltins {
                         @Cached PyObjectGetAttr getAttrNode,
                         @Cached PyObjectReprAsObjectNode reprNode,
                         @Cached CastToTruffleStringNode castStringNode,
-                        @Cached CastToJavaLongExactNode castLongNode,
-                        @Cached PyObjectTypeCheck typeCheckNode,
+                        @Cached PyLongCheckNode longCheckNode,
+                        @Cached PyLongAsLongAndOverflowNode asLongNode,
                         @Cached InlinedBranchProfile hasDefaultStep,
                         @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
             Object type = getClassNode.execute(inliningTarget, self);
             TruffleString name = castStringNode.execute(inliningTarget, getAttrNode.execute(frame, inliningTarget, type, T___NAME__));
             TruffleString cntRepr = castStringNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getCnt()));
-            if (!typeCheckNode.execute(inliningTarget, self.getStep(), PythonBuiltinClassType.PInt) || castLongNode.execute(inliningTarget, self.getStep()) != 1) {
+            if (!isDefaultStep(frame, inliningTarget, self.getStep(), longCheckNode, asLongNode)) {
                 hasDefaultStep.enter(inliningTarget);
                 return simpleTruffleStringFormatNode.format("%s(%s, %s)", name, cntRepr, castStringNode.execute(inliningTarget, reprNode.execute(frame, inliningTarget, self.getStep())));
             }
@@ -200,11 +209,14 @@ public final class CountBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     public abstract static class ReduceNode extends DeprecatedReduceBuiltin {
         @Specialization
-        static Object reducePos(PCount self) {
+        static Object reducePos(PCount self,
+                        @Bind Node inliningTarget,
+                        @Cached PyLongCheckNode longCheckNode,
+                        @Cached PyLongAsLongAndOverflowNode asLongNode) {
             Object type = GetClassNode.executeUncached(self);
             PythonLanguage language = PythonLanguage.get(null);
             PTuple tuple;
-            if (!PyObjectTypeCheck.executeUncached(self.getStep(), PythonBuiltinClassType.PInt) || CastToJavaLongExactNode.executeUncached(self.getStep()) != 1) {
+            if (!isDefaultStep(null, inliningTarget, self.getStep(), longCheckNode, asLongNode)) {
                 tuple = PFactory.createTuple(language, new Object[]{self.getCnt(), self.getStep()});
             } else {
                 tuple = PFactory.createTuple(language, new Object[]{self.getCnt()});
