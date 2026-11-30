@@ -76,8 +76,8 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 - If you see very large files under `com.oracle.graal.python.cext/modules/_sqlite/` or `expat/`, treat them as upstream imports/adaptations (patch carefully).
 
 ## CODE REVIEW
-- Check partial-evaluation constants. Trace required constants through every affected Truffle specialization, including requirements imposed by called helpers. A fixed loop bound can coexist with a runtime-derived source offset.
-- Match CPython’s asymptotic complexity. For equivalent Python and C API workloads, GraalPy’s asymptotic time complexity must be no worse than CPython's, including amortized costs across repeated calls.
+- Verify that `CompilerAsserts` checks cannot fail, including checks for partial evaluation constants.
+- Ensure GraalPy’s asymptotic time complexity is no worse than CPython’s for equivalent Python and C API operations, including amortized costs across repeated calls.
 
 ## PULL REQUESTS AND JIRA TICKETS
 
