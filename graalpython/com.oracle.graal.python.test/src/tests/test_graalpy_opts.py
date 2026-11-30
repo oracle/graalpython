@@ -531,6 +531,55 @@ if sys.implementation.name == "graalpy" and not __graalpython__.is_forced_uncach
 
 
     @skipUnlessSingleContext
+    def test_set_attr_quickening_inherited_indexed_slot():
+        class Base:
+            __slots__ = ("attr",)
+
+        class Child(Base):
+            pass
+
+        def store(obj, value):
+            obj.attr = value
+
+        instance = Child()
+        instance.__dict__["attr"] = "shadow"
+        for value in range(5):
+            store(instance, value)
+            assert instance.attr == value
+        assert_contains_bytecode(store, "SetAttribute$IndexedSlotDescriptor")
+        assert instance.__dict__["attr"] == "shadow"
+
+        calls = []
+        Base.attr = property(lambda obj: "property", lambda obj, value: calls.append((obj, value)))
+        store(instance, 42)
+        assert calls == [(instance, 42)]
+        assert instance.attr == "property"
+
+    @skipUnlessSingleContext
+    def test_set_attr_quickening_indexed_slot_respects_setattr_changes():
+        class Base:
+            __slots__ = ("attr",)
+
+        class Child(Base):
+            __slots__ = ()
+
+        def store(obj, value):
+            obj.attr = value
+
+        instance = Child()
+        for value in range(5):
+            store(instance, value)
+        assert instance.attr == 4
+        assert_contains_bytecode(store, "SetAttribute$IndexedSlotDescriptor")
+
+        def set_attr(obj, name, value):
+            object.__setattr__(obj, name, value + 1)
+
+        Base.__setattr__ = set_attr
+        store(instance, 42)
+        assert instance.attr == 43
+
+    @skipUnlessSingleContext
     def test_get_attr_quickening_property_reinitialized():
         class K:
             attr = property(lambda self: 42)

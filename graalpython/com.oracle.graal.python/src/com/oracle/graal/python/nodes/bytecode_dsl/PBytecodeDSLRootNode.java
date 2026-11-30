@@ -2998,26 +2998,28 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         public static boolean canBypassDescriptorLookupForStore(Shape cachedShape, TruffleString key) {
+            Object descriptor = lookupWithDefaultSetattro(cachedShape, key);
+            return descriptor != null && (descriptor == PNone.NO_VALUE || isBuiltinNonDataDescr(descriptor));
+        }
+
+        static IndexedSlotDescriptor getIndexedSlotDescriptorForStore(Shape cachedShape, TruffleString key) {
+            Object descriptor = lookupWithDefaultSetattro(cachedShape, key);
+            return descriptor instanceof IndexedSlotDescriptor indexedSlotDescriptor ? indexedSlotDescriptor : null;
+        }
+
+        private static Object lookupWithDefaultSetattro(Shape cachedShape, TruffleString key) {
             assert PythonContext.get(null).ownsGil(); // otherwise: re-check cachedShape, cachedMroLookupVersion
             CompilerAsserts.neverPartOfCompilation();
             Object type = cachedShape.getDynamicType();
             if (type instanceof PythonBuiltinClass pbc) {
                 type = pbc.getType();
             }
-            if (type instanceof PythonBuiltinClassType pbct) {
-                if (!hasObjectSetattro(pbct.getSlots())) {
-                    return false;
-                }
-                Object descr = LookupAttributeInMRONode.findAttr(pbct, key);
-                return descr == PNone.NO_VALUE || isBuiltinNonDataDescr(descr);
-            } else if (type instanceof PythonClass klass) {
-                if (!hasObjectSetattro(klass.getTpSlots())) {
-                    return false;
-                }
-                Object descr = LookupAttributeInMRONode.lookupSlowPathNoSideEffects(klass, key);
-                return descr != null && (descr == PNone.NO_VALUE || isBuiltinNonDataDescr(descr));
+            if (type instanceof PythonBuiltinClassType pbct && hasObjectSetattro(pbct.getSlots())) {
+                return LookupAttributeInMRONode.findAttr(pbct, key);
+            } else if (type instanceof PythonClass klass && hasObjectSetattro(klass.getTpSlots())) {
+                return LookupAttributeInMRONode.lookupSlowPathNoSideEffects(klass, key);
             }
-            return false;
+            return null;
         }
 
         private static boolean isBuiltinNonDataDescr(Object descr) {
@@ -3053,8 +3055,25 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             putNode.execute(receiver, key, value);
         }
 
+        @ForceQuickening
+        @Specialization(guards = {
+                        "indexedSlotDescriptor != null", "isValidDescriptor(cachedShape, indexedSlotDescriptor)", //
+                        "receiver.getShape() == cachedShape"}, //
+                        assumptions = "typeStableAssumption", limit = "3", excludeForUncached = true)
+        static void doIndexedSlotDescriptor(TruffleString key, Object value, PythonObject receiver,
+                        @Bind Node inliningTarget,
+                        @Cached("receiver.getShape()") Shape cachedShape,
+                        @Cached("getIndexedSlotDescriptorForStore(cachedShape, key)") IndexedSlotDescriptor indexedSlotDescriptor,
+                        @Cached("indexedSlotDescriptor.getIndex()") int index,
+                        @Cached("getTypeStableAssumption(getPythonClassOrNull(cachedShape))") Assumption typeStableAssumption,
+                        @Cached("getIndexedSlotsCount(cachedShape)") int slotsCount,
+                        @Exclusive @Cached InlinedBranchProfile initProfile) {
+            assert !shouldInternConstant(key) || isInterned(key);
+            GetOrCreateIndexedSlots.executeKnownCount(inliningTarget, initProfile, receiver, slotsCount)[index] = value;
+        }
+
         @StoreBytecodeIndex
-        @Specialization(replaces = "doInstanceValue")
+        @Specialization(replaces = {"doInstanceValue", "doIndexedSlotDescriptor"})
         public static void doIt(VirtualFrame frame,
                         TruffleString key,
                         Object value,
