@@ -471,7 +471,12 @@ public abstract class TextIOWrapperNodes {
                 self.incDecodedCharsUsed(endpos - offsetToBuffer - self.getDecodedCharsUsed());
                 int lineLen = codePointLengthNode.execute(line, TS_ENCODING);
                 if (start > 0 || endpos < lineLen) {
-                    line = substringNode.execute(line, start, endpos - start, TS_ENCODING, remaining != null || chunks != null);
+                    // SubstringNode requires a partial evaluation constant lazy argument.
+                    if (chunks != null) {
+                        line = substringNode.execute(line, start, endpos - start, TS_ENCODING, true);
+                    } else {
+                        line = substringNode.execute(line, start, endpos - start, TS_ENCODING, false);
+                    }
                 }
             }
             if (remaining != null) {
