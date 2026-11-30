@@ -174,7 +174,6 @@ MICRO_BENCHMARKS = {
     'dict-iter-items': ITER_10 + ['300_000'],
     'dict-setitem': ITER_10 + ['160_000'],
     'dict-populate': ITER_10 + ['50_000'],
-    'dict-popitem': ITER_10 + ['32_768'],
     'math-sqrt': ITER_10 + ['500000000'],
     'object-allocate': ITER_10 + ['5000'],
     'object-dir': ITER_10 + ['10_000'],
@@ -222,6 +221,7 @@ MICRO_BENCHMARKS = {
 
 # Focused microbenchmarks run weekly in CI.
 MICRO_BENCHMARKS_EXTENDED = {
+    'dict-popitem': ITER_10 + ['32_768'],
     'stringio-universal-newlines': ITER_10 + ['32_768'],
     'virtualize-in-try-catch-oom': ITER_10,
 }
@@ -286,7 +286,6 @@ MICRO_BENCHMARKS_SMALL = {
     'dict-iter-items': ITER_10 + WARMUP_2 + ['25_000'],
     'dict-setitem': ITER_10 + WARMUP_2 + ['25_000'],
     'dict-populate': ITER_10 + WARMUP_2 + ['12_000'],
-    'dict-popitem': ITER_10 + WARMUP_2 + ['8_192'],
     'math-sqrt': ITER_6 + WARMUP_2 + ['20_000_000'],
     'object-allocate': ITER_6 + WARMUP_2 + ['50'],
     'object-dir': ITER_6 + WARMUP_2 + ['100'],
