@@ -1146,8 +1146,8 @@ public final class ComplexBuiltins extends PythonBuiltins {
         @Specialization
         static Object doGeneric(Object leftObj, Object rightObj, @SuppressWarnings("unused") PNone mod,
                         @Bind Node inliningTarget,
-                        @Cached ToComplexValueNode toComplexLeft,
-                        @Cached ToComplexValueNode toComplexRight,
+                        @Exclusive @Cached ToComplexValueNode toComplexLeft,
+                        @Exclusive @Cached ToComplexValueNode toComplexRight,
                         @Cached InlinedConditionProfile notImplementedProfile,
                         @Cached InlinedBranchProfile rightZeroProfile,
                         @Cached InlinedBranchProfile leftZeroProfile,
