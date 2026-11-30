@@ -221,7 +221,7 @@ public abstract class SSLOperationNode extends PNodeWithContext {
                         try {
                             int recvlen = SocketUtils.callSocketFunctionWithRetry(frame, inliningTarget, constructAndRaiseNode, context.getPosixSupport(), gil, socket.getSocket(),
                                             s -> s.recv(socket.getSocket().getFd(), bytes1, offset1, len1, 0),
-                                            true, false, timeoutHelper);
+                                            false, false, timeoutHelper);
                             if (recvlen == 0) {
                                 // This means EOF
                                 if (socket.hasSavedException()) {
