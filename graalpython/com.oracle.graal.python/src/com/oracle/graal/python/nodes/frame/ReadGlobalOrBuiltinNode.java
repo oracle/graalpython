@@ -111,7 +111,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     }
 
     public static Shape getGlobalsStorageShape(VirtualFrame frame) {
-        Object obj = PArguments.getGlobals(frame);
+        Object obj = PArguments.getGlobalsNoCast(frame);
         if (obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom) {
             return dom.getStore().getShape();
         }
@@ -119,7 +119,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     }
 
     public static Shape getGlobalsStorageShapeIfPropMissing(VirtualFrame frame, TruffleString name) {
-        Object obj = PArguments.getGlobals(frame);
+        Object obj = PArguments.getGlobalsNoCast(frame);
         if (obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom) {
             Shape shape = dom.getStore().getShape();
             if (!shape.hasProperty(name)) {
@@ -133,7 +133,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     @Specialization(guards = {
                     /* static: */ "isSingleContext(inliningTarget)", "globalsOwner != null", "globalsShape != null", //
                     /* static: */ "!hasMaterializedDict(globalsShape)", "builtinGetter != null", //
-                    /* dynamic: */ "getGlobals(frame) == cachedGlobals", "globalsShape == getGlobalsOwnerShape(globalsOwner)", //
+                    /* dynamic: */ "getGlobalsNoCast(frame) == cachedGlobals", "globalsShape == getGlobalsOwnerShape(globalsOwner)", //
                     /* dynamic: */ "getterAccepts(builtinGetter, builtins)", "!isNoValue(result)"}, //
                     excludeForUncached = true, limit = "1")
     public static Object readBuiltinFastPath(VirtualFrame frame, TruffleString attributeId,
@@ -171,7 +171,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     }
 
     public static Object readFastFromGlobalStore(VirtualFrame frame, TruffleString name, ReadAttributeFromPythonObjectNode readNode) {
-        Object obj = PArguments.getGlobals(frame);
+        Object obj = PArguments.getGlobalsNoCast(frame);
         if (obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom) {
             return readNode.execute(dom.getStore(), name, PNone.NO_VALUE);
         }
@@ -190,6 +190,11 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     }
 
     @NonIdempotent
+    public static Object getGlobalsNoCast(VirtualFrame frame) {
+        return PArguments.getGlobalsNoCast(frame);
+    }
+
+    @NonIdempotent
     public static Shape getGlobalsOwnerShape(PythonModule module) {
         return module.getShape();
     }
@@ -202,7 +207,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     @ForceQuickening
     @Specialization(guards = {
                     /* static: */ "isSingleContext(inliningTarget)", "globalsOwner != null", "!hasMaterializedDict(globalsShape)", "getter != null", //
-                    /* dynamic: */ "getGlobals(frame) == cachedGlobals", "getterAccepts(getter, globalsOwner)", "!isNoValue(result)"}, //
+                    /* dynamic: */ "getGlobalsNoCast(frame) == cachedGlobals", "getterAccepts(getter, globalsOwner)", "!isNoValue(result)"}, //
                     replaces = "readBuiltinFromStorage", excludeForUncached = true, limit = "1")
     public static Object readGlobalFastPath(VirtualFrame frame, TruffleString attributeId,
                     @Bind Node inliningTarget,
@@ -236,7 +241,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
                     @Shared("readFromBuiltinsNode") @Cached ReadBuiltinNode readFromBuiltinsNode,
                     @Exclusive @Cached InlinedBranchProfile wasReadFromModule,
                     @Cached PyObjectGetItemOrNull getItemNode) {
-        PythonObject globalsObj = PArguments.getGlobals(frame);
+        Object globalsObj = PArguments.getGlobalsNoCast(frame);
         if (!(globalsObj instanceof PDict globals)) {
             throw raiseSystemError(inliningTarget);
         }

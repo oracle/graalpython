@@ -61,6 +61,10 @@ import com.oracle.truffle.api.strings.TruffleString;
 @GenerateUncached
 @GenerateInline(false)       // footprint reduction 60 -> 42
 public abstract class WriteGlobalNode extends PNodeWithContext {
+    static PDict getDictOrNull(Object globals) {
+        return globals instanceof PDict dict ? dict : null;
+    }
+
     public static WriteGlobalNode getUncached() {
         return WriteGlobalNodeGen.getUncached();
     }
@@ -72,7 +76,7 @@ public abstract class WriteGlobalNode extends PNodeWithContext {
 
     public final void executeObject(VirtualFrame frame, TruffleString name, Object value) {
         CompilerAsserts.partialEvaluationConstant(name);
-        executeObjectWithGlobals(frame, PArguments.getGlobals(frame), name, value);
+        executeObjectWithGlobals(frame, PArguments.getGlobalsNoCast(frame), name, value);
     }
 
     public final void write(Frame frame, Object globals, TruffleString name, Object value) {
@@ -82,10 +86,10 @@ public abstract class WriteGlobalNode extends PNodeWithContext {
 
     public abstract void executeObjectWithGlobals(VirtualFrame frame, Object globals, TruffleString name, Object value);
 
-    @Specialization(guards = {"isSingleContext()", "globals == cachedGlobals", "isBuiltinDict(cachedGlobals)"}, limit = "1")
-    void writeDictObjectCached(VirtualFrame frame, @SuppressWarnings("unused") PDict globals, TruffleString attributeId, Object value,
+    @Specialization(guards = {"isSingleContext()", "cachedGlobals != null", "isSameObject(globals, cachedGlobals)", "isBuiltinDict(cachedGlobals)"}, limit = "1")
+    void writeDictObjectCached(VirtualFrame frame, Object globals, TruffleString attributeId, Object value,
                     @Bind Node inliningTarget,
-                    @Cached(value = "globals", weak = true) PDict cachedGlobals,
+                    @Cached(value = "getDictOrNull(globals)", weak = true) PDict cachedGlobals,
                     @Shared("setItemDict") @Cached HashingCollectionNodes.SetItemNode storeNode) {
         storeNode.execute(frame, inliningTarget, cachedGlobals, attributeId, value);
     }
