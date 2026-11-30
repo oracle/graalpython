@@ -35,6 +35,7 @@ import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___CODE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___NAME__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___QUALNAME__;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.T___GETATTRIBUTE__;
+import static com.oracle.graal.python.nodes.StringLiterals.T_QUESTIONMARK;
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeError;
 
 import java.util.List;
@@ -209,11 +210,13 @@ public final class MethodBuiltins extends PythonBuiltins {
                 funcName = lookup.execute(frame, inliningTarget, func, T___NAME__);
             }
 
+            TruffleString name;
             try {
-                return simpleTruffleStringFormatNode.format("<bound method %s of %s>", toStringNode.execute(inliningTarget, funcName), repr.execute(frame, inliningTarget, self));
+                name = toStringNode.execute(inliningTarget, funcName);
             } catch (CannotCastException e) {
-                return simpleTruffleStringFormatNode.format("<bound method ? of %s>", repr.execute(frame, inliningTarget, self));
+                name = T_QUESTIONMARK;
             }
+            return simpleTruffleStringFormatNode.format("<bound method %s of %s>", name, repr.execute(frame, inliningTarget, self));
         }
     }
 

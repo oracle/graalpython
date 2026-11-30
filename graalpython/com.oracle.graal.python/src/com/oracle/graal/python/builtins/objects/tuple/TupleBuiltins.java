@@ -111,6 +111,7 @@ import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
+import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
@@ -258,6 +259,7 @@ public final class TupleBuiltins extends PythonBuiltins {
                         @Cached GetTupleStorage getTupleStorage,
                         @Cached("createNotNormalized()") SequenceStorageNodes.GetItemNode getItemNode,
                         @Cached PyObjectReprAsTruffleStringNode reprNode,
+                        @Cached InlinedLoopConditionProfile loopProfile,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Cached TruffleStringBuilder.ToStringNode toStringNode) {
             SequenceStorage tupleStore = getTupleStorage.execute(inliningTarget, self);
@@ -271,15 +273,16 @@ public final class TupleBuiltins extends PythonBuiltins {
             try {
                 TruffleStringBuilderUTF32 buf = TruffleStringBuilder.createUTF32();
                 appendStringNode.execute(buf, T_LPAREN);
-                for (int i = 0; i < len - 1; i++) {
+                loopProfile.profileCounted(inliningTarget, len);
+                // Keep a single repr call site: nested tuples otherwise duplicate the
+                // recursively cached builtin implementations during partial evaluation.
+                for (int i = 0; loopProfile.inject(inliningTarget, i < len); i++) {
+                    if (i > 0) {
+                        appendStringNode.execute(buf, T_COMMA_SPACE);
+                    }
                     appendStringNode.execute(buf, toString(frame, inliningTarget, getItemNode.execute(tupleStore, i), reprNode));
-                    appendStringNode.execute(buf, T_COMMA_SPACE);
                 }
-                LoopNode.reportLoopCount(inliningTarget, len - 1);
-
-                if (len > 0) {
-                    appendStringNode.execute(buf, toString(frame, inliningTarget, getItemNode.execute(tupleStore, len - 1), reprNode));
-                }
+                LoopNode.reportLoopCount(inliningTarget, len);
 
                 if (len == 1) {
                     appendStringNode.execute(buf, T_COMMA);
