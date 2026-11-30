@@ -298,6 +298,7 @@ import com.oracle.truffle.api.bytecode.BytecodeFrame;
 import com.oracle.truffle.api.bytecode.BytecodeLocation;
 import com.oracle.truffle.api.bytecode.BytecodeNode;
 import com.oracle.truffle.api.bytecode.BytecodeRootNode;
+import com.oracle.truffle.api.bytecode.BytecodeVersion;
 import com.oracle.truffle.api.bytecode.ConstantOperand;
 import com.oracle.truffle.api.bytecode.ContinuationResult;
 import com.oracle.truffle.api.bytecode.ContinuationRootNode;
@@ -354,7 +355,9 @@ import com.oracle.truffle.api.strings.TruffleString.CodePointLengthNode;
 import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
 
-@GenerateBytecode(//
+// TODO GR-82401: Migrate to BytecodeVersion.V2 and remove the warning suppression.
+@SuppressWarnings("truffle")
+@GenerateBytecode(version = BytecodeVersion.V1, //
                 languageClass = PythonLanguage.class, //
                 sourceContentSupplier = "loadSourceContent", //
                 illegalLocalException = PException.class, //
