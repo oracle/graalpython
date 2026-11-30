@@ -50,6 +50,7 @@ import com.oracle.truffle.api.strings.TruffleString;
 
 // Custom formatters are described in {@link com.oracle.graal.python.runtime.formatting.ErrorMessageFormatter}
 public abstract class ErrorMessages {
+    public static final TruffleString FAILED_CALLING_INTERACTIVE_HOOK = tsLiteral("Failed calling sys.__interactivehook__\n");
     public static final TruffleString A_SINGLE_CONSTRAINT_IS_NOT_ALLOWED = tsLiteral("A single constraint is not allowed");
     public static final TruffleString ABC_FLAGS_CANNOT_BE_SEQUENCE_AND_MAPPING = tsLiteral("\"__abc_tpflags__ cannot be both Py_TPFLAGS_SEQUENCE and Py_TPFLAGS_MAPPING\"");
     public static final TruffleString ABSOLUTE_VALUE_TOO_LARGE = tsLiteral("absolute value too large");
@@ -330,6 +331,7 @@ public abstract class ErrorMessages {
     public static final TruffleString EXPECTED_FSPATH_TO_RETURN_STR_OR_BYTES = tsLiteral("expected %p.__fspath__() to return str or bytes, not %P");
     public static final TruffleString EXPECTED_OBJ_TYPE_S_GOT_P = tsLiteral("expected object of type %s, got %p");
     public static final TruffleString EXPECTED_TYPING_SUBST_OF_T_OBJECTS_TO_RETURN_TUPLE_NOT_T = tsLiteral("expected __typing_subst__ of %T objects to return a tuple, not %T");
+    public static final TruffleString ARGUMENT_S_WITH_TYPING_SUBST_NOT_FOUND_IN_PARAMETERS = tsLiteral("argument %s with __typing_subst__ was not found in __parameters__");
     public static final TruffleString EXPECTED_S_NOT_P = tsLiteral("expected %s, not %p");
     public static final TruffleString EXPECTED_S_P_FOUND = tsLiteral("expected %s, %p found");
     public static final TruffleString EXPECTED_S_AFTER_FORMAT_CONVERSION = tsLiteral("expected '%s' after conversion specifier");

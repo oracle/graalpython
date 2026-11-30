@@ -298,9 +298,9 @@ public abstract class ExecutionContext {
             @Specialization(guards = {"!needsExceptionState"})
             protected static void dontPassExceptionState(VirtualFrame frame, Node inliningTarget, Object[] callArguments, boolean needsExceptionState,
                             @Cached InlinedConditionProfile hasNoException) {
-                AbstractTruffleException curExc = PArguments.getException(frame);
+                Object curExc = PArguments.getExceptionUnchecked(frame);
                 if (hasNoException.profile(inliningTarget, curExc == PException.NO_EXCEPTION)) {
-                    PArguments.setException(callArguments, curExc);
+                    PArguments.setException(callArguments, PException.NO_EXCEPTION);
                 }
             }
 
@@ -322,7 +322,7 @@ public abstract class ExecutionContext {
 
                 protected abstract void execute(VirtualFrame frame, Node inliningTarget, Object[] callArguments);
 
-                @Specialization(guards = {"isPythonFrame(frame)", "getException(frame) == null"})
+                @Specialization(guards = {"isPythonFrame(frame)", "getExceptionUnchecked(frame) == null"})
                 @InliningCutoff
                 protected static void passExceptionStateFromStackWalk(VirtualFrame frame, Node inliningTarget, Object[] callArguments) {
                     AbstractTruffleException fromStackWalk = GetCaughtExceptionNode.fullStackWalk();
@@ -338,8 +338,8 @@ public abstract class ExecutionContext {
                 @Specialization(guards = {"isPythonFrame(frame)", "curExc != null"}, replaces = "passExceptionStateFromStackWalk")
                 @InliningCutoff
                 protected static void passGivenExceptionState(VirtualFrame frame, Node inliningTarget, Object[] callArguments,
-                                @Bind("getException(frame)") AbstractTruffleException curExc) {
-                    PArguments.setException(callArguments, curExc);
+                                @Bind("getExceptionUnchecked(frame)") Object curExc) {
+                    PArguments.setExceptionUnchecked(callArguments, curExc);
                 }
 
                 @ReportPolymorphism.Megamorphic
@@ -347,7 +347,7 @@ public abstract class ExecutionContext {
                 @InliningCutoff
                 protected static void passExceptionStateFromFrameOrStack(VirtualFrame frame, Node inliningTarget, Object[] callArguments,
                                 @Cached InlinedCountingConditionProfile needsStackWalk) {
-                    AbstractTruffleException curExc = PArguments.getException(frame);
+                    Object curExc = PArguments.getExceptionUnchecked(frame);
                     if (needsStackWalk.profile(inliningTarget, curExc == null)) {
                         passExceptionStateFromStackWalk(frame, inliningTarget, callArguments);
                     } else {
@@ -371,10 +371,10 @@ public abstract class ExecutionContext {
                 @Override
                 protected void execute(VirtualFrame frame, Node inliningTarget, Object[] callArguments, boolean needsExceptionState) {
                     if (PArguments.isPythonFrame(frame)) {
-                        AbstractTruffleException exception = PArguments.getException(frame);
+                        Object exception = PArguments.getExceptionUnchecked(frame);
                         // Always pass the exception when we have it
                         if (exception != null) {
-                            PArguments.setException(callArguments, exception);
+                            PArguments.setExceptionUnchecked(callArguments, exception);
                         } else if (needsExceptionState) {
                             PassExceptionStateInternalNode.passExceptionStateFromStackWalk(frame, null, callArguments);
                         }
@@ -700,7 +700,7 @@ public abstract class ExecutionContext {
             CompilerAsserts.partialEvaluationConstant(defaultReturn);
             if (callerFlags == 0) {
                 AbstractTruffleException curExc = pythonThreadState.getCaughtException();
-                AbstractTruffleException exceptionState = PArguments.getException(frame);
+                Object exceptionState = PArguments.getExceptionUnchecked(frame);
                 if (exceptionState != curExc) {
                     // the thread state has exception info inconsistent with the current frame's. we
                     // need to force lower frames to walk the stack.
@@ -800,7 +800,7 @@ public abstract class ExecutionContext {
             // If someone set the exception in the arguments explicitly, we do not override it. This
             // is used in top level code, async handlers, etc., where we want to avoid pointless
             // stack-walking
-            if (PArguments.getException(pArguments) == null) {
+            if (PArguments.getExceptionUnchecked(pArguments) == null) {
                 AbstractTruffleException curExc = threadState.getCaughtException();
                 if (curExc != null) {
                     threadState.setCaughtException(null);

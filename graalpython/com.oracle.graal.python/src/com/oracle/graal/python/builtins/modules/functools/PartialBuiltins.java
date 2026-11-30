@@ -130,6 +130,7 @@ import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
+import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.strings.TruffleStringBuilder.AppendStringNode;
@@ -512,9 +513,10 @@ public final class PartialBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class PartialReprNode extends PythonUnaryBuiltinNode {
         private static void reprArgs(VirtualFrame frame, Node inliningTarget, PPartial partial, TruffleStringBuilderUTF32 sb, PyObjectReprAsTruffleStringNode reprNode,
-                        TruffleStringBuilder.AppendStringNode appendStringNode) {
+                        InlinedLoopConditionProfile loopProfile, TruffleStringBuilder.AppendStringNode appendStringNode) {
             Object[] args = partial.getArgs();
-            for (int i = 0; i < args.length; i++) {
+            loopProfile.profileCounted(inliningTarget, args.length);
+            for (int i = 0; loopProfile.inject(inliningTarget, i < args.length); i++) {
                 appendStringNode.execute(sb, T_COMMA_SPACE);
                 appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, args[i]));
             }
@@ -543,7 +545,10 @@ public final class PartialBuiltins extends PythonBuiltins {
         public static TruffleString repr(VirtualFrame frame, PPartial partial,
                         @Bind Node inliningTarget,
                         @Cached PyObjectStrAsTruffleStringNode strNode,
-                        @Cached PyObjectReprAsTruffleStringNode reprNode,
+                        @Cached PyObjectReprAsTruffleStringNode functionReprNode,
+                        @Cached PyObjectReprAsTruffleStringNode argsReprNode,
+                        @Cached PyObjectReprAsTruffleStringNode kwArgsReprNode,
+                        @Cached InlinedLoopConditionProfile argsLoopProfile,
                         @Cached GetClassNode getClassNode,
                         @Cached PyObjectGetAttr getAttrNode,
                         @Cached CastToTruffleStringNode castToStringNode,
@@ -570,9 +575,9 @@ public final class PartialBuiltins extends PythonBuiltins {
                 TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32();
                 appendStringNode.execute(sb, name);
                 appendStringNode.execute(sb, T_LPAREN);
-                appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, partial.getFn()));
-                reprArgs(frame, inliningTarget, partial, sb, reprNode, appendStringNode);
-                reprKwArgs(frame, inliningTarget, partial, sb, reprNode, strNode,
+                appendStringNode.execute(sb, functionReprNode.execute(frame, inliningTarget, partial.getFn()));
+                reprArgs(frame, inliningTarget, partial, sb, argsReprNode, argsLoopProfile, appendStringNode);
+                reprKwArgs(frame, inliningTarget, partial, sb, kwArgsReprNode, strNode,
                                 getHashingStorageIterator, hashingStorageIteratorNext, hashingStorageIteratorKey,
                                 getItem, appendStringNode);
                 appendStringNode.execute(sb, T_RPAREN);

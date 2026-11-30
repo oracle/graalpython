@@ -126,7 +126,6 @@ import com.oracle.graal.python.runtime.sequence.storage.DoubleSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.IntSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.LongSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
-import com.oracle.graal.python.util.Consumer;
 import com.oracle.graal.python.util.NumericSupport;
 import com.oracle.graal.python.util.OverflowException;
 import com.oracle.graal.python.util.PythonUtils;
@@ -1180,8 +1179,7 @@ public class PPickler extends PythonBuiltinObject {
             }
         }
 
-        private void saveIteratorBatchedUnrolled(VirtualFrame frame, PPickler pickler, Object iterator, byte opcodeOneItem, byte opcodeMultipleItems, Consumer<Object> checkItem,
-                        Consumer<Object> saveItem) {
+        private void saveIteratorBatchedUnrolled(VirtualFrame frame, PPickler pickler, Object iterator, byte opcodeOneItem, byte opcodeMultipleItems, boolean dictItems) {
             int n;
             Object obj;
             do {
@@ -1193,26 +1191,26 @@ public class PPickler extends PythonBuiltinObject {
                     // nothing more to add
                     break;
                 }
-                checkItem.accept(firstItem);
+                checkIteratorItem(firstItem, dictItems);
 
                 // Try to get a second item
                 try {
                     obj = getNextItem(frame, iterator);
                 } catch (IteratorExhausted e) {
                     // Only one item to write
-                    saveItem.accept(firstItem);
+                    saveIteratorItem(frame, pickler, firstItem, dictItems);
                     pickler.write(this, opcodeOneItem);
                     break;
                 }
                 // More than one item to write
                 // Pump out MARK, items, APPENDS.
                 pickler.write(this, PickleUtils.OPCODE_MARK);
-                saveItem.accept(firstItem);
+                saveIteratorItem(frame, pickler, firstItem, dictItems);
                 n = 1;
                 while (true) {
                     // Fetch and save up to BATCHSIZE items
-                    checkItem.accept(obj);
-                    saveItem.accept(obj);
+                    checkIteratorItem(obj, dictItems);
+                    saveIteratorItem(frame, pickler, obj, dictItems);
                     n += 1;
 
                     if (n == PickleUtils.BATCHSIZE) {
@@ -1230,28 +1228,25 @@ public class PPickler extends PythonBuiltinObject {
             } while (n == PickleUtils.BATCHSIZE);
         }
 
-        private void saveDictIteratorBatchUnrolled(VirtualFrame frame, PPickler pickler, Object iterator) {
-            saveIteratorBatchedUnrolled(frame, pickler, iterator, PickleUtils.OPCODE_SETITEM, PickleUtils.OPCODE_SETITEMS,
-                            (Object item) -> {
-                                if (!isTuple(item) || getTupleStorage(item).length() != 2) {
-                                    throw raise(TypeError, ErrorMessages.MUST_S_ITER_RETURN_2TUPLE, DICT_ITEMS);
-                                }
-                            },
-                            (Object item) -> {
-                                SequenceStorage storage = getTupleStorage(item);
-                                saveDictKey(frame, pickler, getItem(storage, 0));
-                                saveDictValue(frame, pickler, getItem(storage, 1));
-                            });
+        private void checkIteratorItem(Object item, boolean dictItems) {
+            if (dictItems && (!isTuple(item) || getTupleStorage(item).length() != 2)) {
+                throw raise(TypeError, ErrorMessages.MUST_S_ITER_RETURN_2TUPLE, DICT_ITEMS);
+            }
         }
 
-        private void saveListIteratorBatchUnrolled(VirtualFrame frame, PPickler pickler, Object iterator) {
-            saveIteratorBatchedUnrolled(frame, pickler, iterator, PickleUtils.OPCODE_APPEND, PickleUtils.OPCODE_APPENDS,
-                            (Object item) -> {
-                            },
-                            (Object item) -> saveListElement(frame, pickler, item));
+        private void saveIteratorItem(VirtualFrame frame, PPickler pickler, Object item, boolean dictItems) {
+            // Keep the node and frame explicit. Capturing them in Consumers loses node constancy
+            // during partial evaluation and can cause the virtual frame to escape.
+            if (dictItems) {
+                SequenceStorage storage = getTupleStorage(item);
+                saveDictKey(frame, pickler, getItem(storage, 0));
+                saveDictValue(frame, pickler, getItem(storage, 1));
+            } else {
+                saveListElement(frame, pickler, item);
+            }
         }
 
-        private void saveIterator(VirtualFrame frame, PPickler pickler, Object iterator, byte opcode, Consumer<Object> itemConsumer) {
+        private void saveIterator(VirtualFrame frame, PPickler pickler, Object iterator, byte opcode, boolean dictItems) {
             while (true) {
                 Object item;
                 try {
@@ -1259,28 +1254,12 @@ public class PPickler extends PythonBuiltinObject {
                 } catch (IteratorExhausted e) {
                     break;
                 }
-                itemConsumer.accept(item);
+                checkIteratorItem(item, dictItems);
+                saveIteratorItem(frame, pickler, item, dictItems);
                 if (opcode != PickleUtils.NO_OPCODE) {
                     pickler.write(this, opcode);
                 }
             }
-        }
-
-        private void saveListIterator(VirtualFrame frame, PPickler pickler, Object iterator) {
-            saveIterator(frame, pickler, iterator, PickleUtils.OPCODE_APPEND,
-                            (Object item) -> saveListElement(frame, pickler, item));
-        }
-
-        private void saveDictIterator(VirtualFrame frame, PPickler pickler, Object iterator) {
-            saveIterator(frame, pickler, iterator, PickleUtils.OPCODE_SETITEM,
-                            (Object item) -> {
-                                if (!isTuple(item) || getTupleStorage(item).length() != 2) {
-                                    throw raise(TypeError, ErrorMessages.MUST_S_ITER_RETURN_2TUPLE, DICT_ITEMS);
-                                }
-                                SequenceStorage storage = getTupleStorage(item);
-                                saveDictKey(frame, pickler, getItem(storage, 0));
-                                saveDictValue(frame, pickler, getItem(storage, 1));
-                            });
         }
 
         // save methods
@@ -1840,10 +1819,10 @@ public class PPickler extends PythonBuiltinObject {
             assert iterator != null;
             if (proto == 0) {
                 // SETITEMS isn't available; do one at a time.
-                saveDictIterator(frame, pickler, iterator);
+                saveIterator(frame, pickler, iterator, PickleUtils.OPCODE_SETITEM, true);
             } else {
                 // proto > 0: write in batches of BATCHSIZE.
-                saveDictIteratorBatchUnrolled(frame, pickler, iterator);
+                saveIteratorBatchedUnrolled(frame, pickler, iterator, PickleUtils.OPCODE_SETITEM, PickleUtils.OPCODE_SETITEMS, true);
             }
         }
 
@@ -2070,10 +2049,10 @@ public class PPickler extends PythonBuiltinObject {
             assert iterator != null;
             if (proto == 0) {
                 // APPENDS isn't available; do one at a time.
-                saveListIterator(frame, pickler, iterator);
+                saveIterator(frame, pickler, iterator, PickleUtils.OPCODE_APPEND, false);
             } else {
                 // proto > 0: write in batches of BATCHSIZE.
-                saveListIteratorBatchUnrolled(frame, pickler, iterator);
+                saveIteratorBatchedUnrolled(frame, pickler, iterator, PickleUtils.OPCODE_APPEND, PickleUtils.OPCODE_APPENDS, false);
             }
         }
 

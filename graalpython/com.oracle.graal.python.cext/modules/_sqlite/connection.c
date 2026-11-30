@@ -105,11 +105,16 @@ autocommit_converter(PyObject *val, enum autocommit_mode *result)
         *result = AUTOCOMMIT_DISABLED;
         return 1;
     }
-    if (PyLong_Check(val) &&
-        PyLong_AsLong(val) == LEGACY_TRANSACTION_CONTROL)
-    {
-        *result = AUTOCOMMIT_LEGACY;
-        return 1;
+    if (PyLong_Check(val)) {
+        int overflow;
+        long value = PyLong_AsLongAndOverflow(val, &overflow);
+        if (value == -1 && PyErr_Occurred()) {
+            return 0;
+        }
+        if (!overflow && value == LEGACY_TRANSACTION_CONTROL) {
+            *result = AUTOCOMMIT_LEGACY;
+            return 1;
+        }
     }
 
     PyErr_SetString(PyExc_ValueError,
@@ -278,22 +283,27 @@ pysqlite_connection_init_impl(pysqlite_Connection *self, PyObject *database,
         goto error;
     }
 
-    // Create LRU statement cache; returns a new reference.
-    PyObject *statement_cache = new_statement_cache(self, state, cache_size);
-    if (statement_cache == NULL) {
-        goto error;
+    // GraalPy change: avoid the managed LRU wrapper when caching is disabled.
+    PyObject *statement_cache = NULL;
+    if (cache_size > 0) {
+        statement_cache = new_statement_cache(self, state, cache_size);
+        if (statement_cache == NULL) {
+            goto error;
+        }
     }
 
     /* Create lists of weak references to cursors and blobs */
     PyObject *cursors = PyList_New(0);
     if (cursors == NULL) {
-        Py_DECREF(statement_cache);
+        // GraalPy change: the statement cache can be NULL.
+        Py_XDECREF(statement_cache);
         goto error;
     }
 
     PyObject *blobs = PyList_New(0);
     if (blobs == NULL) {
-        Py_DECREF(statement_cache);
+        // GraalPy change: the statement cache can be NULL.
+        Py_XDECREF(statement_cache);
         Py_DECREF(cursors);
         goto error;
     }
@@ -1892,7 +1902,7 @@ pysqlite_connection_call(pysqlite_Connection *self, PyObject *args,
 _sqlite3.Connection.execute as pysqlite_connection_execute
 
     sql: unicode
-    parameters: object = NULL
+    parameters: object(c_default = 'NULL') = ()
     /
 
 Executes an SQL statement.
@@ -1901,7 +1911,7 @@ Executes an SQL statement.
 static PyObject *
 pysqlite_connection_execute_impl(pysqlite_Connection *self, PyObject *sql,
                                  PyObject *parameters)
-/*[clinic end generated code: output=5be05ae01ee17ee4 input=27aa7792681ddba2]*/
+/*[clinic end generated code: output=5be05ae01ee17ee4 input=847390a17de45cc7]*/
 {
     PyObject* result = 0;
 
@@ -2639,6 +2649,11 @@ get_autocommit(pysqlite_Connection *self, void *Py_UNUSED(ctx))
 static int
 set_autocommit(pysqlite_Connection *self, PyObject *val, void *Py_UNUSED(ctx))
 {
+    if (val == NULL) {
+        PyErr_SetString(PyExc_AttributeError,
+                        "cannot delete autocommit attribute");
+        return -1;
+    }
     if (!pysqlite_check_thread(self) || !pysqlite_check_connection(self)) {
         return -1;
     }

@@ -169,7 +169,12 @@ public abstract class AbstractCallMethodNode extends Node {
 
     @Idempotent
     public static PFunction getPFunction(PMethod method) {
-        return method.getFunction() instanceof PFunction function ? function : null;
+        return getPFunctionNoCast(method) instanceof PFunction function ? function : null;
+    }
+
+    @Idempotent
+    public static Object getPFunctionNoCast(PMethod method) {
+        return method.getFunction();
     }
 
     public static Object callUnaryBuiltin(VirtualFrame frame, PythonBuiltinBaseNode builtin, Object arg1) {

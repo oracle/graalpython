@@ -60,6 +60,10 @@ import com.oracle.truffle.api.strings.TruffleString;
 @GenerateUncached
 @GenerateInline(false)       // footprint reduction 52 -> 36
 public abstract class DeleteGlobalNode extends PNodeWithContext {
+    static PDict getDictOrNull(Object globals) {
+        return globals instanceof PDict dict ? dict : null;
+    }
+
     @NeverDefault
     public static DeleteGlobalNode create() {
         return DeleteGlobalNodeGen.create();
@@ -72,10 +76,10 @@ public abstract class DeleteGlobalNode extends PNodeWithContext {
 
     public abstract void executeWithGlobalsImpl(VirtualFrame frame, Object globals, TruffleString attributeId);
 
-    @Specialization(guards = {"isSingleContext()", "globals == cachedGlobals"}, limit = "1")
-    static void deleteDictCached(VirtualFrame frame, @SuppressWarnings("unused") PDict globals, TruffleString attributeId,
+    @Specialization(guards = {"isSingleContext()", "cachedGlobals != null", "isSameObject(globals, cachedGlobals)"}, limit = "1")
+    static void deleteDictCached(VirtualFrame frame, @SuppressWarnings("unused") Object globals, TruffleString attributeId,
                     @Bind Node inliningTarget,
-                    @Cached(value = "globals", weak = true) PDict cachedGlobals,
+                    @Cached(value = "getDictOrNull(globals)", weak = true) PDict cachedGlobals,
                     @Shared("delItem") @Cached PyObjectDelItem deleteNode,
                     @Shared @Cached PRaiseNode raiseNode) {
         try {

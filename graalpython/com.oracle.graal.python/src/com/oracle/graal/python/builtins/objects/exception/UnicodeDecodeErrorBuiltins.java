@@ -138,7 +138,8 @@ public final class UnicodeDecodeErrorBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached BaseExceptionAttrNode attrNode,
                         @Cached SequenceStorageNodes.GetItemNode getitemNode,
-                        @Cached PyObjectStrAsTruffleStringNode strNode,
+                        @Cached PyObjectStrAsTruffleStringNode encodingStrNode,
+                        @Cached PyObjectStrAsTruffleStringNode reasonStrNode,
                         @Cached SimpleTruffleStringFormatNode simpleTruffleStringFormatNode) {
             if (self.getExceptionAttributes() == null) {
                 // Not properly initialized.
@@ -150,8 +151,8 @@ public final class UnicodeDecodeErrorBuiltins extends PythonBuiltins {
             PBytesLike object = (PBytesLike) attrNode.get(self, IDX_OBJECT, UNICODE_ERROR_ATTR_FACTORY);
             final long start = attrNode.getLong(self, IDX_START, UNICODE_ERROR_ATTR_FACTORY);
             final long end = attrNode.getLong(self, IDX_END, UNICODE_ERROR_ATTR_FACTORY);
-            final TruffleString encoding = strNode.execute(frame, inliningTarget, attrNode.get(self, IDX_ENCODING, UNICODE_ERROR_ATTR_FACTORY));
-            final TruffleString reason = strNode.execute(frame, inliningTarget, attrNode.get(self, IDX_REASON, UNICODE_ERROR_ATTR_FACTORY));
+            final TruffleString encoding = encodingStrNode.execute(frame, inliningTarget, attrNode.get(self, IDX_ENCODING, UNICODE_ERROR_ATTR_FACTORY));
+            final TruffleString reason = reasonStrNode.execute(frame, inliningTarget, attrNode.get(self, IDX_REASON, UNICODE_ERROR_ATTR_FACTORY));
             if (start < object.getSequenceStorage().length() && end == start + 1) {
                 final int b = getitemNode.executeKnownInt(object.getSequenceStorage(), (int) start);
                 String bStr = PythonUtils.formatJString("%02x", b);

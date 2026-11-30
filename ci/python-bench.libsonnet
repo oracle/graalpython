@@ -26,6 +26,7 @@
 
     BENCHMARKS:: {
         micro: "micro-graalpython:*",
+        "micro-extended": "micro-extended-graalpython:*",
         micro_native: "micro-native-graalpython:*",
         meso: "meso-graalpython:*",
         macro: "macro-graalpython:~c-oracledb-load",
@@ -138,7 +139,7 @@
         benchmarks:: benchmarks,
         target:: null,
         mx_args:: [],
-        mx_bench_args:: [],
+        mx_bench_args:: ["--hwloc-bind=--cpubind node:0 --membind node:0 --"],
         bench_args:: [],
         vm_config_name:: "--python-vm-config",
         variations:: [],
