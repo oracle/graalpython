@@ -49,6 +49,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.frame.PFrame;
 import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLFrameInfo;
+import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNode;
 import com.oracle.graal.python.runtime.CallerFlags;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.bytecode.BytecodeFrame;
@@ -132,7 +133,7 @@ public abstract class GetFrameLocalsNode extends Node {
             int regularVarCount = regularVarCountProfile.profile(inliningTarget, info.getRegularVariableCount());
             int varCount = varCountProfile.profile(inliningTarget, info.getVariableCount());
             for (int i = 0; i < varCount; i++) {
-                Object localValue = locals.getLocalValue(i);
+                Object localValue = PBytecodeDSLRootNode.getLocalValueOrNull(locals, i);
                 TruffleString name = info.getVariableName(i);
                 Object value = localValue;
                 if (i >= regularVarCount && value != null) {

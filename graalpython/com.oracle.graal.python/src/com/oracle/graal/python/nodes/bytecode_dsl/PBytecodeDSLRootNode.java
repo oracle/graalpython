@@ -355,9 +355,7 @@ import com.oracle.truffle.api.strings.TruffleString.CodePointLengthNode;
 import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
 
-// TODO GR-82401: Migrate to BytecodeVersion.V2 and remove the warning suppression.
-@SuppressWarnings("truffle")
-@GenerateBytecode(version = BytecodeVersion.V1, //
+@GenerateBytecode(version = BytecodeVersion.V2, //
                 languageClass = PythonLanguage.class, //
                 sourceContentSupplier = "loadSourceContent", //
                 illegalLocalException = PException.class, //
@@ -617,7 +615,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     }
 
     private InstrumentationData getInstrumentationData(VirtualFrame frame, BytecodeNode bytecode) {
-        InstrumentationData current = (InstrumentationData) bytecode.getLocalValue(0, frame, instrumentationDataIndex);
+        InstrumentationData current = (InstrumentationData) getLocalValueOrNull(bytecode, frame, instrumentationDataIndex);
         if (current == null) {
             // This should only happen when this root was on stack when the config was updated. It
             // should have been deoptimized anyway when the stack was unwound back to it.
@@ -629,7 +627,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     }
 
     private void resetInstrumentationData(VirtualFrame frame, BytecodeNode bytecode) {
-        InstrumentationData current = (InstrumentationData) bytecode.getLocalValue(0, frame, instrumentationDataIndex);
+        InstrumentationData current = (InstrumentationData) getLocalValueOrNull(bytecode, frame, instrumentationDataIndex);
         if (current == null) {
             initInstrumentationData(frame, bytecode);
         } else {
@@ -1397,14 +1395,30 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         if (classcellIndex < 0) {
             return null;
         }
-        return (PCell) frame.getLocalValue(classcellIndex);
+        return (PCell) getLocalValueOrNull(frame, classcellIndex);
     }
 
     public PCell readClassCell(VirtualFrame frame, BytecodeNode bytecodeNode) {
         if (classcellIndex < 0) {
             return null;
         }
-        return (PCell) bytecodeNode.getLocalValue(0, frame, classcellIndex);
+        return (PCell) getLocalValueOrNull(bytecodeNode, frame, classcellIndex);
+    }
+
+    public static Object getLocalValueOrNull(BytecodeNode bytecodeNode, Frame frame, int index) {
+        Object result = bytecodeNode.getLocalValue(0, frame, index);
+        if (result == BytecodeNode.INVALID) {
+            return null;
+        }
+        return result;
+    }
+
+    public static Object getLocalValueOrNull(BytecodeFrame frame, int index) {
+        Object result = frame.getLocalValue(index);
+        if (result == BytecodeNode.INVALID) {
+            return null;
+        }
+        return result;
     }
 
     public boolean hasSelf() {
@@ -1415,7 +1429,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         if (selfIndex < 0) {
             return null;
         } else if (selfIndex == 0) {
-            return bytecodeNode.getLocalValue(0, frame, 0);
+            return getLocalValueOrNull(bytecodeNode, frame, 0);
         } else {
             PCell selfCell = (PCell) bytecodeNode.getLocalValue(0, frame, selfIndex);
             return selfCell.getRef();
@@ -1426,7 +1440,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         if (selfIndex < 0) {
             return null;
         } else if (selfIndex == 0) {
-            return frame.getLocalValue(0);
+            return getLocalValueOrNull(frame, 0);
         } else {
             PCell selfCell = (PCell) frame.getLocalValue(selfIndex);
             return selfCell.getRef();
@@ -1434,7 +1448,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     }
 
     public Object readYieldFromGenerator(BytecodeNode bytecodeNode, MaterializedFrame frame) {
-        return bytecodeNode.getLocalValue(0, frame, yieldFromGeneratorIndex);
+        return getLocalValueOrNull(bytecodeNode, frame, yieldFromGeneratorIndex);
     }
 
     public boolean hasYieldFromGenerator() {

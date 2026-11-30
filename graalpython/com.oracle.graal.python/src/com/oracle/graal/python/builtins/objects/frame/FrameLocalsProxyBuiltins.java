@@ -77,6 +77,7 @@ import com.oracle.graal.python.lib.RichCmpOp;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLFrameInfo;
+import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
@@ -130,7 +131,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     // FIXME: Truffle has a PE-constant assertion for the BytecodeFrame BCI which isn't even used for us
     @TruffleBoundary
     private static Object getLocalValue(BytecodeFrame bytecodeFrame, int slot) {
-        return bytecodeFrame.getLocalValue(slot);
+        return PBytecodeDSLRootNode.getLocalValueOrNull(bytecodeFrame, slot);
     }
 
     @TruffleBoundary
