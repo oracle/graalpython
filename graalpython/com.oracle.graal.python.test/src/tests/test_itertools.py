@@ -263,3 +263,13 @@ class CountIntSubclassStartTests(unittest.TestCase):
         c = count(RaisingAdd(0), RaisingAdd(1))
         self.assertEqual(next(c), 0)
         self.assertEqual(next(c), 1)
+
+
+class CombinationsArgumentOrderTests(unittest.TestCase):
+    def test_combinations_reads_iterable_before_checking_r(self):
+        self.assertRaises(TypeError, combinations, 1, -1)
+        self.assertRaises(ValueError, combinations, [1], -1)
+
+    def test_combinations_with_replacement_reads_iterable_before_checking_r(self):
+        self.assertRaises(TypeError, combinations_with_replacement, 1, -1)
+        self.assertRaises(ValueError, combinations_with_replacement, [1], -1)
