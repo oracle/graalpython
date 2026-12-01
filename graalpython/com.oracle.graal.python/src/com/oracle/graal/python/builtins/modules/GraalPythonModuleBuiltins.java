@@ -99,7 +99,6 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.GraalPythonModuleBuiltinsFactory.DebugNodeFactory;
 import com.oracle.graal.python.builtins.modules.cext.PythonCextCapsuleBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.array.PArray;
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
@@ -107,14 +106,9 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper.ToNativeStorageNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.copying.NativeLibraryLocator;
 import com.oracle.graal.python.builtins.objects.cext.copying.NativeLibraryToolException;
-import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
-import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.code.PCode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
@@ -305,6 +299,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
             mod.setAttribute(tsLiteral("storage_to_native"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("dump_heap"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("is_native_object"), PNone.NO_VALUE);
+            mod.setAttribute(tsLiteral("get_native_companion_backend"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("get_handle_table_id"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("is_strong_handle_table_ref"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("has_id_reference"), PNone.NO_VALUE);
@@ -1395,20 +1390,23 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
 
     }
 
+    @Builtin(name = "get_native_companion_backend", minNumOfPositionalArgs = 0)
+    @GenerateNodeFactory
+    abstract static class GetNativeCompanionBackend extends PythonBuiltinNode {
+        @Specialization
+        @TruffleBoundary
+        static TruffleString getBackend() {
+            return toTruffleStringUncached(CApiContext.getNativeCompanionBackend());
+        }
+    }
+
     @Builtin(name = "get_handle_table_id", minNumOfPositionalArgs = 1)
     @GenerateNodeFactory
     abstract static class GetHandleTableID extends PythonUnaryBuiltinNode {
         @Specialization
         @TruffleBoundary
-        static int doManaged(Object object) {
-            if (object instanceof PythonAbstractNativeObject) {
-                return -1;
-            }
-            if (object instanceof PythonObject pythonObject) {
-                long untagged = HandlePointerConverter.pointerToStub(pythonObject.getNativePointer());
-                return CStructAccess.readIntField(untagged, CFields.GraalPyObject__handle_table_index);
-            }
-            return -1;
+        static Object doManaged(Object object) {
+            return NativeCompanions.get().getDebugId(PythonContext.get(null), object);
         }
     }
 
@@ -1417,9 +1415,9 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
     abstract static class IsWeakHandleTableRef extends PythonUnaryBuiltinNode {
         @Specialization
         @TruffleBoundary
-        static boolean doGeneric(int id) {
-            CApiNativeStub ref = CApiTransitions.nativeStubLookupGet(PythonContext.get(null).handleContext, 0, id);
-            return ref instanceof PythonAbstractObject || ref instanceof PythonObjectReference pythonObjectReference && pythonObjectReference.isStrongReference();
+        static boolean doGeneric(Object arg,
+                        @Bind Node node) {
+            return NativeCompanions.get().isStrongDebugReference(node, PythonContext.get(null), arg);
         }
     }
 

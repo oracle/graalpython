@@ -42,6 +42,7 @@ import os
 import sys
 import time
 import unittest
+import weakref
 from unittest import skipIf
 
 from . import CPyExtType
@@ -1037,6 +1038,34 @@ def test_current_rss_monitor():
 GCGraphNode = CPyExtType("GCGraphNode", r'''
     static PyObject *saved = NULL;
 
+    #if GRAALVM_PYTHON
+    #include <graalpy/testcapi.h>
+    PyAPI_FUNC(int) _PyObject_IsFreed(PyObject *);
+    static PyObject *pending_companion = NULL;
+
+    static PyObject *graph_suspend_cleanup(GCGraphNodeObject *self, PyObject *unused) {
+        if (GraalPyTestCAPI->DisableReferenceQueuePolling()) {
+            PyErr_SetString(PyExc_RuntimeError, "reference queue polling is already active");
+            return NULL;
+        }
+        /* Borrow the pointer while queue polling is suspended: the native owner
+         * and its companion cannot be deallocated until cleanup resumes. */
+        pending_companion = self->left;
+        Py_RETURN_NONE;
+    }
+
+    static PyObject *graph_collect_and_check(PyObject *cls, PyObject *unused) {
+        GraalPyTestCAPI->TriggerGC(50);
+        return PyBool_FromLong(_PyObject_IsFreed(pending_companion));
+    }
+
+    static PyObject *graph_resume_cleanup(PyObject *cls, PyObject *unused) {
+        pending_companion = NULL;
+        GraalPyTestCAPI->EnableReferenceQueuePolling();
+        Py_RETURN_NONE;
+    }
+    #endif
+
     static PyObject *graph_new(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
         PyObject *left = NULL;
         if (!PyArg_ParseTuple(args, "|O", &left)) {
@@ -1104,7 +1133,19 @@ GCGraphNode = CPyExtType("GCGraphNode", r'''
     tp_methods='''
     {"set", (PyCFunction)graph_set, METH_VARARGS, ""},
     {"hold", (PyCFunction)graph_hold, METH_O, ""},
+    #if GRAALVM_PYTHON
+    {"suspend_cleanup", (PyCFunction)graph_suspend_cleanup, METH_NOARGS, ""},
+    {"collect_and_check", (PyCFunction)graph_collect_and_check, METH_NOARGS | METH_CLASS, ""},
+    {"resume_cleanup", (PyCFunction)graph_resume_cleanup, METH_NOARGS | METH_CLASS, ""},
+    #endif
     {"release", (PyCFunction)graph_release, METH_NOARGS | METH_CLASS, ""}
+    ''',
+    ready_code='''
+    #if GRAALVM_PYTHON
+    if (GraalPyTestCAPI_Import() < 0) {
+        return NULL;
+    }
+    #endif
     ''',
 )
 
@@ -1119,6 +1160,70 @@ class TestGCNativeReachability(unittest.TestCase):
 
     def tearDown(self):
         GCGraphNode.release()
+
+    @skipIf(not GRAALPY, "Requires GraalPy reference-queue control")
+    def test_collected_referent_does_not_mean_freed_companion(self):
+        class ManagedList(list):
+            pass
+
+        managed = ManagedList()
+        holder = GCGraphNode(managed)
+        managed.append(holder)
+        self.collect_graph()
+        assert_is_weak(get_handle_table_id(managed))
+        referent = weakref.ref(managed)
+
+        holder.suspend_cleanup()
+        try:
+            del managed, holder
+            for _ in range(10):
+                freed = GCGraphNode.collect_and_check()
+                if referent() is None:
+                    break
+            else:
+                self.skipTest("The managed referent was not collected")
+            assert not freed
+        finally:
+            GCGraphNode.resume_cleanup()
+        self.collect_graph()
+
+    def test_restore_native_ownership_after_gc(self):
+        managed = []
+        holder = GCGraphNode(managed)
+        managed.append(holder)
+        self.collect_graph()
+        # Native GC breaks the mixed cycle while Python still keeps it reachable.
+        assert_is_weak(get_handle_table_id(managed))
+
+        # A new native owner must restore a strong referent, even if the companion
+        # was already rooted to preserve the native pointers in the weak cycle.
+        owner = GCGraphNode(managed)
+        owner.hold(0)
+        self.collect_graph()
+        assert_is_strong(get_handle_table_id(managed))
+
+        owner.set(None, None)
+        holder.set(None, None)
+        managed.clear()
+
+    def test_release_last_native_reference_after_gc(self):
+        managed = []
+        holder = GCGraphNode(managed)
+        managed.append(holder)
+        self.collect_graph()
+        assert_is_weak(get_handle_table_id(managed))
+
+        # Drop the final native reference to an already weakened referent. The
+        # managed object must remain usable and acquire native ownership again.
+        holder.set(None, None)
+        self.collect_graph()
+        owner = GCGraphNode(managed)
+        owner.hold(0)
+        self.collect_graph()
+        assert_is_strong(get_handle_table_id(managed))
+        assert managed[0] is holder
+        owner.set(None, None)
+        managed.clear()
 
     def test_transitive_native_root(self):
         # Exercise both allocation orders; the intermediate may precede its root.

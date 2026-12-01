@@ -510,21 +510,8 @@ push_native_references_to_managed(PyObject *op, GraalPyGC_Cycle *cycle)
     /* An empty traversal must replace an earlier snapshot too. Managed
      * objects are not traversed here; their Java references need no refresh. */
     if (cycle->state == GraalPyGC_Cycle_Valid && (cycle->n > 0 || !is_managed(op))) {
-        int dead = 0;
-        // Some managed handles can be already collected if the GC is already cleaning the cycle
-        for (int32_t i = 0; i < cycle->n; i++) {
-            if (points_to_py_handle_space(cycle->items[i])) {
-                GraalPyObject* obj = (GraalPyObject*)pointer_to_stub(cycle->items[i]);
-                if (obj->handle_table_index == 0) {
-                    dead = 1;
-                    break;
-                }
-            }
-        }
-        if (!dead) {
-            if (GraalPyPrivate_Object_ReplicateNativeReferences(op, cycle->items, cycle->n) < 0) {
-                cycle->state = GraalPyGC_Cycle_ReplicationFailed;
-            }
+        if (GraalPyPrivate_Object_ReplicateNativeReferences(op, cycle->items, cycle->n) < 0) {
+            cycle->state = GraalPyGC_Cycle_ReplicationFailed;
         }
     }
 

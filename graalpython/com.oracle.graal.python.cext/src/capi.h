@@ -131,7 +131,10 @@ Py_LOCAL_SYMBOL void GraalPyPrivate_DebugTrace(void);
 
 typedef struct {
     PyObject_HEAD
-    int32_t handle_table_index;
+    union {
+        int32_t i;
+        int64_t ensure_padding; /* ensures 8-byte alignment */
+    } handle_table_index;
 } GraalPyObject;
 
 typedef struct {

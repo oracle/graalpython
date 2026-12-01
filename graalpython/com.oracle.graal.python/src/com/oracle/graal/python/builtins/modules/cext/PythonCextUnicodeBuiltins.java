@@ -115,10 +115,10 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.FromCharPointerNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToPythonStringNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.PySequenceArrayWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.UnicodeObjectNodes.UnicodeAsWideCharNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.AllocateNativeObjectStubNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
@@ -898,19 +898,14 @@ public final class PythonCextUnicodeBuiltins {
             throw PRaiseNode.raiseStatic(null, MemoryError);
         }
         long size = nChars * charSize;
-        if (!PInt.isIntRange(size)) {
-            throw PRaiseNode.raiseStatic(null, MemoryError);
-        }
         // the extra 'charSize' accounts for the NUL char
         long extraSize = size + charSize;
+        if (!PInt.isIntRange(extraSize)) {
+            throw PRaiseNode.raiseStatic(null, MemoryError);
+        }
         PString s = PFactory.createString(PythonLanguage.get(null), null);
         long initialRefCount = FirstToNativeNode.getInitialRefcnt(true, false);
-        long taggedPointer = AllocateNativeObjectStubNode.executeUncached(s, PythonBuiltinClassType.PString, CStructs.GraalPyUnicodeObject, initialRefCount, false, extraSize);
-        s.setNativePointer(taggedPointer);
-        long realPointer = HandlePointerConverter.pointerToStub(taggedPointer);
-        long data = realPointer + CStructs.GraalPyUnicodeObject.size();
-        GraalPyUnicodeObjectUtil.initializeGraalPyUnicodeObject(realPointer, data, nChars, size, charSize, isAscii != 0, GRAALPY_UNICODE_INTERN_STATE_UNDETERMINED, true);
-        return taggedPointer;
+        return NativeCompanions.get().allocateUnicode(s, initialRefCount, nChars, size, charSize, isAscii != 0, extraSize);
     }
 
     @CApiBuiltin(ret = PyObject, args = {Pointer, Py_ssize_t, Int}, call = Ignored, retConversion = PythonToNativeNewRefNode.class, argConversions = {long.class, long.class, int.class})
@@ -1267,7 +1262,7 @@ public final class PythonCextUnicodeBuiltins {
                 TruffleString utf8Str = encodeNativeStringNode.execute(UTF_8, s, T_STRICT);
                 int iLen = utf8Str.byteLength(UTF_8);
                 len = iLen;
-                mem = NativeMemory.malloc(iLen + 1);
+                mem = NativeCompanions.get().allocateUnicodeUtf8(s, (long) iLen + 1);
                 NativeMemory.writeByte(mem + len, (byte) 0);
                 copyToNativeMemoryNode.execute(utf8Str, 0, mem, 0, iLen, UTF_8);
                 writeTruffleStringNode.write(mem, utf8Str, UTF_8);
@@ -1480,7 +1475,8 @@ public final class PythonCextUnicodeBuiltins {
             assert HandlePointerConverter.pointsToPyHandleSpace(taggedPointer);
             long rawPointer = HandlePointerConverter.pointerToStub(taggedPointer);
             long hash = CStructAccess.readLongField(rawPointer, CFields.GraalPyUnicodeObject__hash);
-            long data = NativeMemory.malloc(dataSize);
+            long data;
+            data = NativeCompanions.get().allocateUnicodeData(stringObject, dataSize);
 
             // unicode object may have been interned already
             int interned = GraalPyUnicodeObjectUtil.getInterned(rawPointer);

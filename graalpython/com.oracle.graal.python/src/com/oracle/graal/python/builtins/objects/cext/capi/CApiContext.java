@@ -44,7 +44,6 @@ import static com.oracle.graal.python.PythonLanguage.CONTEXT_INSENSITIVE_SINGLET
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.SystemError;
 import static com.oracle.graal.python.builtins.objects.PythonAbstractObject.UNINITIALIZED;
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.drainReferenceQueueNow;
-import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
 import static com.oracle.graal.python.builtins.objects.object.PythonObject.IMMORTAL_REFCNT;
 import static com.oracle.graal.python.nodes.BuiltinNames.T___GRAALPYTHON__;
@@ -93,6 +92,9 @@ import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.PinnedGraalPyObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
@@ -167,6 +169,12 @@ import com.oracle.truffle.api.strings.TruffleString.CodeRange;
 import sun.misc.Unsafe;
 
 public final class CApiContext {
+
+    /**
+     * CApiContext is initialized at image build time. Freeze the selected GC's capability in the
+     * image; on the JVM and with unsupported image GCs, retain the handle-table implementation.
+     */
+    public static final boolean USE_PINNED_NATIVE_COMPANIONS = NativeImagePinningSupport.USE_PINNED_NATIVE_COMPANIONS;
     private static final TruffleString T_PY_INIT = tsLiteral("PyInit_");
     private static final TruffleString T_PY_INIT_U = tsLiteral("PyInitU_");
     private static final TruffleString T_PY_MOD_EXPORT = tsLiteral("PyModExport_");
@@ -174,7 +182,7 @@ public final class CApiContext {
     private static final TruffleString T_GRAALPY_TEST_CAPI = tsLiteral("_testcapi");
     private static final TruffleString T_GRAALPY_TEST_CAPI_NAME = tsLiteral("__graalpython__._testcapi");
 
-    public static final String LOGGER_CAPI_NAME = "capi";
+    public static final String LOGGER_CAPI_NAME = CApiLoggers.LOGGER_NAME;
 
     private static final CApiTiming TIMING_INVOKE_MODULE_INIT = CApiTiming.create(true, "invokeModuleInit");
     private static final CApiTiming TIMING_INVOKE_CAPI_INIT = CApiTiming.create(true, "invokeCApiInit");
@@ -364,17 +372,26 @@ public final class CApiContext {
     private Thread backgroundGCTaskThread;
     private final ReferenceQueueWatcherTask referenceQueueWatcherTask;
 
+    public final int obRefcntOffset;
+
     public static TruffleLogger getLogger(Class<?> clazz) {
-        return PythonLanguage.getLogger(LOGGER_CAPI_NAME + "." + clazz.getSimpleName());
+        return CApiLoggers.getLogger(clazz);
+    }
+
+    public static String getNativeCompanionBackend() {
+        return USE_PINNED_NATIVE_COMPANIONS ? "pinned" : "handle-table";
     }
 
     public CApiContext(PythonContext context, NativeLibrary library, NativeLibraryLocator locator) {
+        CompilerAsserts.neverPartOfCompilation();
+        LOGGER.config("Native companion backend: " + getNativeCompanionBackend());
         this.context = context;
         this.library = library;
         this.libraryName = locator.getCapiLibrary();
 
         this.nativeCAPISymbols = new NativeFunctionPointer[NativeCAPISymbol.values().length];
         this.nativeLibraryLocator = locator;
+        this.obRefcntOffset = PinnedGraalPyObject.init(context);
 
         // initialize singleton native pointers array
         singletonNativePtrs = new long[CONTEXT_INSENSITIVE_SINGLETONS.length];
@@ -385,7 +402,7 @@ public final class CApiContext {
     }
 
     @TruffleBoundary
-    public static Object asHex(Object ptr) {
+    public static String asHex(Object ptr) {
         if (ptr instanceof Number) {
             return "0x" + Long.toHexString(((Number) ptr).longValue());
         }
@@ -486,10 +503,9 @@ public final class CApiContext {
 
     /**
      * Deallocates all singleton wrappers (in {@link #singletonNativePtrs}) which are immortal and
-     * must therefore be explicitly free'd. This method modifies the
-     * {@link HandleContext#nativeStubLookup stub lookup table} but runs not guest code.
+     * must therefore be explicitly free'd. This releases the companions through the selected backend and does not run guest code.
      */
-    private void freeSingletonNativeWrappers(HandleContext handleContext) {
+    private void freeSingletonNativeWrappers() {
         CompilerAsserts.neverPartOfCompilation();
         // TODO(fa): this should not require the GIL (GR-51314)
         assert getContext().ownsGil();
@@ -499,11 +515,7 @@ public final class CApiContext {
             singletonNativePtrs[i] = PythonObject.NATIVE_POINTER_FREED;
             // It may be that the singleton was never used in native and there is nothing to free.
             if (pointer != PythonObject.UNINITIALIZED) {
-                assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
-                int handleTableIndex = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index);
-                assert CApiTransitions.nativeStubLookupGet(handleContext, pointer, handleTableIndex) instanceof PythonAbstractObject : "immortal objects should not have a weak ref";
-                CApiTransitions.nativeStubLookupRemove(handleContext, handleTableIndex);
-                CApiTransitions.releaseNativeWrapper(pointer);
+                CApiTransitions.releaseNativeWrapper(getContext(), pointer);
             }
         }
     }
@@ -1017,6 +1029,7 @@ public final class CApiContext {
                 boolean prevAllowSideEffects = safepoint.setAllowSideEffects(false);
                 try {
                     CApiContext cApiContext = loadCApi(node, context, name, path, reason);
+                    PinnedGraalPyObject.verifyNativeLayout();
                     assert context.getCApiState() == PythonContext.CApiState.INITIALIZING;
                     initializeThreadStateCurrentForAttachedThreads(context);
                     CApiTransitions.initializeReferenceQueuePolling(context.handleContext);
@@ -1369,14 +1382,14 @@ public final class CApiContext {
                     CApiTransitions.deallocNativeReplacements(context, handleContext);
                 }
                 // The singletons can be freed now
-                freeSingletonNativeWrappers(handleContext);
+                freeSingletonNativeWrappers();
                 // Thread-state singleton fields point to handle-table stubs. Clear those roots
                 // before the generic native stub cleanup below frees the stubs.
                 context.clearNativeThreadStateSingletons();
                 // Now we can clear all native memory that was simply allocated from Java. This
                 // must be done after the singleton wrappers were cleared because they might
                 // also end up in the lookup table and may otherwise be double-freed.
-                CApiTransitions.freeNativeObjectStubs(handleContext);
+                NativeCompanions.get().freeAll(context);
                 CApiTransitions.freeNativeReplacementStructs(context, handleContext);
                 CApiTransitions.freeNativeStorages(handleContext);
                 freeSingletonArrays();

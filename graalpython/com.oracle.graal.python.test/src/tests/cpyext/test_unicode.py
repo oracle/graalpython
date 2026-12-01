@@ -37,6 +37,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 import codecs
+import gc
 import locale
 import re
 import sys
@@ -1218,6 +1219,80 @@ class TestPyUnicode(CPyExtTestCase):
 
 
 class TestUnicodeObject(unittest.TestCase):
+    def test_unicode_new_materialized_string_survives_collection(self):
+        TestUnicodeNewLifetime = CPyExtType(
+            "TestUnicodeNewLifetime",
+            r'''
+            static PyObject *held_unicode = NULL;
+
+            static PyObject* create_unicode(PyObject* self, PyObject* args) {
+                Py_ssize_t length;
+                unsigned int character;
+                int hold = 0;
+                PyObject *callback = Py_None;
+                if (!PyArg_ParseTuple(args, "nI|pO", &length, &character, &hold, &callback)) {
+                    return NULL;
+                }
+                PyObject *result = PyUnicode_New(length, character);
+                if (result == NULL) {
+                    return NULL;
+                }
+                int kind = PyUnicode_KIND(result);
+                void *data = PyUnicode_DATA(result);
+                for (Py_ssize_t i = 0; i < length; i++) {
+                    PyUnicode_WRITE(kind, data, i, character);
+                }
+                if (hold) {
+                    Py_XSETREF(held_unicode, Py_NewRef(result));
+                }
+                if (callback != Py_None) {
+                    PyObject *callback_result = PyObject_CallOneArg(callback, result);
+                    if (callback_result == NULL) {
+                        Py_DECREF(result);
+                        return NULL;
+                    }
+                    Py_DECREF(callback_result);
+                }
+                return result;
+            }
+
+            static PyObject* release_unicode(PyObject* self, PyObject* unused) {
+                Py_CLEAR(held_unicode);
+                Py_RETURN_NONE;
+            }
+            ''',
+            tp_methods='''
+            {"create_unicode", (PyCFunction)create_unicode, METH_VARARGS | METH_STATIC, ""},
+            {"release_unicode", (PyCFunction)release_unicode, METH_NOARGS | METH_STATIC, ""}
+            ''',
+        )
+
+        for character in (0x61, 0xe9, 0x20ac, 0x1f600):
+            for length in (37, 256 * 1024):
+                for hold in (False, True):
+                    for before_return in (False, True):
+                        with self.subTest(character=character, length=length, hold=hold, before_return=before_return):
+                            shared = []
+
+                            def materialize(value):
+                                shared.append(str(value))
+
+                            try:
+                                # A callback can share the native view before RETURN_TO_MANAGED.
+                                original = TestUnicodeNewLifetime.create_unicode(
+                                    length, character, hold, materialize if before_return else None)
+                                if not before_return:
+                                    materialize(original)
+                            finally:
+                                TestUnicodeNewLifetime.release_unicode()
+                            del original
+                            for _ in range(3):
+                                gc.collect()
+                            # Only the shared TruffleString should keep its backing storage alive.
+                            replacements = [TestUnicodeNewLifetime.create_unicode(length, character + 1) for _ in range(4)]
+                            assert shared[0] == chr(character) * length
+                            assert all(value == chr(character + 1) * length for value in replacements)
+
     def test_fromordinal_latin1_cache(self):
         TestOrdinalCache = CPyExtType(
             "TestOrdinalCache",
@@ -1475,6 +1550,135 @@ class TestUnicodeObject(unittest.TestCase):
         assert tester.compact_unicode_as_bytes() == b'hello'
         assert tester.noncompact_unicode_as_bytes(noncompact_unicode) == b'hello'
         assert tester.compact_unicode_as_utf8() == b'hello'
+
+    def test_native_buffer_retention(self):
+        if not (GRAALPYTHON and __graalpython__.is_native):
+            return
+
+        TestNativeBuffers = CPyExtType(
+            "TestNativeBuffers",
+            r'''
+            static PyObject* inspect_unicode_buffers(PyObject *Py_UNUSED(self), PyObject *args) {
+                PyObject *obj;
+                int mode;
+                if (!PyArg_ParseTuple(args, "Oi", &obj, &mode)) {
+                    return NULL;
+                }
+                if (!PyUnicode_Check(obj) || mode < 0 || mode > 3) {
+                    PyErr_SetString(PyExc_TypeError, "expected a Unicode object and a valid mode");
+                    return NULL;
+                }
+
+                void *data = NULL;
+                void *data_again = NULL;
+                const char *utf8 = NULL;
+                const char *utf8_again = NULL;
+                Py_ssize_t utf8_size = 0;
+
+                if (mode == 0 || mode == 2) {
+                    data = PyUnicode_DATA(obj);
+                    data_again = PyUnicode_DATA(obj);
+                }
+                if (mode == 1 || mode == 3 || mode == 2) {
+                    utf8 = PyUnicode_AsUTF8AndSize(obj, &utf8_size);
+                    if (utf8 == NULL) {
+                        return NULL;
+                    }
+                    Py_ssize_t ignored_size;
+                    utf8_again = PyUnicode_AsUTF8AndSize(obj, &ignored_size);
+                    if (utf8_again == NULL) {
+                        return NULL;
+                    }
+                    if (ignored_size != utf8_size) {
+                        PyErr_SetString(PyExc_RuntimeError, "UTF-8 size was not reused");
+                        return NULL;
+                    }
+                }
+                if (mode == 3) {
+                    data = PyUnicode_DATA(obj);
+                    data_again = PyUnicode_DATA(obj);
+                }
+
+                Py_ssize_t data_size = data == NULL ? 0 : PyUnicode_GET_LENGTH(obj) * PyUnicode_KIND(obj);
+                PyObject *data_contents = data == NULL ? Py_NewRef(Py_None) : PyBytes_FromStringAndSize(data, data_size);
+                PyObject *utf8_contents = utf8 == NULL ? Py_NewRef(Py_None) : PyBytes_FromStringAndSize(utf8, utf8_size);
+                if (data_contents == NULL || utf8_contents == NULL) {
+                    Py_XDECREF(data_contents);
+                    Py_XDECREF(utf8_contents);
+                    return NULL;
+                }
+
+                PyObject *result = PyTuple_New(6);
+                if (result == NULL) {
+                    Py_DECREF(data_contents);
+                    Py_DECREF(utf8_contents);
+                    return NULL;
+                }
+                PyTuple_SET_ITEM(result, 0, PyLong_FromVoidPtr(data));
+                PyTuple_SET_ITEM(result, 1, PyLong_FromVoidPtr((void *) utf8));
+                PyTuple_SET_ITEM(result, 2, PyLong_FromVoidPtr(data_again));
+                PyTuple_SET_ITEM(result, 3, PyLong_FromVoidPtr((void *) utf8_again));
+                PyTuple_SET_ITEM(result, 4, data_contents);
+                PyTuple_SET_ITEM(result, 5, utf8_contents);
+                return result;
+            }
+
+            static PyObject *held_unicode;
+
+            static PyObject* create_unicode(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(arg)) {
+                return PyUnicode_FromString("buffer retention: \xc4\x8d");
+            }
+
+            static PyObject* hold_unicode(PyObject *Py_UNUSED(self), PyObject *obj) {
+                if (!PyUnicode_Check(obj)) {
+                    PyErr_SetString(PyExc_TypeError, "expected a Unicode object");
+                    return NULL;
+                }
+                Py_XDECREF(held_unicode);
+                Py_INCREF(obj);
+                held_unicode = obj;
+                Py_RETURN_NONE;
+            }
+
+            static PyObject* release_unicode(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(arg)) {
+                Py_CLEAR(held_unicode);
+                Py_RETURN_NONE;
+            }
+            ''',
+            tp_methods='''
+            {"inspect_unicode_buffers", (PyCFunction)inspect_unicode_buffers, METH_VARARGS, ""},
+            {"create_unicode", (PyCFunction)create_unicode, METH_NOARGS, ""},
+            {"hold_unicode", (PyCFunction)hold_unicode, METH_O, ""},
+            {"release_unicode", (PyCFunction)release_unicode, METH_NOARGS, ""}
+            ''',
+        )
+        tester = TestNativeBuffers()
+
+        for mode in range(4):
+            string = tester.create_unicode()
+            tester.hold_unicode(string)
+            before = tester.inspect_unicode_buffers(string, mode)
+            for _ in range(3):
+                gc.collect()
+            after = tester.inspect_unicode_buffers(string, mode)
+            tester.release_unicode()
+            assert before == after, (mode, before, after)
+
+            data_ptr, utf8_ptr, data_again, utf8_again, data_contents, utf8_contents = before
+            if mode in (0, 2, 3):
+                assert data_ptr != 0
+                assert data_ptr == data_again
+                assert data_contents is not None
+            else:
+                assert data_ptr == 0
+                assert data_contents is None
+            if mode in (1, 2, 3):
+                assert utf8_ptr != 0
+                assert utf8_ptr == utf8_again
+                assert utf8_contents is not None
+            else:
+                assert utf8_ptr == 0
+                assert utf8_contents is None
 
 
 class TestNativeUnicodeSubclass(unittest.TestCase):

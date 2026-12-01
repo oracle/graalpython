@@ -62,7 +62,6 @@ import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.C
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.GC_LOGGER;
 import static com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.NEXT_MASK_UNREACHABLE;
-import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.nodes.BuiltinNames.T_BUILTINS;
@@ -114,13 +113,13 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.GcNativePtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.ToNativeTypeNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateHandleTableReferenceNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.ToNativeTypeNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeCompanionOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.TransformPExceptionToNativeCachedNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToJavaNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtToNativeNode;
@@ -1185,9 +1184,14 @@ public final class PythonCextBuiltins {
                 oldReferents = nativeSequenceStorage.getReplicatedNativeReferences();
             }
             // Resolve the contiguous native pointer array before publishing the snapshot.
-            CStructAccess.ReadObjectNode readObjectNode = CStructAccess.ReadObjectNode.getUncached();
             for (int i = 0; i < n; i++) {
-                referents[i] = readObjectNode.read(itemsPointer, (long) i * NativeMemory.POINTER_SIZE);
+                long referentPointer = readPtrArrayElement(itemsPointer, i);
+                referents[i] = GcNativePtrToPythonNode.executeUncached(referentPointer);
+                if (referents[i] == null) {
+                    // The managed referent was collected while the native GC was processing the cycle.
+                    java.lang.ref.Reference.reachabilityFence(oldReferents);
+                    return 0;
+                }
             }
 
             // Publish only a complete snapshot. On failure the previous graph must stay alive.
@@ -1272,14 +1276,6 @@ public final class PythonCextBuiltins {
             // PyObject *op = FROM_GC(gc)
             long op = gc + CStructs.PyGC_Head.size();
 
-            if (HandlePointerConverter.pointsToPyHandleSpace(op)) {
-                int hti = readIntField(HandlePointerConverter.pointerToStub(op), CFields.GraalPyObject__handle_table_index);
-                UpdateHandleTableReferenceNode.clearStrongRefButKeepInGCListUncached(handleContext, op, hti);
-            } else {
-                // TODO(fa): investigate if that case is valid and necessary
-                throw CompilerDirectives.shouldNotReachHere();
-            }
-
             // next = GC_NEXT(gc)
             long gcUntagged = HandlePointerConverter.pointerToStub(gc);
             long nextTaggedWithMask = readLongField(gcUntagged, CFields.PyGC_Head___gc_next);
@@ -1299,6 +1295,18 @@ public final class PythonCextBuiltins {
              */
             writeLongField(gcUntagged, CFields.PyGC_Head___gc_next, 0);
             writeLongField(gcUntagged, CFields.PyGC_Head___gc_prev, 0);
+
+            /*
+             * Now, make the link to the managed object weak. This may cause that the managed
+             * object immediately dies and the native companion will be deallocated. Therefore,
+             * after this operation, we must not access the native companion anymore.
+             */
+            if (HandlePointerConverter.pointsToPyHandleSpace(op)) {
+                UpdateNativeCompanionOwnershipNode.weakenForGCUncached(handleContext, op);
+            } else {
+                // TODO(fa): investigate if that case is valid and necessary
+                throw CompilerDirectives.shouldNotReachHere();
+            }
 
             gc = next;
         }

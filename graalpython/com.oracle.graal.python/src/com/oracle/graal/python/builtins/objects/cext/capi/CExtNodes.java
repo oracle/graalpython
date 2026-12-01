@@ -98,7 +98,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateStrongRefNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.UpdateNativeOwnershipNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.TransformExceptionFromNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.TransformPExceptionToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
@@ -832,7 +832,7 @@ public abstract class CExtNodes {
                         @Cached CApiTransitions.NativeToPythonInternalNode toPythonNode,
                         @Cached InlinedBranchProfile isWrapperProfile,
                         @Cached InlinedBranchProfile isSpecialSingletonProfile,
-                        @Cached UpdateStrongRefNode updateRefNode) {
+                        @Cached UpdateNativeOwnershipNode updateRefNode) {
             if (pointer == NULLPTR) {
                 return;
             }
@@ -855,7 +855,7 @@ public abstract class CExtNodes {
             } else if (object instanceof PythonObject pythonObject) {
                 // Managed Python objects keep their reference count in the wrapper.
                 isWrapperProfile.enter(inliningTarget);
-                updateRefNode.execute(inliningTarget, pythonObject, pythonObject.decRef());
+                updateRefNode.onRefCountChanged(inliningTarget, pythonObject, pythonObject.decRef());
             } else {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw CompilerDirectives.shouldNotReachHere("unexpected object for decref: " + object);

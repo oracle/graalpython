@@ -25,6 +25,7 @@
  */
 package com.oracle.graal.python.builtins.objects.object;
 
+import static com.oracle.graal.python.builtins.objects.cext.capi.CApiContext.USE_PINNED_NATIVE_COMPANIONS;
 import static com.oracle.graal.python.nodes.truffle.TruffleStringMigrationHelpers.assertNoJavaString;
 
 import java.util.ArrayList;
@@ -33,7 +34,9 @@ import java.util.List;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.PinnedGraalPyObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeCompanions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
@@ -93,7 +96,34 @@ public class PythonObject extends PythonAbstractObject {
     private Object pythonClass;
 
     private long nativePointer = UNINITIALIZED;
-    public PythonObjectReference ref;
+    /**
+     * Either a pinned companion or the reference managing an off-heap companion's lifetime.
+     * Full replacement structures use PythonObjectReference on both backends.
+     */
+    private Object nativeCompanion;
+
+    public final PythonObjectReference getNativeObjectReference() {
+        // Full off-heap replacements also use references when pinned companions are enabled.
+        assert !USE_PINNED_NATIVE_COMPANIONS || !HandlePointerConverter.pointsToPyHandleSpace(nativePointer);
+        return (PythonObjectReference) nativeCompanion;
+    }
+
+    public final void attachNativeObjectReference(PythonObjectReference reference) {
+        // An off-heap replacement can be unlinked and later registered again.
+        assert nativeCompanion == null || nativeCompanion instanceof PythonObjectReference;
+        assert reference != null;
+        nativeCompanion = reference;
+    }
+
+    public final PinnedGraalPyObject getNativeCompanion() {
+        assert USE_PINNED_NATIVE_COMPANIONS;
+        return (PinnedGraalPyObject) nativeCompanion;
+    }
+
+    public final void attachNativeCompanion(PinnedGraalPyObject companion) {
+        assert nativeCompanion == null && companion != null;
+        nativeCompanion = companion;
+    }
 
     @SuppressWarnings("this-escape") // escapes in the assertion
     public PythonObject(Object pythonClass, Shape instanceShape) {
@@ -222,9 +252,11 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
+        assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount);
         assert refCount >= MANAGED_REFCNT : "invalid refcnt " + refCount + " during incRef in " + Long.toHexString(nativePointer);
         if (refCount != IMMORTAL_REFCNT) {
             CApiTransitions.writeNativeRefCount(pointer, refCount + 1);
+            assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount + 1);
             return refCount + 1;
         }
         return IMMORTAL_REFCNT;
@@ -234,10 +266,12 @@ public class PythonObject extends PythonAbstractObject {
         assert isNative();
         long pointer = HandlePointerConverter.pointerToStub(nativePointer);
         long refCount = CApiTransitions.readNativeRefCount(pointer);
+        assert NativeCompanions.get().verifyRefcount(getNativePointer(), refCount);
         if (refCount != IMMORTAL_REFCNT) {
             long updatedRefCount = refCount - 1;
             CApiTransitions.writeNativeRefCount(pointer, updatedRefCount);
             assert updatedRefCount >= MANAGED_REFCNT : "invalid refcnt " + updatedRefCount + " during decRef in " + Long.toHexString(nativePointer);
+            assert NativeCompanions.get().verifyRefcount(getNativePointer(), updatedRefCount);
             return updatedRefCount;
         }
         return refCount;
