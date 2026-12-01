@@ -299,6 +299,7 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
             mod.setAttribute(tsLiteral("storage_to_native"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("dump_heap"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("is_native_object"), PNone.NO_VALUE);
+            mod.setAttribute(tsLiteral("get_native_companion_backend"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("get_handle_table_id"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("is_strong_handle_table_ref"), PNone.NO_VALUE);
             mod.setAttribute(tsLiteral("has_id_reference"), PNone.NO_VALUE);
@@ -1387,6 +1388,16 @@ public final class GraalPythonModuleBuiltins extends PythonBuiltins {
             return false;
         }
 
+    }
+
+    @Builtin(name = "get_native_companion_backend", minNumOfPositionalArgs = 0)
+    @GenerateNodeFactory
+    abstract static class GetNativeCompanionBackend extends PythonBuiltinNode {
+        @Specialization
+        @TruffleBoundary
+        static TruffleString getBackend() {
+            return toTruffleStringUncached(CApiContext.getNativeCompanionBackend());
+        }
     }
 
     @Builtin(name = "get_handle_table_id", minNumOfPositionalArgs = 1)

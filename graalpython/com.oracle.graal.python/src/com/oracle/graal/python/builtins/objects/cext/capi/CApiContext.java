@@ -378,7 +378,13 @@ public final class CApiContext {
         return CApiLoggers.getLogger(clazz);
     }
 
+    public static String getNativeCompanionBackend() {
+        return USE_PINNED_NATIVE_COMPANIONS ? "pinned" : "handle-table";
+    }
+
     public CApiContext(PythonContext context, NativeLibrary library, NativeLibraryLocator locator) {
+        CompilerAsserts.neverPartOfCompilation();
+        LOGGER.config("Native companion backend: " + getNativeCompanionBackend());
         this.context = context;
         this.library = library;
         this.libraryName = locator.getCapiLibrary();
