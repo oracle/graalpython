@@ -1409,27 +1409,36 @@ def get_bool_env(name: str):
 
 def main_extract_test_timings(args):
     """
-    Fetches a test log from the given URL, extracts per-file test timings, and writes the output as JSON.
+    Fetches a test log or JSON report, extracts per-file test timings, and writes the output as JSON.
     """
-
-    # Download the log file
     with urllib.request.urlopen(args.url) as response:
         log_content = response.read().decode("utf-8", errors="replace")
 
-    pattern = re.compile(
-        r"^(?P<path>[^\s:]+)::\S+ +\.\.\. (?:ok|FAIL|ERROR|SKIPPED|expected failure|unexpected success|\S+) \((?P<time>[\d.]+)s\)",
-        re.MULTILINE,
-    )
-
-    timings = {}
-    for match in pattern.finditer(log_content):
-        raw_path = match.group("path").replace("\\", "/")
-        t = float(match.group("time"))
-        timings.setdefault(raw_path, 0.0)
-        timings[raw_path] += t
+    timings = extract_test_timings(log_content)
 
     with open(args.output, "w", encoding="utf-8") as f:
         json.dump(timings, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
+def extract_test_timings(log_content):
+    try:
+        report = json.loads(log_content)
+    except json.JSONDecodeError:
+        pattern = re.compile(
+            r"^(?:\[worker-\d+\] )?(?P<path>[^\s:]+)::\S+ +\.\.\. (?:ok|FAIL|ERROR|SKIPPED|expected failure|unexpected success|\S+) \((?P<time>[\d.]+)s\)",
+            re.MULTILINE,
+        )
+        results = ((match.group("path"), float(match.group("time"))) for match in pattern.finditer(log_content))
+    else:
+        results = ((result["name"].split("::", 1)[0], result["duration"]) for result in report)
+
+    timings = defaultdict(float)
+    for path, duration in results:
+        timings[path.replace("\\", "/")] += duration
+    if not timings:
+        raise ValueError("No test timings found; expected a test log or a JSON test report")
+    return {path: round(duration, 2) for path, duration in timings.items()}
 
 
 def main():
@@ -1568,10 +1577,10 @@ def main():
     # extract-test-timings command declaration
     extract_parser = subparsers.add_parser(
         "extract-test-timings",
-        help="Extract per-file test timings from a test log URL and write them as JSON"
+        help="Extract per-file test timings from a test log or JSON report URL and write them as JSON"
     )
     extract_parser.add_argument(
-        "url", help="URL of the test log file"
+        "url", help="URL of the test log or JSON report"
     )
     extract_parser.add_argument(
         "output", help="Output JSON file for per-file timings"

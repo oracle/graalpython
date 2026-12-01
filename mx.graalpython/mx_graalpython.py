@@ -129,16 +129,31 @@ SANDBOXED_OPTIONS = [
     '--python.UnicodeCharacterDatabaseNativeFallback=false',
 ]
 
+# These tests spend most of their time in child interpreters and are covered
+# by the regular JVM unittest gate.
 SUBPROCESS_HEAVY_TESTS = [
     'test_entropy_subprocess',
-    'test_repl',
     'test_reparse',
+    'test_repl',
+    'test_startup',
     'test_venv',
+]
+
+MULTI_CONTEXT_EXCLUDED_TESTS = [
+    *SUBPROCESS_HEAVY_TESTS,
     'test_patched_pip',
     'test_wheel',
-    'test_startup',
     'cpyext/test_shutdown',
     'cpyext/test_fatal_exit',
+]
+
+# These additional tests also launch child interpreters without the storage option.
+ARROW_STORAGE_EXCLUDED_TESTS = [
+    *SUBPROCESS_HEAVY_TESTS,
+    'test_cmd_line',
+    'test_optimization',
+    'test_pip_audit_hook',
+    'test_subprocess',
 ]
 
 # Allows disabling rebuild for some mx commands such as graalpytest
@@ -2108,7 +2123,7 @@ def graalpython_gate_runner(_, tasks):
                 graalpy,
                 args=args,
                 parallel=0,
-                exclude=SUBPROCESS_HEAVY_TESTS,
+                exclude=MULTI_CONTEXT_EXCLUDED_TESTS,
                 env=env,
                 nonZeroIsFatal=nonZeroIsFatal,
                 report=report(),
@@ -2118,7 +2133,7 @@ def graalpython_gate_runner(_, tasks):
                 graalpy,
                 args=[*args, "-multi-context"],
                 parallel=0,
-                exclude=SUBPROCESS_HEAVY_TESTS,
+                exclude=MULTI_CONTEXT_EXCLUDED_TESTS,
                 env=env,
                 nonZeroIsFatal=nonZeroIsFatal,
                 report=report(),
@@ -2131,7 +2146,7 @@ def graalpython_gate_runner(_, tasks):
                 graalpy_standalone_jvm(),
                 args=["-repeated-run", "-multi-context"],
                 parallel=0,
-                exclude=SUBPROCESS_HEAVY_TESTS,
+                exclude=MULTI_CONTEXT_EXCLUDED_TESTS,
                 nonZeroIsFatal=nonZeroIsFatal,
                 report=report(),
             )
@@ -2142,7 +2157,14 @@ def graalpython_gate_runner(_, tasks):
 
     with Task('GraalPython with Arrow Storage Strategy', tasks, tags=[GraalPythonTags.unittest_arrow]) as task:
         if task:
-            run_python_unittests(graalpy_standalone_jvm(), args=["--python.UseNativePrimitiveStorageStrategy"], report=report(), nonZeroIsFatal=nonZeroIsFatal)
+            run_python_unittests(
+                graalpy_standalone_jvm(),
+                args=["--python.UseNativePrimitiveStorageStrategy"],
+                parallel=6,
+                exclude=ARROW_STORAGE_EXCLUDED_TESTS,
+                report=report(),
+                nonZeroIsFatal=nonZeroIsFatal,
+            )
 
     with Task('GraalPython standalone module tests', tasks, tags=[GraalPythonTags.unittest_standalone]) as task:
         if task:

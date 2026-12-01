@@ -87,6 +87,9 @@ def run_in_graalpy_subprocess(test):
         test_file = test.__globals__["__file__"]
         test_id = f"{test.__module__}.{test_name}" if "." in test_name else test_name
         runner = os.path.join(os.path.dirname(os.path.dirname(__file__)), "runner.py")
+        storage_args = []
+        if getattr(__graalpython__, "using_native_primitive_storage_strategy", False):
+            storage_args.append("--python.UseNativePrimitiveStorageStrategy")
         proc = subprocess.run(
             [
                 sys.executable,
@@ -94,6 +97,7 @@ def run_in_graalpy_subprocess(test):
                 "--vm.Dtruffle.DetailedAssertions=true",
                 "--experimental-options=true",
                 "--python.EnableDebuggingBuiltins",
+                *storage_args,
                 runner,
                 "run",
                 f"{test_file}::{test_id}",
