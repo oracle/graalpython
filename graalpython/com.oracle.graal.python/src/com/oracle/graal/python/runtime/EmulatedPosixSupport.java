@@ -2824,8 +2824,12 @@ public final class EmulatedPosixSupport extends PosixResources {
 
         @Override
         public int read(ByteBuffer dst) {
+            if (cur >= data.length) {
+                return -1;
+            }
             int nread = Math.min(dst.remaining(), data.length - cur);
             dst.put(data, cur, nread);
+            cur += nread;
             return nread;
         }
 
@@ -2833,6 +2837,7 @@ public final class EmulatedPosixSupport extends PosixResources {
         public int write(ByteBuffer src) {
             int nwrite = Math.min(src.remaining(), data.length - cur);
             src.get(data, cur, nwrite);
+            cur += nwrite;
             return nwrite;
         }
 
@@ -2901,6 +2906,9 @@ public final class EmulatedPosixSupport extends PosixResources {
             options.add(StandardOpenOption.READ);
         }
         if ((prot & PROT_WRITE.value) != 0) {
+            // Writable mappings are also readable on the supported platforms (and mmap requires a
+            // file descriptor open for reading anyway), so that e.g. mmap.move() can read them.
+            options.add(StandardOpenOption.READ);
             options.add(StandardOpenOption.WRITE);
         }
         if ((prot & PROT_EXEC.value) != 0) {
@@ -2949,9 +2957,21 @@ public final class EmulatedPosixSupport extends PosixResources {
 
     private static int readBytes(MMapHandle handle, long index, ByteBuffer readingBuffer) throws PosixException {
         try {
-            handle.channel.position(index + handle.offset);
-            return handle.channel.read(readingBuffer);
-        } catch (IOException e) {
+            SeekableByteChannel channel = handle.channel;
+            channel.position(index + handle.offset);
+            // A channel may transfer fewer bytes than requested: keep reading until the buffer is
+            // full, the end of the channel is reached, or no progress is made.
+            int total = 0;
+            while (readingBuffer.hasRemaining()) {
+                int n = channel.read(readingBuffer);
+                if (n <= 0) {
+                    break;
+                }
+                total += n;
+            }
+            return total;
+        } catch (Exception e) {
+            // Catching generic Exception to also cover NonReadableChannelException
             throw posixException(OSErrorEnum.fromException(e));
         }
     }
@@ -2963,16 +2983,23 @@ public final class EmulatedPosixSupport extends PosixResources {
             throw posixException(OSErrorEnum.EACCES);
         }
         MMapHandle handle = (MMapHandle) mmap;
+        ByteBuffer buffer = ByteBuffer.wrap(bytes, 0, length);
         try {
             SeekableByteChannel channel = handle.channel;
             channel.position(handle.offset + index);
-            int written = channel.write(ByteBuffer.wrap(bytes, 0, length));
-            if (written != length) {
-                throw posixException(OSErrorEnum.EIO);
+            // A channel may transfer fewer bytes than requested: retry with the remaining bytes
+            // until everything is written or no progress is made.
+            while (buffer.hasRemaining()) {
+                if (channel.write(buffer) <= 0) {
+                    break;
+                }
             }
         } catch (Exception e) {
             // Catching generic Exception to also cover NonWritableChannelException
             throw posixException(OSErrorEnum.fromException(e));
+        }
+        if (buffer.hasRemaining()) {
+            throw posixException(OSErrorEnum.EIO);
         }
     }
 

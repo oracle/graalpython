@@ -309,3 +309,58 @@ def test_move_readonly():
                 else:
                     assert False, "move on a readonly mmap should raise TypeError"
                 assert m[:] == b"abcdef"
+
+
+def test_move_positional_only():
+    m = mmap.mmap(-1, 6)
+    m[:] = b"abcdef"
+    try:
+        m.move(dest=1, src=0, count=4)
+    except TypeError:
+        pass
+    else:
+        assert False, "move should not accept keyword arguments"
+    assert m[:] == b"abcdef"
+    m.close()
+
+
+def test_move_closed_checked_before_arguments():
+    # CPython 3.13 checks the mapping before parsing the arguments (3.14+ converts them first)
+    m = mmap.mmap(-1, 6)
+    m.close()
+    try:
+        m.move(None, 0, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "move on a closed mmap should raise ValueError before converting the arguments"
+
+
+def test_move_closed_by_index():
+    m = mmap.mmap(-1, 6)
+
+    class CloseOnIndex:
+        def __index__(self):
+            m.close()
+            return 0
+
+    try:
+        m.move(CloseOnIndex(), 1, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "move should raise ValueError when __index__ closes the mmap"
+
+
+@unittest.skipUnless(hasattr(mmap, "PROT_WRITE"), "requires mmap.PROT_WRITE")
+def test_move_write_only_mapping():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "move_write_only")
+        with open(path, "wb") as f:
+            f.write(b"abcdef")
+        with open(path, "r+b") as f:
+            with mmap.mmap(f.fileno(), 6, prot=mmap.PROT_WRITE) as m:
+                m.move(1, 0, 4)
+                m.flush()
+        with open(path, "rb") as f:
+            assert f.read() == b"aabcdf"

@@ -94,7 +94,6 @@ import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.FindNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.FlushNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.MMapNodeClinicProviderGen;
-import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.MoveNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.SeekNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.mmap.MMapBuiltinsClinicProviders.WriteNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.range.RangeNodes.LenOfRangeNode;
@@ -127,6 +126,7 @@ import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonClinicBuiltinNode;
+import com.oracle.graal.python.nodes.function.builtins.PythonQuaternaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonQuaternaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonTernaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
@@ -834,34 +834,35 @@ public final class MMapBuiltins extends PythonBuiltins {
         }
     }
 
-    @Builtin(name = "move", minNumOfPositionalArgs = 4, parameterNames = {"$self", "dest", "src", "count"})
-    @ArgumentClinic(name = "dest", conversion = ClinicConversion.LongIndex)
-    @ArgumentClinic(name = "src", conversion = ClinicConversion.LongIndex)
-    @ArgumentClinic(name = "count", conversion = ClinicConversion.LongIndex)
+    @Builtin(name = "move", minNumOfPositionalArgs = 4, numOfPositionalOnlyArgs = 4, parameterNames = {"$self", "dest", "src", "count"})
     @GenerateNodeFactory
-    abstract static class MoveNode extends PythonQuaternaryClinicBuiltinNode {
+    abstract static class MoveNode extends PythonQuaternaryBuiltinNode {
         private static final int BUFFER_SIZE = 64 * 1024;
 
-        @Override
-        protected ArgumentClinicProvider getArgumentClinic() {
-            return MoveNodeClinicProviderGen.INSTANCE;
-        }
-
         @Specialization
-        static Object move(VirtualFrame frame, PMMap self, long dest, long src, long count,
+        static Object move(VirtualFrame frame, PMMap self, Object destObj, Object srcObj, Object countObj,
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
+                        @Cached LongIndexConverterNode indexConverter,
                         @Cached PConstructAndRaiseNode.Lazy constructAndRaiseNode,
                         @Cached PRaiseNode raiseNode) {
+            // Like CPython: check validity before converting the arguments, and again after the
+            // conversion, because __index__ can run arbitrary code that closes the mapping.
             if (self.isClosed()) {
                 throw raiseNode.raise(inliningTarget, ValueError, MMAP_CLOSED_OR_INVALID);
             }
+            long dest = indexConverter.executeLong(frame, destObj);
+            long src = indexConverter.executeLong(frame, srcObj);
+            long count = indexConverter.executeLong(frame, countObj);
             if (!self.isWriteable()) {
                 throw raiseNode.raise(inliningTarget, TypeError, MMAP_CANNOT_MODIFY_READONLY_MEMORY);
             }
             long len = self.getLength();
             if (dest < 0 || src < 0 || count < 0 || len - dest < count || len - src < count) {
                 throw raiseNode.raise(inliningTarget, ValueError, MMAP_MOVE_OUT_OF_RANGE);
+            }
+            if (self.isClosed()) {
+                throw raiseNode.raise(inliningTarget, ValueError, MMAP_CLOSED_OR_INVALID);
             }
             if (count == 0 || dest == src) {
                 return PNone.NONE;
