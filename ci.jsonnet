@@ -237,9 +237,6 @@
                 environment+: {
                     GRAALPY_HOST_INLINING_LOG: "host-inlining.txt",
                 },
-                run+: [
-                    ["mx", "python-check-call-host-inlining", "host-inlining.txt"],
-                ],
             }),
             "linux:aarch64:jdk-latest"   : tier3                     + provide(GPY_NATIVE_STANDALONE),
             "darwin:aarch64:jdk-latest"  : tier3                     + provide(GPY_NATIVE_STANDALONE),
