@@ -4385,7 +4385,6 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         private static void copyItemsToArray(Node inliningTarget, SequenceStorage source, int sourceOffset, Object[] destination, int destinationOffset, int length,
                         SequenceStorageNodes.GetItemScalarNode getItemNode) {
-            CompilerAsserts.partialEvaluationConstant(sourceOffset);
             CompilerAsserts.partialEvaluationConstant(destinationOffset);
             CompilerAsserts.partialEvaluationConstant(length);
             for (int i = 0; i < length; i++) {
