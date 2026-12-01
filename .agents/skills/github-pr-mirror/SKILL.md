@@ -123,7 +123,7 @@ If pre-commit modified files, review the diff and create a new follow-up commit 
 git status --short
 git diff
 git add <changed-files>
-git commit -m "[GR-<ID>] Apply pre-commit fixes for GitHub PR#<PR_NUMBER>"
+git commit -m "Apply pre-commit fixes for GitHub PR#<PR_NUMBER>"
 ```
 
 Only commit mechanical pre-commit output here. If pre-commit reveals non-mechanical problems, fix them in a separate follow-up commit when trivial; otherwise stop and ask the user.
