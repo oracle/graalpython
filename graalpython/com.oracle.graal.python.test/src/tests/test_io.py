@@ -353,6 +353,14 @@ sys.stdout = StdoutAtShutdown()
         s.write('ab')
         self.assertEqual('heabo', s.getvalue())
 
+    def test_stringio_universal_line_endings_without_translation(self):
+        with _io.StringIO("\U0001f642\0\n\u03b2\r\u03b3\r\nlast", newline="") as stream:
+            self.assertEqual(["\U0001f642\0\n", "\u03b2\r", "\u03b3\r\n", "last"], stream.readlines())
+
+        with _io.StringIO("x\r\n\r", newline="") as stream:
+            self.assertEqual("x\r", stream.readline(2))
+            self.assertEqual(["\n", "\r"], list(stream))
+
     def test_stringio_validates_newline_before_initial_value(self):
         self.assertRaises(ValueError, _io.StringIO, b'', 'x')
         self.assertRaises(ValueError, _io.StringIO, 1, 'x')
@@ -370,12 +378,12 @@ sys.stdout = StdoutAtShutdown()
         d.decode("\n")
         self.assertEqual(('\n', '\r\n'), d.newlines)
 
-    def test_find_non_universal_line_ending(self):
+    def test_find_crlf_across_chunks(self):
         import io
 
         class MockRawIO(io.RawIOBase):
             def __init__(self):
-                self.src = [b'ab\r', b'\ncd']
+                self.src = [b'a', b'b\r', b'\ncd']
 
             def readable(self):
                 return True
@@ -383,8 +391,9 @@ sys.stdout = StdoutAtShutdown()
             def read(self, n=None):
                 return self.src.pop(0) if self.src else b''
 
-        t = _io.TextIOWrapper(MockRawIO(), newline="\r\n")
-        self.assertEqual(["ab\r\n", "cd"], t.readlines())
+        for newline in ("\r\n", ""):
+            with self.subTest(newline=newline), _io.TextIOWrapper(MockRawIO(), newline=newline) as stream:
+                self.assertEqual(["ab\r\n", "cd"], stream.readlines())
 
     @unittest.skipIf(sys.platform != "win32", "Windows-only test")
     def test_crlf_default_on_win32(self):

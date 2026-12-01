@@ -220,6 +220,7 @@ MICRO_BENCHMARKS = {
 
 # Focused microbenchmarks run weekly in CI.
 MICRO_BENCHMARKS_EXTENDED = {
+    'stringio-universal-newlines': ITER_10 + ['32_768'],
     'virtualize-in-try-catch-oom': ITER_10,
 }
 
