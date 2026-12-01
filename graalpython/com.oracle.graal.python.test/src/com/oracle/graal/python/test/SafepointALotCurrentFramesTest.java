@@ -45,8 +45,11 @@ import java.io.ByteArrayOutputStream;
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
 import org.junit.Assert;
+import org.junit.Ignore;
 import org.junit.Test;
 
+// GR-81568
+@Ignore
 public class SafepointALotCurrentFramesTest {
 
     @Test

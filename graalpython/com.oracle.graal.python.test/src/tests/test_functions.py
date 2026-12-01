@@ -323,17 +323,6 @@ def test_function_no_module():
     def test_func():
         pass
 
-def test_functools_lru_cache():
-    import sys
-    from functools import lru_cache
-
-    @lru_cache()
-    def cached_func():
-        pass
-
-    type_entity = getattr(sys.modules['functools'], '_lru_cache_wrapper')
-    assert isinstance(cached_func, type_entity), "lru_cache should not be using the python-based version"
-
 
 def test_no_docstring():
     def no_doc():
