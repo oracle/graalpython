@@ -64,6 +64,7 @@ import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___CLASS__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___FIRSTLINENO__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___STATIC_ATTRIBUTES__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___TYPE_PARAMS__;
+import static com.oracle.graal.python.util.PythonUtils.EMPTY_TRUFFLESTRING_ARRAY;
 import static com.oracle.graal.python.util.PythonUtils.codePointsToTruffleString;
 import static com.oracle.graal.python.util.PythonUtils.shouldInternConstant;
 import static com.oracle.graal.python.util.PythonUtils.toInternedTruffleStringUncached;
@@ -5465,7 +5466,7 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
 
             //@formatter:off
             // attributes needs to be converted into truffle strings
-            TruffleString[] tsAttrs = new TruffleString[attrsLen];
+            TruffleString[] tsAttrs = (attrsLen == 0) ? EMPTY_TRUFFLESTRING_ARRAY : new TruffleString[attrsLen];
             for (int i = 0; i < attrsLen; i++) {
                 tsAttrs[i] = toInternedTruffleStringUncached(kwdAttrs[i]);
             }
