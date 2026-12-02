@@ -48,6 +48,8 @@ import java.util.Locale;
 public class Utils {
     public static final boolean IS_WINDOWS = System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows");
     public static final boolean SUPPORTS_PANAMA = Runtime.version().feature() >= 22;
+    // Native-module isolation does not support Mach-O libraries.
+    public static final boolean SUPPORTS_NATIVE_MODULE_ISOLATION = !System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac");
 
     public static String getThreadDump() {
         ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();

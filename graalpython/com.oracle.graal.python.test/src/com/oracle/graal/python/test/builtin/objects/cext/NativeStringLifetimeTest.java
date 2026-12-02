@@ -40,6 +40,8 @@
  */
 package com.oracle.graal.python.test.builtin.objects.cext;
 
+import static com.oracle.graal.python.test.integration.Utils.SUPPORTS_NATIVE_MODULE_ISOLATION;
+import static com.oracle.graal.python.test.integration.Utils.SUPPORTS_PANAMA;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -78,7 +80,8 @@ public class NativeStringLifetimeTest {
     @Test
     @SuppressWarnings("try")
     public void materializedUnicodeOutlivesContext() {
-        Assume.assumeFalse("Native-module isolation does not support Mach-O libraries", PythonTests.isMacOS());
+        Assume.assumeTrue("Requires native-module isolation", SUPPORTS_NATIVE_MODULE_ISOLATION);
+        Assume.assumeTrue("Requires JEP 454 support for the C API", SUPPORTS_PANAMA);
         List<TruffleString> retained = new ArrayList<>();
         List<String> expected = new ArrayList<>();
         PythonTests.enterContext(Map.of("python.IsolateNativeModules", "true"), new String[0]);
