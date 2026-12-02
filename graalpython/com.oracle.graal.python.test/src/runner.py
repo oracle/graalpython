@@ -605,7 +605,11 @@ class ParallelTestRunner(TestRunner):
         else:
             per_file_suites, unpartitioned = partition_list(
                 suites,
-                lambda suite: suite.test_file.config.new_worker_per_file or suite.test_file.test_config.subprocess_args,
+                lambda suite: (
+                    suite.test_file.config.new_worker_per_file
+                    or suite.test_file.test_config.new_worker_per_file
+                    or suite.test_file.test_config.subprocess_args
+                ),
             )
         partitions = [suite.collected_tests for suite in per_file_suites]
 
@@ -944,6 +948,7 @@ class TestFileConfig:
     serial: bool | None = None
     partial_splits: bool | None = None
     per_test_timeout: float | None = None
+    new_worker_per_file: bool = False
     subprocess_args: tuple[str, ...] = ()
     exclude: bool = False
 
@@ -957,6 +962,7 @@ class TestFileConfig:
             serial=config.get('serial', cls.serial),
             partial_splits=config.get('partial_splits_individual_tests', cls.partial_splits),
             per_test_timeout=config.get('per_test_timeout', cls.per_test_timeout),
+            new_worker_per_file=config.get('new_worker_per_file', cls.new_worker_per_file),
             subprocess_args=subprocess_args,
             exclude=platform_keys_match(config.get('exclude_on', ())),
         )
@@ -966,6 +972,7 @@ class TestFileConfig:
             serial=(self.serial if other.serial is None else other.serial),
             partial_splits=(self.partial_splits if other.partial_splits is None else other.partial_splits),
             per_test_timeout=(self.per_test_timeout if other.per_test_timeout is None else other.per_test_timeout),
+            new_worker_per_file=self.new_worker_per_file or other.new_worker_per_file,
             subprocess_args=self.subprocess_args + other.subprocess_args,
             exclude=self.exclude or other.exclude,
         )

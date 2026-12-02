@@ -2,6 +2,13 @@
 run_top_level_functions = true
 
 [[test_rules]]
+selector = ["test_graalpy_opts.py"]
+# These tests assert uninstrumented bytecode. Calls to sys.settrace or
+# sys.setprofile in other tests can leave instrumentation enabled for the
+# lifetime of a worker, even after the callback is cleared.
+new_worker_per_file = true
+
+[[test_rules]]
 selector = [
   "standalone/test_standalone.py"]
 per_test_timeout = 2400
