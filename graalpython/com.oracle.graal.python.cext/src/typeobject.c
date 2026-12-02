@@ -1285,7 +1285,11 @@ type_name(PyTypeObject *type, void *context)
         return Py_NewRef(et->ht_name);
     }
     else {
+#if 0 // GraalPy change
         return PyUnicode_FromString(_PyType_Name(type));
+#endif // GraalPy change
+        // GraalPy change: create native names and reuse managed names in one upcall.
+        return GraalPyPrivate_Type_GetName(type, 0);
     }
 }
 
@@ -1297,7 +1301,11 @@ type_qualname(PyTypeObject *type, void *context)
         return Py_NewRef(et->ht_qualname);
     }
     else {
+#if 0 // GraalPy change
         return PyUnicode_FromString(_PyType_Name(type));
+#endif // GraalPy change
+        // GraalPy change: create native names and reuse managed names in one upcall.
+        return GraalPyPrivate_Type_GetName(type, 1);
     }
 }
 
@@ -1355,19 +1363,13 @@ type_set_qualname(PyTypeObject *type, PyObject *value, void *context)
 static PyObject *
 type_module(PyTypeObject *type)
 {
+#if 0 // GraalPy change
     PyObject *mod;
     if (type->tp_flags & Py_TPFLAGS_HEAPTYPE) {
         PyObject *dict = lookup_tp_dict(type);
-        // GraalPy change: avoid _Py_ID
-        mod = _PyDict_GetItemIdWithError(dict, &PyId___module__);
-        if (mod == NULL) {
-            if (PyErr_Occurred()) {
-                return NULL;
-            }
+        if (PyDict_GetItemRef(dict, &_Py_ID(__module__), &mod) == 0) {
             PyErr_Format(PyExc_AttributeError, "__module__");
-            return NULL;
         }
-        mod = Py_NewRef(mod);
     }
     else {
         const char *s = strrchr(type->tp_name, '.');
@@ -1380,11 +1382,13 @@ type_module(PyTypeObject *type)
             }
         }
         else {
-            // GraalPy change: avoid _Py_ID
-            mod = PyUnicode_FromString("builtins");
+            mod = &_Py_ID(builtins);
         }
     }
     return mod;
+#endif // GraalPy change
+    // GraalPy change: handle native metadata and managed caches in one upcall.
+    return GraalPyPrivate_Type_GetModuleName(type);
 }
 
 #if 0 // GraalPy change
@@ -1414,6 +1418,7 @@ type_set_module(PyTypeObject *type, PyObject *value, void *context)
 PyObject *
 _PyType_GetFullyQualifiedName(PyTypeObject *type, char sep)
 {
+#if 0 // GraalPy change
     if (!(type->tp_flags & Py_TPFLAGS_HEAPTYPE)) {
         return PyUnicode_FromString(type->tp_name);
     }
@@ -1431,8 +1436,8 @@ _PyType_GetFullyQualifiedName(PyTypeObject *type, char sep)
 
     PyObject *result;
     if (PyUnicode_Check(module)
-        && PyUnicode_CompareWithASCIIString(module, "builtins") != 0
-        && PyUnicode_CompareWithASCIIString(module, "__main__") != 0)
+        && !_PyUnicode_Equal(module, &_Py_ID(builtins))
+        && !_PyUnicode_Equal(module, &_Py_ID(__main__)))
     {
         result = PyUnicode_FromFormat("%U%c%U", module, sep, qualname);
     }
@@ -1442,6 +1447,9 @@ _PyType_GetFullyQualifiedName(PyTypeObject *type, char sep)
     Py_DECREF(module);
     Py_DECREF(qualname);
     return result;
+#endif // GraalPy change
+    // GraalPy change: handle native metadata and managed caches in one upcall.
+    return GraalPyPrivate_Type_GetFullyQualifiedName(type, sep);
 }
 
 PyObject *

@@ -1,4 +1,4 @@
-# Copyright (c) 2024, 2025, Oracle and/or its affiliates. All rights reserved.
+# Copyright (c) 2024, 2026, Oracle and/or its affiliates. All rights reserved.
 # DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
 #
 # The Universal Permissive License (UPL), Version 1.0
@@ -38,8 +38,7 @@
 # SOFTWARE.
 
 if [ -n "$GITHUB_RUN_ID" ]; then
-    dnf install -y /usr/bin/c++ /usr/bin/make /usr/bin/which /usr/bin/python3
-    export CPYTHON_EXE=/usr/bin/python3
+    dnf install -y /usr/bin/c++ /usr/bin/make /usr/bin/which
 fi
 
 export USE_SONAME="no"

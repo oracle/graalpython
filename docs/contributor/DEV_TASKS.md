@@ -26,6 +26,20 @@ It prints a fairly long help. Note that you'll need to make sure you also pushed
 your `python-import` branch after doing the update, so that any conflicts you
 resolved don't have to be resolved again by the next person.
 
+### Updating the supported Python minor version
+
+Updating the imported sources does not update third-party package build settings.
+Review versioned build settings in
+[`graalpython/lib-graalpython/patches`](../../graalpython/lib-graalpython/patches/)
+and the [wheelbuilder scripts](../../scripts/wheelbuilder/README.md#building-pymupdf).
+In particular, PyMuPDF's patch overrides `Py_LIMITED_API` in its build helper.
+Keep this target aligned with the supported Python minor version. An older
+limited API target can make SWIG compile compatibility fallbacks even when
+GraalPy implements the newer APIs.
+
+Rebuild affected wheels after changing the target; existing wheels retain their
+compile-time API selection.
+
 ### Updating patch branch
 GraalPy's `pip` has an ability to download newer versions of patches from our
 GitHub so that we can update patches outside of the release cycle. There should

@@ -28,6 +28,24 @@ An additional component can be added in between the name and the extension.
 This file is then only run if the process environment contains a variable matching the middle component.
 That can be useful to put things like package installations specific to GitHub Actions while keeping the main build script generic for other platforms.
 
+## Building PyMuPDF
+
+The [PyMuPDF compatibility patch](../../graalpython/lib-graalpython/patches/pymupdf.patch)
+runs the package build directly under GraalPy, using `graalpy-config` for headers
+and compiler flags and setting GraalPy wheel tags. A separate CPython build
+interpreter is no longer required: GraalPy's native `ctypes` supports the structs
+passed by value by libclang during MuPDF wrapper generation.
+The patch disables libclang's crash recovery so its signal handlers do not
+interfere with the JVM's implicit null checks.
+
+The patch pins SWIG to 4.4.1 and selects `Py_LIMITED_API=0x030d00f0` (3.13.0 final)
+in the build helper. SWIG 4.4.1 compares against prerelease versions, so the
+conventional `0x030d0000` target incorrectly selects its attribute-lookup fallback
+instead of `PyType_GetFullyQualifiedName`.
+Review this target when
+[updating GraalPy's supported Python version](../../docs/contributor/DEV_TASKS.md#updating-the-supported-python-minor-version),
+then rebuild the wheels to pick up the new target.
+
 ## How to run this
 
 Just run the `build_wheels.py` script.

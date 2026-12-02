@@ -50,13 +50,18 @@ import static com.oracle.graal.python.annotations.ArgDescriptor.Py_ssize_t;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Direct;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_name;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readPtrField;
+import static com.oracle.graal.python.nodes.BuiltinNames.T_BUILTINS;
+import static com.oracle.graal.python.nodes.BuiltinNames.T___MAIN__;
 import static com.oracle.graal.python.nodes.HiddenAttr.AS_BUFFER;
 import static com.oracle.graal.python.nodes.HiddenAttr.METHOD_DEF_PTR;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___DOC__;
+import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___MODULE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___NAME__;
 import static com.oracle.graal.python.runtime.PythonContext.NATIVE_NULL;
 import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.NULLPTR;
 import static com.oracle.graal.python.util.PythonUtils.EMPTY_OBJECT_ARRAY;
+import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.ArgDescriptor;
@@ -73,18 +78,20 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiMemberAccessNodes.ReadMemberNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiMemberAccessNodes.WriteMemberNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToNativeBorrowedNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.PExternalFunctionWrapper;
+import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToNativeBorrowedNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.MethodDescriptorWrapper;
 import com.oracle.graal.python.builtins.objects.cext.capi.PyMethodFlags;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonClassNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.TransformExceptionToNativeNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
@@ -95,27 +102,32 @@ import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.getsetdescriptor.GetSetDescriptor;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.PythonClass;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
+import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
+import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyDictSetItem;
+import com.oracle.graal.python.lib.PyUnicodeCheckNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.HiddenAttr;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.nodes.function.BuiltinFunctionRootNode;
 import com.oracle.graal.python.nodes.SpecialAttributeNames;
 import com.oracle.graal.python.nodes.attributes.WriteAttributeToPythonObjectNode;
+import com.oracle.graal.python.nodes.function.BuiltinFunctionRootNode;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
 import com.oracle.graal.python.nodes.object.SetDictNode;
 import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
 import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.nativeaccess.NativeFunctionPointer;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.MroSequenceStorage;
 import com.oracle.graal.python.util.PythonUtils;
@@ -133,9 +145,102 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.DynamicObject;
 import com.oracle.truffle.api.object.Shape;
 import com.oracle.truffle.api.strings.TruffleString;
+import com.oracle.truffle.api.strings.TruffleStringBuilder;
 import com.oracle.truffle.api.utilities.CyclicAssumption;
 
 public final class PythonCextTypeBuiltins {
+
+    private static final CApiTiming TIMING_TYPE_GETNAME = CApiTiming.create(false, "GraalPyPrivate_Type_GetName");
+    private static final CApiTiming TIMING_TYPE_GETMODULENAME = CApiTiming.create(false, "GraalPyPrivate_Type_GetModuleName");
+    private static final CApiTiming TIMING_TYPE_GETFULLYQUALIFIEDNAME = CApiTiming.create(false, "GraalPyPrivate_Type_GetFullyQualifiedName");
+
+    @CApiBuiltin(ret = PyObject, args = {PyTypeObject, Int}, call = Ignored, retConversion = PythonToNativeNewRefNode.class, argConversions = {NativeToPythonClassNode.class, int.class})
+    static long GraalPyPrivate_Type_GetName(long typePointer, int qualified) {
+        CompilerAsserts.neverPartOfCompilation();
+        CApiTiming.enter();
+        try {
+            Object type = NativeToPythonClassInternalNode.executeUncached(typePointer);
+            Object result = type instanceof PythonManagedClass managed
+                            ? PythonContext.get(null).getCApiContext().getNativeTypeMetadata(managed).getName(managed, qualified != 0)
+                            : TypeNodes.GetNameNode.executeUncached(type);
+            return PythonToNativeInternalNode.executeNewRefUncached(result);
+        } finally {
+            CApiTiming.exit(TIMING_TYPE_GETNAME);
+        }
+    }
+
+    @CApiBuiltin(ret = PyObject, args = {PyTypeObject}, call = Ignored, retConversion = PythonToNativeNewRefNode.class, argConversions = {NativeToPythonClassNode.class})
+    static long GraalPyPrivate_Type_GetModuleName(long typePointer) {
+        CompilerAsserts.neverPartOfCompilation();
+        CApiTiming.enter();
+        try {
+            Object type = NativeToPythonClassInternalNode.executeUncached(typePointer);
+            Object result = type instanceof PythonManagedClass managed
+                            ? PythonContext.get(null).getCApiContext().getNativeTypeMetadata(managed).getModuleName(managed)
+                            : getNativeTypeModuleName((PythonNativeClass) type);
+            return PythonToNativeInternalNode.executeNewRefUncached(result);
+        } finally {
+            CApiTiming.exit(TIMING_TYPE_GETMODULENAME);
+        }
+    }
+
+    @CApiBuiltin(ret = PyObject, args = {PyTypeObject, Int}, call = Ignored, retConversion = PythonToNativeNewRefNode.class, argConversions = {NativeToPythonClassNode.class, int.class})
+    static long GraalPyPrivate_Type_GetFullyQualifiedName(long typePointer, int separator) {
+        CompilerAsserts.neverPartOfCompilation();
+        CApiTiming.enter();
+        try {
+            Object type = NativeToPythonClassInternalNode.executeUncached(typePointer);
+            Object result = type instanceof PythonManagedClass managed
+                            ? PythonContext.get(null).getCApiContext().getNativeTypeMetadata(managed).getFullyQualifiedName(managed, separator)
+                            : getNativeTypeFullyQualifiedName((PythonNativeClass) type, separator);
+            return PythonToNativeInternalNode.executeNewRefUncached(result);
+        } finally {
+            CApiTiming.exit(TIMING_TYPE_GETFULLYQUALIFIEDNAME);
+        }
+    }
+
+    private static Object getNativeTypeModuleName(PythonNativeClass type) {
+        CompilerAsserts.neverPartOfCompilation();
+        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) != 0) {
+            PDict dict = (PDict) ReadObjectNode.getUncached().readFromObj(type, CFields.PyTypeObject__tp_dict);
+            Object module = PyDictGetItem.executeUncached(dict, T___MODULE__);
+            if (module == null) {
+                throw PRaiseNode.raiseStatic(null, PythonBuiltinClassType.AttributeError, T___MODULE__);
+            }
+            return module;
+        }
+        long tpName = readPtrField(type.getPtr(), PyTypeObject__tp_name);
+        long dot = NativeMemory.strrchr(tpName, '.');
+        if (dot == NULLPTR) {
+            return T_BUILTINS;
+        }
+        TruffleString moduleName = TruffleString.fromNativePointerUncached(tpName, 0, Math.toIntExact(dot - tpName), TruffleString.Encoding.UTF_8, true).switchEncodingUncached(TS_ENCODING);
+        PString module = PFactory.createString(PythonLanguage.get(null), moduleName);
+        module.intern();
+        return PythonContext.get(null).getCApiContext().getPstringInterningCache().intern(module, s -> s);
+    }
+
+    private static Object getNativeTypeFullyQualifiedName(PythonNativeClass type, int separator) {
+        CompilerAsserts.neverPartOfCompilation();
+        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) == 0) {
+            // Static types use the complete tp_name, independent of the requested separator.
+            return TypeNodes.GetTpNameNode.executeUncached(type);
+        }
+        Object qualified = ReadObjectNode.getUncached().readFromObj(type, CFields.PyHeapTypeObject__ht_qualname);
+        Object module = getNativeTypeModuleName(type);
+        if (!PyUnicodeCheckNode.executeUncached(module)) {
+            return qualified;
+        }
+        TruffleString moduleString = CastToTruffleStringNode.castKnownStringUncached(module);
+        if (T_BUILTINS.equalsUncached(moduleString, TS_ENCODING) || T___MAIN__.equalsUncached(moduleString, TS_ENCODING)) {
+            return qualified;
+        }
+        var builder = TruffleStringBuilder.createUTF32();
+        builder.appendStringUncached(moduleString);
+        builder.appendCodePointUncached(separator);
+        builder.appendStringUncached(CastToTruffleStringNode.castKnownStringUncached(qualified));
+        return builder.toStringUncached();
+    }
 
     @CApiBuiltin(ret = PyObject, args = {PyTypeObject, PyObject}, call = Direct, retConversion = ToNativeBorrowedNode.class, argConversions = {NativeToPythonClassNode.class,
                     NativeToPythonNode.class})
