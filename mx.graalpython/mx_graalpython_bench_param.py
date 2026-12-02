@@ -208,6 +208,8 @@ MICRO_BENCHMARKS = {
 # Focused microbenchmarks run weekly in CI.
 MICRO_BENCHMARKS_EXTENDED = {
     'dict-popitem': ITER_10 + ['32_768'],
+    'str_split_join': ITER_10,
+    'str_split_whitespace': ITER_10,
     'stringio-universal-newlines': ITER_10 + ['32_768'],
     'virtualize-in-try-catch-oom': ITER_10,
 }
