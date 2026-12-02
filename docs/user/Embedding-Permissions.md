@@ -86,32 +86,36 @@ These settings control what system resources and host functionality your embedde
 
 This table shows the common security methods:
 
-| Method                                    | Description                                                                | Notes   |
-| ----------------------------------------- | -------------------------------------------------------------------------- | ------- |
-| `allowAllAccess(boolean)`                 | Grants unrestricted access to all host functionality and system resources. | **Security Risk:** Should only be used in trusted environments or for testing. When `true`, bypasses most security restrictions. When `false` (default), access is controlled by other specific permission methods. |
-| `allowHostAccess(HostAccess)`             | Controls access to Java host objects and classes.                          | Use `HostAccess.ALL` for unrestricted access or create custom policies. Default is `HostAccess.NONE` which blocks host access. |
-| `allowHostClassLookup(Predicate<String>)` | Controls which Java classes can be looked up by name from Python.          | Accepts a predicate function to filter allowed class names. More granular than `allowHostAccess` for class loading. |
-| `allowPolyglotAccess(boolean)`            | Controls access to other polyglot languages and their objects.             | Required for interop with other languages like JavaScript. Default is `false`. |
-| `allowIO(IOAccess)`                       | Controls file system and network access.                                   | Use `IOAccess.ALL` for full access, `IOAccess.NONE` to block all I/O. Can create custom policies for specific paths or protocols. |
-| `allowEnvironmentAccess(boolean)`         | Controls access to environment variables.                                  | Required for accessing `os.environ["PATH"]` and other environment variables. Default is `false`. |
-| `allowCreateProcess(boolean)`             | Controls whether Python code can create new processes.                     | Required for the `subprocess` module to work. Default is `false`. |
-| `allowCreateThread(boolean)`              | Controls whether Python code can create new threads.                       | Default is `false` for security. |
-| `allowNativeAccess(boolean)`              | Controls access to native libraries and system calls.                      | Required for Python packages with native extensions. Default is `false`. |
+| Method | Description | Notes |
+| --- | --- | --- |
+| `allowAllAccess(boolean)` | Sets a broad default for host privileges. | Enable only for trusted code. This also enables new privileges by default as the API evolves. Individual settings can override the default. |
+| `allowHostAccess(HostAccess)` | Controls which members of Java host objects the guest can access and how values can be mapped to Java types. | With the default `TRUSTED` sandbox policy and `allowAllAccess(false)`, the default is `HostAccess.EXPLICIT`. Stricter sandbox policies have their own defaults. |
+| `allowHostClassLookup(Predicate<String>)` | Controls which Java classes can be looked up by name from Python. | Use a predicate to allow the required classes. Class lookup and access to their members are configured independently. |
+| `allowPolyglotAccess(PolyglotAccess)` | Controls guest access to other languages and to shared polyglot bindings. | With `allowAllAccess(false)`, the default is `PolyglotAccess.NONE`. Use an explicit policy to grant the required access. |
+| `allowIO(IOAccess)` | Controls guest file and socket access. | `IOAccess.NONE` denies ordinary guest I/O. `IOAccess.ALL` grants current and future I/O privileges. Start with `IOAccess.newBuilder()` to grant only what the application needs. |
+| `allowEnvironmentAccess(EnvironmentAccess)` | Controls inheritance of the host environment. | With `allowAllAccess(false)`, the default is `EnvironmentAccess.NONE`. Add specific environment variables with `Context.Builder.environment(...)`. |
+| `allowCreateProcess(boolean)` | Controls whether Python code can create new processes. | Required for the `subprocess` module to work. Default is `false`. |
+| `allowCreateThread(boolean)` | Controls whether Python code can create new threads. | Default is `false`. |
+| `allowNativeAccess(boolean)` | Controls access to native libraries and system calls. | Required for Python packages with native extensions. Default is `false`. |
 
-### Secure Configuration Example
+### Restricted Configuration Example
 
-This example shows how to configure a production-ready context with restricted permissions:
+This context can evaluate Python without ordinary guest file or socket access.
+GraalPy can still read its own internal resources, including the bundled standard library.
 
 ```java
-Context context = Context.newBuilder("python")
-    .allowHostAccess(HostAccess.EXPLICIT)  // Only explicitly exported objects
-    .allowIO(IOAccess.newBuilder()         // Restrict to specific directory
-        .fileSystem(FileSystem.newDefaultFileSystem(Path.of("/safe/directory")))
-        .build())
-    .allowCreateThread(false)              // No thread creation
-    .allowNativeAccess(false)              // No native code
-    .build();
+try (Context context = Context.newBuilder("python")
+        .allowHostAccess(HostAccess.EXPLICIT)
+        .allowIO(IOAccess.NONE)
+        .allowCreateThread(false)
+        .allowNativeAccess(false)
+        .build()) {
+    context.eval("python", "print('Hello from GraalPy')");
+}
 ```
+
+If the guest needs files from a specific directory, supply a custom `FileSystem` that enforces that boundary through `IOAccess.newBuilder().fileSystem(...)`.
+A context's working directory only sets the base for relative paths.
 
 ### Development Configuration Example
 

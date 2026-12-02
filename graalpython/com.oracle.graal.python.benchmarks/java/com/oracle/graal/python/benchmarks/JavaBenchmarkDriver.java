@@ -149,12 +149,6 @@ public class JavaBenchmarkDriver extends AbstractLanguageLauncher {
     protected void launch(Builder contextBuilder) {
         contextBuilder.allowExperimentalOptions(true);
         contextBuilder.arguments("python", new String[]{"java_embedding_bench"});
-        if (options.sharedEngine) {
-            contextBuilder.engine(Engine.newBuilder().allowExperimentalOptions(true).options(engineOptions).build());
-        } else {
-            contextBuilder.options(engineOptions);
-        }
-
         System.out.println(LINE);
         System.out.printf("### %s, %d warmup iterations, %d bench iterations%n", options.benchmarkName, options.warmupIterations, options.iterations);
         System.out.printf("### args = %s%n", Arrays.toString(options.benchmarkArgs));
@@ -172,10 +166,17 @@ public class JavaBenchmarkDriver extends AbstractLanguageLauncher {
         }
 
         System.out.println("### start benchmark ... ");
-        if (options.multiContext) {
-            runBenchmarkMultiContext(contextBuilder, source);
-        } else {
-            runBenchmarkSingleContext(contextBuilder, source);
+        try (Engine engine = options.sharedEngine ? Engine.newBuilder().allowExperimentalOptions(true).options(engineOptions).build() : null) {
+            if (engine != null) {
+                contextBuilder.engine(engine);
+            } else {
+                contextBuilder.options(engineOptions);
+            }
+            if (options.multiContext) {
+                runBenchmarkMultiContext(contextBuilder, source);
+            } else {
+                runBenchmarkSingleContext(contextBuilder, source);
+            }
         }
     }
 
@@ -203,29 +204,31 @@ public class JavaBenchmarkDriver extends AbstractLanguageLauncher {
     private long[] repeatBenchmarkMultiContext(Builder contextBuilder, Source source, int iterations, boolean warmup) {
         long[] durations = new long[iterations];
         for (int i = 0; i < iterations; i++) {
-            Context context = contextBuilder.build();
-            Value benchmark = getBenchmark(source, context);
+            try (Context context = contextBuilder.build()) {
+                Value benchmark = getBenchmark(source, context);
 
-            long start = System.nanoTime();
-            benchmark.executeVoid((Object[]) options.benchmarkArgs);
-            long end = System.nanoTime();
-            durations[i] = end - start;
+                long start = System.nanoTime();
+                benchmark.executeVoid((Object[]) options.benchmarkArgs);
+                long end = System.nanoTime();
+                durations[i] = end - start;
+            }
             reportIteration(i, durations[i], warmup);
         }
         return durations;
     }
 
     private void runBenchmarkSingleContext(Builder contextBuilder, Source source) {
-        Context context = contextBuilder.build();
-        Value benchmark = getBenchmark(source, context);
+        try (Context context = contextBuilder.build()) {
+            Value benchmark = getBenchmark(source, context);
 
-        System.out.println();
-        System.out.printf("### (pre)warming up for %d iterations ... %n", options.warmupIterations);
-        repeatBenchmarkSingleContext(benchmark, options.warmupIterations, true);
+            System.out.println();
+            System.out.printf("### (pre)warming up for %d iterations ... %n", options.warmupIterations);
+            repeatBenchmarkSingleContext(benchmark, options.warmupIterations, true);
 
-        System.out.println();
-        System.out.printf("### measure phase for %d iterations ... %n", options.iterations);
-        repeatBenchmarkSingleContext(benchmark, options.iterations, false);
+            System.out.println();
+            System.out.printf("### measure phase for %d iterations ... %n", options.iterations);
+            repeatBenchmarkSingleContext(benchmark, options.iterations, false);
+        }
     }
 
     private void repeatBenchmarkSingleContext(Value benchmark, int iterations, boolean warmup) {
@@ -248,8 +251,7 @@ public class JavaBenchmarkDriver extends AbstractLanguageLauncher {
             return result;
         } catch (UnsupportedOperationException ex) {
             System.err.printf("Benchmark in file '%s' does not define method named '%s'.%n", options.benchmarkName, BENCHMARK_ENTRY_POINT);
-            System.exit(1);
-            return null;
+            throw exit(1);
         }
     }
 

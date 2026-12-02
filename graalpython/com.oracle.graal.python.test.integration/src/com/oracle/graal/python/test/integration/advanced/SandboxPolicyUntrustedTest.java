@@ -44,7 +44,6 @@ import static org.junit.Assert.assertEquals;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.Charset;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.graalvm.polyglot.Context;
@@ -67,28 +66,12 @@ public class SandboxPolicyUntrustedTest {
         Assume.assumeTrue(requestedTest != null && requestedTest.equals(SandboxPolicyUntrustedTest.class.getSimpleName()));
     }
 
-    public record ContextConfig(String name, Consumer<Context.Builder> config) {
-        @Override
-        public String toString() {
-            return name();
-        }
-    }
-
     @Parameters(name = "{0}")
-    public static ContextConfig[] configs() {
-        return new ContextConfig[]{
-                        new ContextConfig("UNTRUSTED", b -> b //
-                                        .sandbox(SandboxPolicy.ISOLATED) //
-                                        .option("engine.MaxIsolateMemory", "1GB")),
-                        new ContextConfig("ISOLATED", b -> b //
-                                        .sandbox(SandboxPolicy.ISOLATED) //
-                                        .option("engine.MaxIsolateMemory", "1GB")),
-                        new ContextConfig("CONSTRAINED", b -> b //
-                                        .sandbox(SandboxPolicy.CONSTRAINED)),
-        };
+    public static SandboxPolicy[] policies() {
+        return new SandboxPolicy[]{SandboxPolicy.UNTRUSTED, SandboxPolicy.ISOLATED, SandboxPolicy.CONSTRAINED};
     }
 
-    @Parameter public ContextConfig config;
+    @Parameter public SandboxPolicy policy;
 
     private <R> R run(String source, Function<Value, R> resultFun) {
         // encodings import during ctx init takes 19 frames
@@ -98,10 +81,13 @@ public class SandboxPolicyUntrustedTest {
     private <R> R run(String source, int maxStackFrames, Function<Value, R> resultFun) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream errorOutput = new ByteArrayOutputStream();
-        try (Context context = Context.newBuilder("python") //
-                        .out(output) //
+        Context.Builder builder = Context.newBuilder("python").sandbox(policy);
+        if (policy.isStricterOrEqual(SandboxPolicy.ISOLATED)) {
+            builder.option("engine.MaxIsolateMemory", "1GB");
+        }
+        try (Context context = builder.out(output) //
                         .err(errorOutput) //
-                        .apply(config.config()).option("sandbox.MaxHeapMemory", "800MB") //
+                        .option("sandbox.MaxHeapMemory", "800MB") //
                         .option("sandbox.MaxCPUTime", "10s") //
                         .option("sandbox.MaxASTDepth", "100") //
                         .option("sandbox.MaxStackFrames", Integer.toString(maxStackFrames)) //
