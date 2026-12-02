@@ -603,17 +603,32 @@ public class HashingStorageNodes {
                         @Cached PyUnicodeCheckExactNode isBuiltinString,
                         @Cached CastBuiltinStringToTruffleStringNode castStr,
                         @Exclusive @Cached PyObjectHashNode hashNode,
+                        @Cached PyObjectRichCompareBool eqNode,
+                        @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
                         @Cached DynamicObject.GetNode getNode,
                         @Cached DynamicObject.PutNode putNode,
                         @Exclusive @Cached InlinedBranchProfile invalidateLengthProfile,
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
-            if (!isBuiltinString.execute(inliningTarget, keyObj)) {
-                // Just for the potential side effects
-                hashNode.execute(frame, inliningTarget, keyObj);
-                return needsValue ? null : false;
-            }
-            TruffleString key = castStr.execute(inliningTarget, keyObj);
             DynamicObject store = self.store;
+            TruffleString key;
+            if (isBuiltinString.execute(inliningTarget, keyObj)) {
+                key = castStr.execute(inliningTarget, keyObj);
+            } else {
+                // Like DynamicObjectStorage.GetItemNoStringKeyNode: the key can be equal to one of
+                // the string keys
+                key = null;
+                long hash = hashNode.execute(frame, inliningTarget, keyObj);
+                for (Object currentKey : getKeyArrayNode.execute(store)) {
+                    if (currentKey instanceof TruffleString currentString && hashNode.execute(frame, inliningTarget, currentString) == hash &&
+                                    eqNode.executeEq(frame, inliningTarget, keyObj, currentString)) {
+                        key = currentString;
+                        break;
+                    }
+                }
+                if (key == null) {
+                    return needsValue ? null : false;
+                }
+            }
             if (needsValue) {
                 Object val = getNode.execute(store, key, PNone.NO_VALUE);
                 if (val == PNone.NO_VALUE) {
