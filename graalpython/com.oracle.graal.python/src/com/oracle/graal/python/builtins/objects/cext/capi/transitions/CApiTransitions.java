@@ -226,6 +226,13 @@ public abstract class CApiTransitions {
             super(referent, handleContext.referenceQueue);
         }
 
+        // Keep this override final to prevent Native Image from preparing get() implementations
+        // outside the IdReference hierarchy for runtime compilation.
+        @Override
+        public final T get() {
+            return super.get();
+        }
+
     }
 
     /**

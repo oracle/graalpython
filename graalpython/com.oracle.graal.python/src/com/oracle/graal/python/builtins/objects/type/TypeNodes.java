@@ -220,6 +220,7 @@ import com.oracle.graal.python.runtime.sequence.PSequence;
 import com.oracle.graal.python.runtime.sequence.storage.MroSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.ObjectSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
+import com.oracle.graal.python.util.ArrayBuilder;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
@@ -742,9 +743,9 @@ public abstract class TypeNodes {
     public static final class GetSubclassesAsArrayNode {
         private static final PythonAbstractClass[] EMPTY = new PythonAbstractClass[0];
 
-        static final class EachSubclassAdd extends HashingStorageForEachCallback<ArrayList<PythonAbstractClass>> {
+        static final class EachSubclassAdd extends HashingStorageForEachCallback<ArrayBuilder<PythonAbstractClass>> {
             @Override
-            public final ArrayList<PythonAbstractClass> execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ArrayList<PythonAbstractClass> subclasses) {
+            public final ArrayBuilder<PythonAbstractClass> execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ArrayBuilder<PythonAbstractClass> subclasses) {
                 Object value = HashingStorageIteratorValue.executeUncached(storage, it);
                 PythonAbstractClass clazz = PythonAbstractClass.cast(((PReferenceType) value).getObject());
                 if (clazz != null) {
@@ -769,9 +770,9 @@ public abstract class TypeNodes {
             if (storage == EmptyStorage.INSTANCE) {
                 return EMPTY;
             }
-            ArrayList<PythonAbstractClass> list = new ArrayList<>();
+            ArrayBuilder<PythonAbstractClass> list = new ArrayBuilder<>();
             HashingStorageForEach.executeUncached(storage, new EachSubclassAdd(), list);
-            return list.toArray(EMPTY);
+            return list.isEmpty() ? EMPTY : list.toArray(EMPTY);
         }
 
         public static PythonAbstractClass[] executeRecursiveUncached(Object object) {
