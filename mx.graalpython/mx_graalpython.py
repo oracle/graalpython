@@ -2214,6 +2214,11 @@ def graalpython_gate_runner(_, tasks):
     with Task('GraalPython build on SVM', tasks, tags=[GraalPythonTags.svmbuild]) as task:
         if task:
             graalpy_standalone_native()
+            if host_inlining_log := os.environ.get("GRAALPY_HOST_INLINING_LOG"):
+                if GITHUB_CI:
+                    mx.log("Skipping host-inlining check for the -Ob build")
+                else:
+                    check_call_host_inlining([host_inlining_log])
 
     with Task('GraalPython GraalOS standalone build on SVM', tasks, tags=[GraalPythonTags.svm_graalos_standalone_build]) as task:
         if task:
