@@ -284,7 +284,7 @@ public abstract class PythonLocalScope implements TruffleObject {
         private static int addSlots(int startIndex, TruffleString[] names, BytecodeFrame frame, LinkedHashMap<String, Integer> slots) {
             int varIndex = startIndex;
             for (TruffleString name : names) {
-                if (frame.getLocalValue(varIndex) != null) {
+                if (frame.getLocalValue(varIndex) != BytecodeNode.INVALID) {
                     slots.put(name.toJavaStringUncached(), varIndex);
                 }
                 varIndex++;
@@ -299,7 +299,7 @@ public abstract class PythonLocalScope implements TruffleObject {
 
         @Override
         protected Object readSlotValue(int slot) {
-            return bytecodeFrame.getLocalValue(slot);
+            return PBytecodeDSLRootNode.getLocalValueOrNull(bytecodeFrame, slot);
         }
 
         @Override
