@@ -216,6 +216,8 @@ def test_repr():
 
 
 def test_slice_eq():
+    assert slice(None, 2) != slice(0, 2)
+    assert slice(1, 2) != slice(1, 2, 1)
     # Note: large numbers that do not get interned when boxed...
     assert slice(2, 10000, 10) == slice(2, 10000, 10)
     assert slice(None, 12345, 10) == slice(None, 12345, 10)
