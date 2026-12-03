@@ -212,6 +212,7 @@ If you're using Maven with GraalPy, add the JavaScript dependency to your _pom.x
     <groupId>org.graalvm.polyglot</groupId>
     <artifactId>js</artifactId>
     <version>25.6.5.1</version>
+    <type>pom</type>
 </dependency>
 ```
 
