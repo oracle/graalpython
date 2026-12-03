@@ -162,6 +162,7 @@ import com.oracle.truffle.api.utilities.TruffleWeakReference;
                 sandbox = SandboxPolicy.UNTRUSTED, //
                 implementationName = PythonLanguage.IMPLEMENTATION_NAME, //
                 version = PythonLanguage.VERSION, //
+                dependentLanguages = {"regex"}, //
                 characterMimeTypes = {PythonLanguage.MIME_TYPE}, //
                 defaultMimeType = PythonLanguage.MIME_TYPE, //
                 interactive = true, internal = false, //
