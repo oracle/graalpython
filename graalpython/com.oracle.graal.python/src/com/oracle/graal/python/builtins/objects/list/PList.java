@@ -167,12 +167,12 @@ public final class PList extends PTupleListBase {
                     @Exclusive @Cached GilNode gil) throws InvalidArrayIndexException {
         boolean mustRelease = gil.acquire();
         try {
-            try {
-                delItem.execute(inliningTarget, store, PInt.intValueExact(index));
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
+            int length = store.length();
+            long normalizedIndex = index < 0 ? index + length : index;
+            if (normalizedIndex < 0 || normalizedIndex >= length) {
                 throw InvalidArrayIndexException.create(index);
             }
+            delItem.execute(inliningTarget, store, (int) normalizedIndex);
         } finally {
             gil.release(mustRelease);
         }

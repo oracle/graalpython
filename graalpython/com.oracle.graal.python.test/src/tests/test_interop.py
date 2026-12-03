@@ -359,6 +359,14 @@ class InteropTests(unittest.TestCase):
         assert polyglot.__read__(o, "field") == o.field
         assert polyglot.__read__(o, 10) == o[10]
 
+    def test_array_removal_bounds(self):
+        values = [10, 20]
+        with self.assertRaises(AttributeError):
+            polyglot.__remove__(values, len(values))
+        self.assertEqual(values, [10, 20])
+        polyglot.__remove__(values, -1)
+        self.assertEqual(values, [10])
+
     def test_write(self):
         o = CustomMutable()
         o2 = CustomObject()
