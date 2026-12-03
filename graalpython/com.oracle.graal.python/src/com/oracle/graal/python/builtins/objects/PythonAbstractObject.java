@@ -40,9 +40,11 @@
  */
 package com.oracle.graal.python.builtins.objects;
 
+import static com.oracle.graal.python.builtins.PythonBuiltinClassType.OverflowError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.SystemError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.ValueError;
+import static com.oracle.graal.python.nodes.ErrorMessages.CANNOT_FIT_P_INTO_INDEXSIZED_INT;
 import static com.oracle.graal.python.nodes.ErrorMessages.MUST_BE_TYPE_A_NOT_TYPE_B;
 import static com.oracle.graal.python.nodes.ErrorMessages.S_MUST_BE_A_S_TUPLE;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.T_KEYS;
@@ -1336,10 +1338,13 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
 
                     if (isStarargsDefinedProfile.profile(inliningTarget, posArgs != null)) {
                         long length = iLibPosArgs.getArraySize(posArgs);
+                        if (length < 0 || length > Integer.MAX_VALUE - index) {
+                            throw PRaiseNode.raiseStatic(inliningTarget, OverflowError, CANNOT_FIT_P_INTO_INDEXSIZED_INT, length);
+                        }
                         Object iterator = iLibPosArgs.getIterator(posArgs);
                         loopProfile.profileCounted(inliningTarget, length);
                         Object[] starArgs = new Object[(int) length];
-                        for (int i = 0; loopProfile.inject(inliningTarget, i < length); i++) {
+                        for (int i = 0; loopProfile.inject(inliningTarget, i < starArgs.length); i++) {
                             starArgs[i] = iLibIterator.getIteratorNextElement(iterator);
                         }
                         LoopNode.reportLoopCount(inliningTarget, starArgs.length);

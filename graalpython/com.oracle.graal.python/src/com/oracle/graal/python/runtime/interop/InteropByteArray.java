@@ -43,6 +43,7 @@ package com.oracle.graal.python.runtime.interop;
 
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.interop.InteropLibrary;
+import com.oracle.truffle.api.interop.InvalidArrayIndexException;
 import com.oracle.truffle.api.interop.TruffleObject;
 import com.oracle.truffle.api.library.ExportLibrary;
 import com.oracle.truffle.api.library.ExportMessage;
@@ -57,7 +58,10 @@ public final class InteropByteArray implements TruffleObject {
     }
 
     @ExportMessage
-    Object readArrayElement(long idx) {
+    Object readArrayElement(long idx) throws InvalidArrayIndexException {
+        if (!isArrayElementReadable(idx)) {
+            throw InvalidArrayIndexException.create(idx);
+        }
         return array[(int) idx];
     }
 
@@ -73,6 +77,6 @@ public final class InteropByteArray implements TruffleObject {
 
     @ExportMessage
     boolean isArrayElementReadable(long idx) {
-        return idx < array.length;
+        return idx >= 0 && idx < array.length;
     }
 }

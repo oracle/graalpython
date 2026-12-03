@@ -49,9 +49,11 @@ public final class PositionalArgumentsMock implements ProxyArray, ProxyObject {
 
     public static final String MEMBER_KEY = "org.graalvm.python.embedding.PositionalArguments.is_positional_arguments";
     private final Object[] values;
+    private final long size;
 
-    private PositionalArgumentsMock(Object[] values) {
+    private PositionalArgumentsMock(Object[] values, long size) {
         this.values = values;
+        this.size = size;
     }
 
     @Override
@@ -66,7 +68,7 @@ public final class PositionalArgumentsMock implements ProxyArray, ProxyObject {
 
     @Override
     public long getSize() {
-        return values.length;
+        return size;
     }
 
     @Override
@@ -93,6 +95,10 @@ public final class PositionalArgumentsMock implements ProxyArray, ProxyObject {
     }
 
     public static PositionalArgumentsMock of(Object... values) {
-        return new PositionalArgumentsMock(values);
+        return new PositionalArgumentsMock(values, values.length);
+    }
+
+    public static PositionalArgumentsMock reportingSize(long size) {
+        return new PositionalArgumentsMock(new Object[0], size);
     }
 }

@@ -313,7 +313,7 @@ public final class ForeignObjectBuiltins extends PythonBuiltins {
 
                 try {
                     long size = arrayInterop.getArraySize(members);
-                    for (int i = 0; i < size; i++) {
+                    for (long i = 0; i < size; i++) {
                         TruffleString memberString = stringInterop.asTruffleString(arrayInterop.readArrayElement(members, i));
                         memberString = switchEncodingNode.execute(memberString, TS_ENCODING);
                         addNode.execute(frame, attributes, memberString);
