@@ -46,6 +46,7 @@ import static com.oracle.graal.python.nodes.BuiltinNames.T___MAIN__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___MODULE__;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
@@ -57,7 +58,6 @@ import com.oracle.graal.python.lib.PyUnicodeCheckNode;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
 import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
-import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.strings.TruffleString;
@@ -96,7 +96,7 @@ public final class ManagedTypeNativeMetadata {
             if (existing instanceof PString string && string.isMaterialized() && string.getMaterialized() == value) {
                 cached = string;
             } else {
-                cached = PFactory.createString(PythonContext.get(null).getLanguage(), value);
+                cached = PFactory.createString(PythonLanguage.get(null), value);
             }
             if (qualified) {
                 qualName = cached;
@@ -131,7 +131,7 @@ public final class ManagedTypeNativeMetadata {
         }
         if (value instanceof TruffleString string) {
             if (moduleName == null || moduleInput != string) {
-                moduleName = PFactory.createString(PythonContext.get(null).getLanguage(), string);
+                moduleName = PFactory.createString(PythonLanguage.get(null), string);
                 moduleInput = string;
             }
             return moduleName;
@@ -142,10 +142,10 @@ public final class ManagedTypeNativeMetadata {
 
     @TruffleBoundary
     public PString getFullyQualifiedName(PythonManagedClass type, int separator) {
-        PythonContext context = PythonContext.get(null);
+        PythonLanguage language = PythonLanguage.get(null);
         if (!isHeapType(type)) {
             if (staticFullName == null) {
-                staticFullName = PFactory.createString(context.getLanguage(), TypeNodes.GetTpNameNode.executeUncached(type));
+                staticFullName = PFactory.createString(language, TypeNodes.GetTpNameNode.executeUncached(type));
             }
             return staticFullName;
         }
@@ -171,7 +171,7 @@ public final class ManagedTypeNativeMetadata {
             builder.appendStringUncached(moduleString);
             builder.appendCodePointUncached(separator);
             builder.appendStringUncached(qualified);
-            cached = PFactory.createString(context.getLanguage(), builder.toStringUncached());
+            cached = PFactory.createString(language, builder.toStringUncached());
             if (separator == '.') {
                 dottedName = cached;
             } else if (separator == ':') {
