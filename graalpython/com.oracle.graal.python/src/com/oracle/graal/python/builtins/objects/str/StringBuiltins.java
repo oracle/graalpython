@@ -1282,12 +1282,44 @@ public final class StringBuiltins extends PythonBuiltins {
         static PList doStringNoSep(TruffleString self, PNone sep, int maxsplit,
                         @Bind Node inliningTarget,
                         @Shared("cpLen") @Cached TruffleString.CodePointLengthNode codePointLengthNode,
-                        @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode,
+                        @Shared("cpAt") @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode,
                         @Shared("substring") @Cached TruffleString.SubstringNode substringNode) {
             return splitfields(self, maxsplit, inliningTarget, codePointLengthNode, codePointAtIndexNode, substringNode);
         }
 
-        @Specialization
+        static boolean isSingleCodePoint(TruffleString sep) {
+            assert TS_ENCODING == TruffleString.Encoding.UTF_32;
+            return sep.byteLength(TS_ENCODING) == Integer.BYTES;
+        }
+
+        @Specialization(guards = "isSingleCodePoint(sep)")
+        static PList doStringSingleCodePointSep(TruffleString self, TruffleString sep, int maxsplit,
+                        @Bind Node inliningTarget,
+                        @Shared("cpLen") @Cached TruffleString.CodePointLengthNode codePointLengthNode,
+                        @Shared("cpAt") @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode,
+                        @Cached TruffleString.IndexOfCodePointNode indexOfCodePointNode,
+                        @Shared("substring") @Cached TruffleString.SubstringNode substringNode) {
+            int limit = maxsplit < 0 ? Integer.MAX_VALUE : maxsplit;
+            int splits = 0;
+            int lastEnd = 0;
+            int selfLen = codePointLengthNode.execute(self, TS_ENCODING);
+            int separator = codePointAtIndexNode.execute(sep, 0);
+            ObjectSequenceStorage parts = new ObjectSequenceStorage();
+            while (splits < limit && lastEnd < selfLen) {
+                int nextIndex = indexOfCodePointNode.execute(self, separator, lastEnd, selfLen, TS_ENCODING);
+                if (nextIndex < 0) {
+                    break;
+                }
+                parts.appendItem(substringNode.execute(self, lastEnd, nextIndex - lastEnd, TS_ENCODING, false));
+                lastEnd = nextIndex + 1;
+                splits++;
+            }
+            LoopNode.reportLoopCount(inliningTarget, splits);
+            parts.appendItem(substringNode.execute(self, lastEnd, selfLen - lastEnd, TS_ENCODING, false));
+            return PFactory.createList(PythonLanguage.get(inliningTarget), parts);
+        }
+
+        @Specialization(guards = "!isSingleCodePoint(sep)")
         static PList doStringSep(TruffleString self, TruffleString sep, int maxsplit,
                         @Bind Node inliningTarget,
                         @Shared("cpLen") @Cached TruffleString.CodePointLengthNode codePointLengthNode,
