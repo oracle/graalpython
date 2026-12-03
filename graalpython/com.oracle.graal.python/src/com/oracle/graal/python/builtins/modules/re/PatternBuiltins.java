@@ -217,7 +217,12 @@ public final class PatternBuiltins extends PythonBuiltins {
 
                 Object groupsObject = TRegexUtil.TRegexCompiledRegexAccessor.namedCaptureGroups(regexObject, inliningTarget, interopReadMemberNode);
                 Object membersObject = interop.getMembers(groupsObject);
-                int length = (int) interop.getArraySize(membersObject);
+                long memberCount = interop.getArraySize(membersObject);
+                if (memberCount < 0 || memberCount > Integer.MAX_VALUE / 2) {
+                    // TRegex caps capture groups at Short.MAX_VALUE.
+                    throw CompilerDirectives.shouldNotReachHere("Invalid number of named capture groups");
+                }
+                int length = (int) memberCount;
                 Object[] keysAndValues = new Object[length * 2];
 
                 for (int i = 0; i < length; i++) {
