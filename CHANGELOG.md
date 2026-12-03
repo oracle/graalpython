@@ -5,11 +5,12 @@ language runtime. The main focus is on user-observable behavior of the engine.
 
 ## Version 25.7
 * Update Python standard library to version 3.13.18
+* Update pip’s default `--extra-index-url` to https://pypi.graal.cloud/public-release/. The new index will offer a growing selection of prebuilt GraalPy wheels, so users can install more packages without building them from source.
 
 ## Version 25.6
 * Add support for PyREPL and make it the default. It can be turned off by setting `PYTHON_BASIC_REPL=1` environment variable
 * New Java-based `decimal` module with significantly better performance
-* Use https://gds.oracle.com/repositories/pypi/public-release/ as the default value for the `--extra-index-url` pip option. The index at https://www.graalvm.org/python/wheels/ is deprecated and will be removed in the future.
+* Make the Graal Download Service (GDS) PyPI index the default `--extra-index-url` for pip. The legacy index at https://www.graalvm.org/python/wheels/ is deprecated and will be removed in the future.
 
 ## Version 25.5
 * Added `select.poll()` on Linux and Mac OS
