@@ -42,7 +42,13 @@ package com.oracle.graal.python.nodes.object;
 
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.SystemError;
 import static com.oracle.graal.python.builtins.objects.cext.capi.NativeCAPISymbol.FUN_PY_OBJECT_GET_DICT_PTR;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyObject__ob_type;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_dict;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_dictoffset;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_flags;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readPtrField;
+import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_DICT;
 import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.NULLPTR;
 
 import java.lang.ref.Reference;
@@ -51,22 +57,20 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
-import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.WriteObjectNewRefNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
+import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsTypeNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.HiddenAttr;
 import com.oracle.graal.python.nodes.HiddenAttr.ReadNode;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.runtime.IndirectCallData.BoundaryCallData;
 import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.nativeaccess.NativeFunctionPointer;
 import com.oracle.graal.python.runtime.object.PFactory;
@@ -148,9 +152,7 @@ public abstract class GetDictIfExistsNode extends PNodeWithContext {
                     @Cached ReadObjectNode getNativeDict,
                     @Cached ReadObjectNode readObjectNode,
                     @Cached WriteObjectNewRefNode writeObjectNode,
-                    @Cached InlinedBranchProfile createDict,
-                    @Cached PythonToNativeInternalNode pythonToNativeNode,
-                    @Cached("createFor($node)") BoundaryCallData boundaryCallData) {
+                    @Cached InlinedBranchProfile createDict) {
         if (isTypeNode.execute(inliningTarget, object)) {
             // Optimization for native types: read at the known offset instead of calling
             // _PyObject_GetDictPtr()
@@ -162,11 +164,21 @@ public abstract class GetDictIfExistsNode extends PNodeWithContext {
             }
         }
 
-        assert EnsurePythonObjectNode.doesNotNeedPromotion(object);
-        NativeFunctionPointer callable = CApiContext.getNativeSymbol(inliningTarget, FUN_PY_OBJECT_GET_DICT_PTR);
         try {
-            long dictPtr = ExternalFunctionInvoker.invokeGETDICTPTRFUN(callable.getAddress(), pythonToNativeNode.execute(inliningTarget, object));
-            Reference.reachabilityFence(object);
+            long objectPtr = object.getPtr();
+            long typePtr = readPtrField(objectPtr, PyObject__ob_type);
+            long typeFlags = readLongField(typePtr, PyTypeObject__tp_flags);
+            // Compare the layout flag used here. Native mirrors can differ in other flags.
+            assert !PythonOptions.detailedAssertionsEnabled() ||
+                            (typeFlags & MANAGED_DICT) == (GetTypeFlagsNode.executeUncached(GetClassNode.executeUncached(object)) & MANAGED_DICT);
+
+            // A managed dict can exist even when tp_dictoffset is zero.
+            if ((typeFlags & MANAGED_DICT) == 0 && readLongField(typePtr, PyTypeObject__tp_dictoffset) == 0) {
+                assert !PythonOptions.detailedAssertionsEnabled() || getNativeDictPtr(inliningTarget, objectPtr) == NULLPTR;
+                return null;
+            }
+
+            long dictPtr = getNativeDictPtr(inliningTarget, objectPtr);
             if (dictPtr == NULLPTR) {
                 return null;
             } else {
@@ -185,7 +197,14 @@ public abstract class GetDictIfExistsNode extends PNodeWithContext {
             }
         } catch (Throwable t) {
             throw CompilerDirectives.shouldNotReachHere(t);
+        } finally {
+            Reference.reachabilityFence(object);
         }
+    }
+
+    private static long getNativeDictPtr(Node inliningTarget, long objectPtr) throws Throwable {
+        NativeFunctionPointer callable = CApiContext.getNativeSymbol(inliningTarget, FUN_PY_OBJECT_GET_DICT_PTR);
+        return ExternalFunctionInvoker.invokeGETDICTPTRFUN(callable.getAddress(), objectPtr);
     }
 
     @Fallback
