@@ -3347,10 +3347,23 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
                 checkSubscripter(ctx.errorCallback, node.value);
                 checkIndex(ctx.errorCallback, node.value, node.slice);
             }
-            b.beginBinarySubscript();
-            node.value.accept(this);
-            node.slice.accept(this);
-            b.endBinarySubscript();
+            if (node.slice instanceof ExprTy.Slice slice) {
+                b.beginBinarySlice();
+                node.value.accept(this);
+                beginSourceSection(slice, b);
+                visitNoneable(slice.lower);
+                visitNoneable(slice.upper);
+                beginTraceLineChecked(b);
+                visitNoneable(slice.step);
+                endTraceLineChecked(slice, b);
+                endSourceSection(b);
+                b.endBinarySlice();
+            } else {
+                b.beginBinarySubscript();
+                node.value.accept(this);
+                node.slice.accept(this);
+                b.endBinarySubscript();
+            }
 
             endTraceLineChecked(node, b);
             endSourceSection(b);

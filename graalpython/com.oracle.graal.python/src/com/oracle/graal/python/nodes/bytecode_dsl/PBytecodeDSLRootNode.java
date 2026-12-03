@@ -128,6 +128,9 @@ import com.oracle.graal.python.builtins.objects.property.PProperty;
 import com.oracle.graal.python.builtins.objects.set.PFrozenSet;
 import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetNodes;
+import com.oracle.graal.python.builtins.objects.slice.PIntSlice;
+import com.oracle.graal.python.builtins.objects.slice.PSlice;
+import com.oracle.graal.python.builtins.objects.slice.SliceNodes;
 import com.oracle.graal.python.builtins.objects.superobject.SuperObject;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.tuple.PTupleGetter;
@@ -4865,11 +4868,153 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
+    @Operation(storeBytecodeIndex = true)
+    @ImportStatic(BinarySubscript.class)
+    public static final class BinarySlice {
+
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doIIN(PTupleListBase sequence, int start, int stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            return copySlice(inliningTarget, rootNode, sequence, start, stop, 1, adjustIndices, getItemSliceNode);
+        }
+
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doNIN(PTupleListBase sequence, PNone start, int stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            return copySlice(inliningTarget, rootNode, sequence, 0, stop, 1, adjustIndices, getItemSliceNode);
+        }
+
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doINN(PTupleListBase sequence, int start, PNone stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            return copySlice(inliningTarget, rootNode, sequence, start, Integer.MAX_VALUE, 1, adjustIndices, getItemSliceNode);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doNNN(PTupleListBase sequence, PNone start, PNone stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            return copySlice(inliningTarget, rootNode, sequence, 0, Integer.MAX_VALUE, 1, adjustIndices, getItemSliceNode);
+        }
+
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doIII(PTupleListBase sequence, int start, int stop, int step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            return copySlice(inliningTarget, rootNode, sequence, start, stop, step, adjustIndices, getItemSliceNode);
+        }
+
+        @Specialization(guards = {"isBuiltinListOrTuple(sequence)", "isIntOrNone(start)", "isIntOrNone(stop)"})
+        public static Object doIntStep(PTupleListBase sequence, Object start, Object stop, int step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Shared @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            int startIndex = start == PNone.NONE ? (step < 0 ? Integer.MAX_VALUE : 0) : (int) start;
+            int stopIndex = stop == PNone.NONE ? (step < 0 ? Integer.MIN_VALUE : Integer.MAX_VALUE) : (int) stop;
+            return copySlice(inliningTarget, rootNode, sequence, startIndex, stopIndex, step, adjustIndices, getItemSliceNode);
+        }
+
+        @Specialization(guards = "!isBuiltinListOrTuple(receiver)")
+        public static Object doGenericIIN(VirtualFrame frame, Object receiver, int start, int stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached GetObjectSlotsNode getSlotsNode,
+                        @Shared @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PIntSlice key = PFactory.createIntSlice(rootNode.getLanguage(), start, stop, 1, false, true);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+
+        @Specialization(guards = "!isBuiltinListOrTuple(receiver)")
+        public static Object doGenericNIN(VirtualFrame frame, Object receiver, PNone start, int stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached GetObjectSlotsNode getSlotsNode,
+                        @Shared @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PIntSlice key = PFactory.createIntSlice(rootNode.getLanguage(), 0, stop, 1, true, true);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+
+        @Specialization(guards = "!isBuiltinListOrTuple(receiver)")
+        public static Object doGenericINN(VirtualFrame frame, Object receiver, int start, PNone stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached GetObjectSlotsNode getSlotsNode,
+                        @Shared @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PSlice key = PFactory.createObjectSlice(rootNode.getLanguage(), start, stop, step);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = "!isBuiltinListOrTuple(receiver)")
+        public static Object doGenericNNN(VirtualFrame frame, Object receiver, PNone start, PNone stop, PNone step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached GetObjectSlotsNode getSlotsNode,
+                        @Shared @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PSlice key = PFactory.createObjectSlice(rootNode.getLanguage(), start, stop, step);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+
+        @Specialization(guards = "!isBuiltinListOrTuple(receiver)")
+        public static Object doGenericIII(VirtualFrame frame, Object receiver, int start, int stop, int step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Shared @Cached GetObjectSlotsNode getSlotsNode,
+                        @Shared @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PIntSlice key = PFactory.createIntSlice(rootNode.getLanguage(), start, stop, step);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+
+        static boolean isIntOrNone(Object value) {
+            return value instanceof Integer || value == PNone.NONE;
+        }
+
+        static Object copySlice(Node inliningTarget, PBytecodeDSLRootNode rootNode, PTupleListBase sequence, int start, int stop, int step,
+                        SliceNodes.AdjustIndices adjustIndices, SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            SequenceStorage storage = sequence.getSequenceStorage();
+            int length = storage.length();
+            // The magnitude of the step can be capped at the largest possible storage length.
+            PSlice.SliceInfo slice = adjustIndices.execute(inliningTarget, length, new PSlice.SliceInfo(start, stop, Math.max(step, -Integer.MAX_VALUE)));
+            if (slice.step == 1 && slice.start == 0 && slice.stop == length && sequence instanceof PTuple) {
+                return sequence;
+            }
+            SequenceStorage result = getItemSliceNode.execute(storage, slice.start, slice.stop, slice.step, slice.sliceLength);
+            PythonLanguage language = rootNode.getLanguage();
+            return sequence instanceof PList ? PFactory.createList(language, result) : PFactory.createTuple(language, result);
+        }
+
+        @Fallback
+        @InliningCutoff
+        public static Object doOther(VirtualFrame frame, Object receiver, Object start, Object stop, Object step,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Exclusive @Cached GetObjectSlotsNode getSlotsNode,
+                        @Exclusive @Cached PyObjectGetItem.PyObjectGetItemGeneric getItemNode) {
+            PSlice key = PFactory.createObjectSlice(rootNode.getLanguage(), start, stop, step);
+            return BinarySubscript.doOther(frame, receiver, key, inliningTarget, getSlotsNode, getItemNode);
+        }
+    }
+
     @Operation(storeBytecodeIndex = false)
     @ImportStatic(PGuards.class)
     public static final class BinarySubscript {
-        static boolean isBuiltinListOrTuple(PTupleListBase s) {
-            return PGuards.isBuiltinTuple(s) || PGuards.isBuiltinList(s);
+        static boolean isBuiltinListOrTuple(Object receiver) {
+            return receiver instanceof PTupleListBase sequence && (PGuards.isBuiltinTuple(sequence) || PGuards.isBuiltinList(sequence));
         }
 
         public static boolean isIntBuiltinListOrTuple(PTupleListBase s) {
@@ -4909,6 +5054,17 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             SequenceStorage storage = list.getSequenceStorage();
             int normalizedIndex = NormalizeIndexWithBoundsCheckNode.normalizeIntIndex(inliningTarget, index, storage.length(), list, negativeIndexProfile, raiseNode);
             return getItemScalarNode.execute(inliningTarget, storage, normalizedIndex);
+        }
+
+        @Specialization(guards = "isBuiltinListOrTuple(sequence)")
+        public static Object doIntSlice(PTupleListBase sequence, PIntSlice slice,
+                        @Bind Node inliningTarget,
+                        @Bind PBytecodeDSLRootNode rootNode,
+                        @Cached SliceNodes.AdjustIndices adjustIndices,
+                        @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode) {
+            int step = slice.getIntStep();
+            int start = slice.isStartNone() && step < 0 ? Integer.MAX_VALUE : slice.getIntStart();
+            return BinarySlice.copySlice(inliningTarget, rootNode, sequence, start, slice.getIntStop(), step, adjustIndices, getItemSliceNode);
         }
 
         @StoreBytecodeIndex

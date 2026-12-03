@@ -257,6 +257,53 @@ def test_slice_cmp():
     assert not (interned < interned)
 
 
+def test_subscript_slice_evaluation_order():
+    calls = []
+
+    class Receiver(list):
+        def __getitem__(self, key):
+            calls.append("getitem")
+            return key
+
+    class Index:
+        def __index__(self):
+            raise AssertionError("a custom __getitem__ receives the unmodified bound")
+
+    def record(name, value):
+        calls.append(name)
+        return value
+
+    receiver = Receiver()
+    bound = Index()
+    key = record("receiver", receiver)[record("start", bound):record("stop", 4):record("step", 0)]
+    assert calls == ["receiver", "start", "stop", "step", "getitem"]
+    assert key.start is bound
+    assert key.stop == 4
+    assert key.step == 0
+
+    calls.clear()
+    assert receiver[key] is key
+    compact_key = slice(None, 4, 0)
+    assert receiver[compact_key] is compact_key
+    for key, expected in (
+        (receiver[1:4], (1, 4, None)),
+        (receiver[:4], (None, 4, None)),
+        (receiver[1:4:0], (1, 4, 0)),
+        (receiver[:4:-1], (None, 4, -1)),
+    ):
+        assert (key.start, key.stop, key.step) == expected
+    assert calls == ["getitem"] * 6
+
+
+def test_subscript_slice_negative_step_and_omitted_bounds():
+    step = -(2**31)
+    for values, expected in (([0, 1, 2], [2]), ((0, 1, 2), (2,))):
+        assert values[::step] == expected
+        assert values[:-1:step] == expected[:0]
+        assert values[:0:step] == expected
+        assert values[slice(None, 0, step)] == expected
+
+
 def test_full_unit_step_slice():
     values = (0, 1, 2)
     key = slice(-100, 100, 1)

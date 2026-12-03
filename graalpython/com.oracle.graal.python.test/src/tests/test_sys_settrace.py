@@ -284,6 +284,23 @@ class TracingEventsUnitTest(unittest.TestCase):
         sys.settrace(None)
         return offset_func.__code__.co_firstlineno - self.first_line
 
+class TraceTestsStmtFor(TracingEventsUnitTest):
+    def test_multiline_slice_iterable(self):
+        def func():
+            values = (0, 1, 2)
+            for value in values[
+                :
+                2
+            ]:
+                pass
+
+        self.trace_function(func)
+        body_event = (6, 'func', 'line')
+        self.assertEqual(self.events.count(body_event), 2)
+        # Once the body has run, the slice colon is no longer being evaluated.
+        self.assertNotIn((3, 'func', 'line'), self.events[self.events.index(body_event):])
+
+
 class TraceTestsStmtWith(TracingEventsUnitTest):
     def test_01_break_in_with(self):
         class C:
