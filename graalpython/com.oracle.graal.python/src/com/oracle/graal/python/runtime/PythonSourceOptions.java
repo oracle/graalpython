@@ -44,6 +44,7 @@ import org.graalvm.options.OptionCategory;
 import org.graalvm.options.OptionDescriptors;
 import org.graalvm.options.OptionKey;
 import org.graalvm.options.OptionStability;
+import org.graalvm.options.OptionType;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.truffle.api.Option;
@@ -59,8 +60,12 @@ public final class PythonSourceOptions {
     @Option(category = OptionCategory.EXPERT, stability = OptionStability.STABLE, help = "Compiler flags used when compiling this source") //
     public static final OptionKey<Integer> Flags = new OptionKey<>(0);
 
-    @Option(category = OptionCategory.INTERNAL, stability = OptionStability.STABLE, help = "Compilation kind for this source: file, eval, or single") //
-    public static final OptionKey<String> Kind = new OptionKey<>("");
+    @Option(category = OptionCategory.INTERNAL, stability = OptionStability.STABLE, usageSyntax = "file|eval|single", //
+                    help = "Compilation kind for this source. An empty value selects normal top-level execution.") //
+    public static final OptionKey<String> Kind = new OptionKey<>("", new OptionType<>("PythonCompilationKind", value -> switch (value) {
+        case "", "file", "eval", "single" -> value;
+        default -> throw new IllegalArgumentException("Expected file, eval, single, or an empty value.");
+    }));
 
     @Option(category = OptionCategory.USER, stability = OptionStability.STABLE, help = "Run this source with a fresh globals dictionary instead of the main module globals") //
     public static final OptionKey<Boolean> NewGlobals = new OptionKey<>(false);

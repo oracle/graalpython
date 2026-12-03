@@ -104,6 +104,11 @@ public final class PythonOptions {
     public static final boolean AUTOMATIC_ASYNC_ACTIONS = !"false".equalsIgnoreCase(System.getProperty("python.AutomaticAsyncActions"));
 
     private static final OptionType<TruffleString> TS_OPTION_TYPE = new OptionType<>("graal.python.TruffleString", PythonUtils::toTruffleStringUncached);
+    private static final String MODULE_BACKEND_USAGE = "java|native";
+    private static final OptionType<TruffleString> MODULE_BACKEND_TYPE = new OptionType<>("PythonModuleBackend", value -> switch (value) {
+        case "java", "native" -> PythonUtils.toTruffleStringUncached(value);
+        default -> throw new IllegalArgumentException("Expected java or native.");
+    });
 
     private PythonOptions() {
         // no instances
@@ -115,9 +120,13 @@ public final class PythonOptions {
 
     @EngineOption @Option(category = OptionCategory.EXPERT, help = "Allow running on unsupported platforms, making GraalPy behave as if running on macOS, Windows, or Linux. " +
                     "This option is useful to run GraalPy on platforms with a compliant Java implementation, but without native support for GraalPy. " +
-                    "When this option is set, native libraries cannot be loaded and the Java backends must be used for common operating system libraries provided by Python.", //
+                    "When this option is set, native libraries cannot be loaded and the Java backends must be used for common operating system libraries provided by Python. " +
+                    "An empty value disables platform emulation.", //
                     usageSyntax = "windows|macos|linux", stability = OptionStability.STABLE) //
-    public static final OptionKey<String> UnsupportedPlatformEmulates = new OptionKey<>("");
+    public static final OptionKey<String> UnsupportedPlatformEmulates = new OptionKey<>("", new OptionType<>("PythonEmulatedPlatform", value -> switch (value) {
+        case "", "windows", "macos", "linux" -> value;
+        default -> throw new IllegalArgumentException("Expected windows, macos, linux, or an empty value.");
+    }));
 
     @Option(category = OptionCategory.USER, help = "Set the location of sys.prefix. Overrides any environment variables or Java options.", usageSyntax = "<path>", stability = OptionStability.STABLE) //
     public static final OptionKey<TruffleString> SysPrefix = new OptionKey<>(T_EMPTY_STRING, TS_OPTION_TYPE);
@@ -236,17 +245,17 @@ public final class PythonOptions {
                     "or 'fixed:<seed>' for deterministic testing.", usageSyntax = "default|device:<path>|fixed:<seed>", stability = OptionStability.EXPERIMENTAL) //
     public static final OptionKey<String> InitializationEntropySource = new OptionKey<>("default");
 
-    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the POSIX module.", usageSyntax = "java|native", stability = OptionStability.STABLE) //
-    public static final OptionKey<TruffleString> PosixModuleBackend = new OptionKey<>(T_JAVA, TS_OPTION_TYPE);
+    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the POSIX module.", usageSyntax = MODULE_BACKEND_USAGE, stability = OptionStability.STABLE) //
+    public static final OptionKey<TruffleString> PosixModuleBackend = new OptionKey<>(T_JAVA, MODULE_BACKEND_TYPE);
 
-    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the Sha3 module.", usageSyntax = "java|native", stability = OptionStability.STABLE) //
-    public static final OptionKey<TruffleString> Sha3ModuleBackend = new OptionKey<>(T_JAVA, TS_OPTION_TYPE);
+    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the Sha3 module.", usageSyntax = MODULE_BACKEND_USAGE, stability = OptionStability.STABLE) //
+    public static final OptionKey<TruffleString> Sha3ModuleBackend = new OptionKey<>(T_JAVA, MODULE_BACKEND_TYPE);
 
-    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the Zlib, Bz2, and LZMA modules.", usageSyntax = "java|native", stability = OptionStability.STABLE) //
-    public static final OptionKey<TruffleString> CompressionModulesBackend = new OptionKey<>(T_JAVA, TS_OPTION_TYPE);
+    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the Zlib, Bz2, and LZMA modules.", usageSyntax = MODULE_BACKEND_USAGE, stability = OptionStability.STABLE) //
+    public static final OptionKey<TruffleString> CompressionModulesBackend = new OptionKey<>(T_JAVA, MODULE_BACKEND_TYPE);
 
-    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the pyexpat module.", usageSyntax = "java|native", stability = OptionStability.STABLE) //
-    public static final OptionKey<TruffleString> PyExpatModuleBackend = new OptionKey<>(T_JAVA, TS_OPTION_TYPE);
+    @EngineOption @Option(category = OptionCategory.USER, help = "Choose the backend for the pyexpat module.", usageSyntax = MODULE_BACKEND_USAGE, stability = OptionStability.STABLE) //
+    public static final OptionKey<TruffleString> PyExpatModuleBackend = new OptionKey<>(T_JAVA, MODULE_BACKEND_TYPE);
 
     @EngineOption @Option(category = OptionCategory.USER, help = "Allow the unicodedata module to fall back from the ICU database to CPython's native UCD for unsupported features.", usageSyntax = "true|false", stability = OptionStability.STABLE) //
     public static final OptionKey<Boolean> UnicodeCharacterDatabaseNativeFallback = new OptionKey<>(false);
@@ -270,7 +279,10 @@ public final class PythonOptions {
                     "  valid" +
                     "The default value is 'default'." +
                     "See PEP 552 'Deterministic pycs' for more details.", usageSyntax = "default|always|never", stability = OptionStability.STABLE) //
-    public static final OptionKey<TruffleString> CheckHashPycsMode = new OptionKey<>(T_DEFAULT, TS_OPTION_TYPE);
+    public static final OptionKey<TruffleString> CheckHashPycsMode = new OptionKey<>(T_DEFAULT, new OptionType<>("PythonCheckHashPycsMode", value -> switch (value) {
+        case "default", "always", "never" -> PythonUtils.toTruffleStringUncached(value);
+        default -> throw new IllegalArgumentException("Expected default, always, or never.");
+    }));
 
     @Option(category = OptionCategory.INTERNAL, help = "Set the location of C API home. Overrides any environment variables or Java options.", usageSyntax = "<path>", stability = OptionStability.STABLE) //
     public static final OptionKey<TruffleString> CAPI = new OptionKey<>(T_EMPTY_STRING, TS_OPTION_TYPE);
@@ -286,7 +298,13 @@ public final class PythonOptions {
                     "    1   Print Java stacktrace for Java exceptions only (default)." +
                     "    2   Print Java stacktrace for Python exceptions only (ATTENTION: this will have a notable performance impact)." +
                     "    3   Combines 1 and 2.", usageSyntax = "0|1|2|3") //
-    public static final OptionKey<Integer> WithJavaStacktrace = new OptionKey<>(1);
+    public static final OptionKey<Integer> WithJavaStacktrace = new OptionKey<>(1, new OptionType<>("PythonStacktraceMode", value -> {
+        int mode = Integer.parseInt(value);
+        if (mode < 0 || mode > 3) {
+            throw new IllegalArgumentException("Expected a stacktrace mode from 0 to 3.");
+        }
+        return mode;
+    }));
 
     @Option(category = OptionCategory.INTERNAL, usageSyntax = "true|false", help = "") //
     public static final OptionKey<Boolean> CatchGraalPythonExceptionForUnitTesting = new OptionKey<>(false);
