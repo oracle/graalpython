@@ -55,7 +55,6 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.IndexErr
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeError;
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.ValueError;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
-import static com.oracle.graal.python.util.PythonUtils.tsbCapacity;
 
 import java.util.List;
 import java.util.Locale;
@@ -2260,7 +2259,7 @@ public final class StringBuiltins extends PythonBuiltins {
                 return self;
             }
             int nzeros = width - len;
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(tsbCapacity(nzeros + len));
+            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(width);
             if (len > 0) {
                 int start = codePointAtIndexNode.execute(self, 0);
                 if (start == '+' || start == '-') {
@@ -2386,7 +2385,7 @@ public final class StringBuiltins extends PythonBuiltins {
             }
             int left = getLeftPaddingWidth(len, width);
             int right = width - len - left;
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(tsbCapacity(len + left + right));
+            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(len + left + right);
             if (left > 0) {
                 appendCodePointNode.execute(sb, fillChar, left, true);
             }
@@ -2467,7 +2466,7 @@ public final class StringBuiltins extends PythonBuiltins {
                         @Shared("cpAtIndex") @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
             int len = sliceLen.len(inliningTarget, slice);
             int start = slice.start;
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(tsbCapacity(len));
+            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(len);
             int j = 0;
             loopProfile.profileCounted(inliningTarget, len);
             for (int i = start; loopProfile.inject(inliningTarget, j < len); i += step) {
