@@ -289,6 +289,55 @@ def test_small_difference_update_during_comparison():
     assert active == {2, 4}
 
 
+def test_difference_update_intersection_cutoff():
+    class LeftKey:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, RightKey)
+
+    class RightKey:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            return False
+
+    for size, remaining in ((15, 0), (16, 1)):
+        right = set(range(1, size))
+        right.add(RightKey())
+        left = {LeftKey()}
+        left.difference_update(right)
+        assert len(left) == remaining
+
+        left = {LeftKey()}
+        left -= frozenset(right)
+        assert len(left) == remaining
+
+
+def test_large_difference_update_finishes_comparisons_before_removing():
+    class RightKey:
+        def __init__(self, value):
+            self.value = value
+
+        def __hash__(self):
+            return self.value
+
+        def __eq__(self, other):
+            observations.append(left.copy())
+            if len(observations) == 2:
+                raise ValueError('comparison failed')
+            return self.value == other
+
+    observations = []
+    left = {0, 1}
+    right = set(range(2, 24)) | {RightKey(0), RightKey(1)}
+    assert_raises(ValueError, left.difference_update, right)
+    assert observations == [{0, 1}, {0, 1}]
+    assert left == {0, 1}
+
+
 def test_sub_and_super():
     for thetype in [set, frozenset]:
         p, q, r = map(thetype, ['ab', 'abcde', 'def'])

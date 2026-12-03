@@ -343,17 +343,20 @@ public class ObjectHashMap extends HashingStorage {
         }
 
         public DictKey getKey() {
-            return new DictKey(ObjectHashMap.this.getKey(index), ObjectHashMap.this.getHash(index));
+            return new DictKey(getKeyObject(), getKeyHash());
+        }
+
+        public Object getKeyObject() {
+            return ObjectHashMap.this.getKey(index);
+        }
+
+        public long getKeyHash() {
+            return ObjectHashMap.this.getHash(index);
         }
 
         public Object getValue() {
             return ObjectHashMap.this.getValue(index);
         }
-    }
-
-    /** Returns the number of entry slots an iterator may visit, including deleted entries. */
-    public final int getUsedHashes() {
-        return usedHashes;
     }
 
     int getEntryCapacity() {
@@ -1018,8 +1021,7 @@ public class ObjectHashMap extends HashingStorage {
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
             }
-            // all values are dummies? Not possible, since we should have compacted the
-            // hashes/keysAndValues arrays at the top
+            // The map always has at least one empty bucket, so the lookup must terminate.
             throw CompilerDirectives.shouldNotReachHere();
         }
     }

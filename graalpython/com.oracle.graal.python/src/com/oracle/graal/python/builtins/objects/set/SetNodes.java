@@ -61,6 +61,8 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.ResultAndOther;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.GetNode;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.MapCursor;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
@@ -70,6 +72,7 @@ import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
 import com.oracle.graal.python.runtime.object.PFactory;
+import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.bytecode.OperationProxy;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -82,8 +85,10 @@ import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
+import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 
 public abstract class SetNodes {
 
@@ -183,15 +188,47 @@ public abstract class SetNodes {
 
     /**
      * Intersect keys for a set result without retaining values from the source storages.
+     * <p>
+     * Equality can replace either operand's backing storage. This node continues to use the
+     * storages supplied at entry, which can produce a different result from CPython after such a
+     * replacement.
      */
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
     public abstract static class IntersectKeysNode extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+        public abstract EconomicMapStorage execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
 
         @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
+        static EconomicMapStorage intersectEconomicMaps(Frame frame, Node inliningTarget, EconomicMapStorage left, EconomicMapStorage right,
+                        @Cached GetNode getFromRight,
+                        @Cached PutNode putResult,
+                        @Cached InlinedLoopConditionProfile loopProfile,
+                        @Cached InlinedConditionProfile matchProfile) {
+            EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
+            MapCursor cursor = left.getEntries();
+            int loopCount = 0;
+            try {
+                while (loopProfile.profile(inliningTarget, cursor.advance())) {
+                    if (CompilerDirectives.hasNextTier() && loopCount < Integer.MAX_VALUE) {
+                        loopCount++;
+                    }
+                    Object key = cursor.getKeyObject();
+                    long hash = cursor.getKeyHash();
+                    if (matchProfile.profile(inliningTarget, getFromRight.execute(frame, inliningTarget, right, key, hash) != null)) {
+                        putResult.put(frame, inliningTarget, result, key, hash, PNone.NONE);
+                    }
+                }
+            } finally {
+                if (loopCount != 0) {
+                    LoopNode.reportLoopCount(inliningTarget, loopCount);
+                }
+            }
+            return result;
+        }
+
+        @Fallback
+        static EconomicMapStorage intersectGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
                         @Cached HashingStorageForEach forEachA,
                         @Cached IntersectKeysCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
@@ -250,28 +287,72 @@ public abstract class SetNodes {
     @GenerateCached(false)
     abstract static class DifferenceUpdateNode extends Node {
 
-        abstract void execute(Frame frame, Node inliningTarget, PSet self, HashingStorage other);
+        final void execute(Frame frame, Node inliningTarget, PSet self, HashingStorage right) {
+            execute(frame, inliningTarget, self, self.getDictStorage(), right);
+        }
+
+        abstract void execute(Frame frame, Node inliningTarget, PSet self, HashingStorage left, HashingStorage right);
+
+        static boolean hasEmptyOperand(HashingStorage left, HashingStorage right) {
+            return left == EmptyStorage.INSTANCE || right == EmptyStorage.INSTANCE || right instanceof EconomicMapStorage map && map.size() == 0;
+        }
+
+        @Specialization(guards = "hasEmptyOperand(left, right)")
+        @SuppressWarnings("unused")
+        static void skipEmpty(PSet self, HashingStorage left, HashingStorage right) {
+        }
+
+        @Specialization(guards = {"left == right", "!hasEmptyOperand(left, right)"})
+        @SuppressWarnings("unused")
+        static void clearSameStorage(PSet self, HashingStorage left, HashingStorage right) {
+            self.setDictStorage(EmptyStorage.INSTANCE);
+        }
+
+        @Specialization(guards = {"left != right", "right.size() != 0"})
+        static void subtractEconomicMaps(Frame frame, Node inliningTarget, PSet self, EconomicMapStorage left, EconomicMapStorage right,
+                        @Cached HashingStorageInPlaceDiff inPlaceDiff) {
+            inPlaceDiff.execute(frame, inliningTarget, self, left, right);
+        }
+
+        @Fallback
+        static void rebuildStorage(Frame frame, Node inliningTarget, PSet self, HashingStorage left, HashingStorage right,
+                        @Cached HashingStorageDiff diff) {
+            self.setDictStorage(diff.execute(frame, inliningTarget, left, right));
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class HashingStorageInPlaceDiff extends Node {
+
+        abstract void execute(Frame frame, Node inliningTarget, PSet self, EconomicMapStorage left, EconomicMapStorage right);
 
         @Specialization
-        static void update(Frame frame, Node inliningTarget, PSet self, HashingStorage other,
-                        @Cached HashingStorageForEach forEach,
-                        @Cached RemoveKeysCallback removeKeys,
-                        @Cached HashingStorageDiff diff,
-                        @Cached InlinedConditionProfile otherEmptyProfile,
-                        @Cached InlinedConditionProfile sameStorageProfile,
-                        @Cached InlinedConditionProfile removeInPlaceProfile,
-                        @Cached InlinedConditionProfile storageNonEmptyProfile) {
-            HashingStorage storage = self.getDictStorage();
-            if (otherEmptyProfile.profile(inliningTarget, other == EmptyStorage.INSTANCE || other instanceof EconomicMapStorage map && map.size() == 0)) {
-                return;
+        static void removeMatches(Frame frame, Node inliningTarget, PSet self, EconomicMapStorage left, EconomicMapStorage right,
+                        @Cached InlinedConditionProfile intersectProfile,
+                        @Cached IntersectKeysNode intersect,
+                        @Cached RemoveKeyWithHashNode removeKey,
+                        @Cached InlinedLoopConditionProfile loopProfile) {
+            EconomicMapStorage keysToRemove = right;
+            if (intersectProfile.profile(inliningTarget, (right.size() >> 3) > left.size())) {
+                // For a much larger right operand, CPython scans the left and collects matches
+                // before making any removals. Each removal below uses the receiver's current storage.
+                keysToRemove = intersect.execute(frame, inliningTarget, left, right);
             }
-            if (sameStorageProfile.profile(inliningTarget, storage == other)) {
-                self.setDictStorage(EmptyStorage.INSTANCE);
-            } else if (removeInPlaceProfile.profile(inliningTarget,
-                            storage instanceof EconomicMapStorage left && other instanceof EconomicMapStorage right && right.getUsedHashes() < left.size())) {
-                forEach.execute(frame, inliningTarget, other, removeKeys, self);
-            } else if (storageNonEmptyProfile.profile(inliningTarget, storage != EmptyStorage.INSTANCE)) {
-                self.setDictStorage(diff.execute(frame, inliningTarget, storage, other));
+            MapCursor cursor = keysToRemove.getEntries();
+            int loopCount = 0;
+            try {
+                while (loopProfile.profile(inliningTarget, cursor.advance())) {
+                    if (CompilerDirectives.hasNextTier() && loopCount < Integer.MAX_VALUE) {
+                        loopCount++;
+                    }
+                    removeKey.execute(frame, inliningTarget, self, cursor.getKeyObject(), cursor.getKeyHash());
+                }
+            } finally {
+                if (loopCount != 0) {
+                    LoopNode.reportLoopCount(inliningTarget, loopCount);
+                }
             }
         }
     }
@@ -279,36 +360,30 @@ public abstract class SetNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    abstract static class RemoveKeysCallback extends HashingStorageForEachCallback<PSet> {
+    abstract static class RemoveKeyWithHashNode extends Node {
 
-        @Override
-        public abstract PSet execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, PSet self);
+        abstract void execute(Frame frame, Node inliningTarget, PSet self, Object key, long hash);
 
         @Specialization
-        static PSet removeKey(Frame frame, Node inliningTarget, HashingStorage other, HashingStorageIterator cursor, PSet self,
-                        @Cached HashingStorageIteratorKey keyNode,
-                        @Cached HashingStorageIteratorKeyHash hashNode,
+        static void removeKey(Frame frame, Node inliningTarget, PSet self, Object key, long hash,
                         @Cached ObjectHashMap.RemoveNode removeNode,
                         @Cached HashingStorageDelItem delItem,
                         @Cached InlinedConditionProfile emptyStorageProfile,
                         @Cached InlinedConditionProfile economicMapProfile) {
-            Object key = keyNode.execute(inliningTarget, other, cursor);
-            long hash = hashNode.execute(frame, inliningTarget, other, cursor);
             HashingStorage storage;
             do {
                 storage = self.getDictStorage();
                 if (emptyStorageProfile.profile(inliningTarget, storage == EmptyStorage.INSTANCE)) {
-                    return self;
+                    return;
                 }
                 if (economicMapProfile.profile(inliningTarget, storage instanceof EconomicMapStorage)) {
                     removeNode.execute(frame, inliningTarget, (EconomicMapStorage) storage, key, hash);
                 } else {
                     delItem.execute(frame, inliningTarget, storage, key, self);
-                    return self;
+                    return;
                 }
                 // Equality can replace the set's storage. Retry the removal on the new storage.
             } while (storage != self.getDictStorage());
-            return self;
         }
     }
 
