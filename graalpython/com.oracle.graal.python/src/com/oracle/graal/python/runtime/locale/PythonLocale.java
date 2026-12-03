@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -42,6 +42,8 @@ package com.oracle.graal.python.runtime.locale;
 
 import java.util.Locale;
 import java.util.Locale.Category;
+
+import org.graalvm.polyglot.SandboxPolicy;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.runtime.PythonOptions;
@@ -127,19 +129,19 @@ public final class PythonLocale {
 
     public static PythonLocale initializeFromTruffleEnv(Env env) {
         String defaultLangOption = env.getOptions().get(PythonOptions.InitialLocale);
-        if (defaultLangOption == null || defaultLangOption.isEmpty()) {
-            // per Python docs: empty string -> default locale
-            return fromJavaDefault();
+        if (defaultLangOption != null && !defaultLangOption.isEmpty()) {
+            Locale locale = LocaleUtils.fromPosix(defaultLangOption, null);
+            if (locale != null) {
+                LOGGER.fine(() -> "Selected locale: " + locale);
+                return new PythonLocale(locale, locale);
+            }
+            LOGGER.warning(() -> "Could not parse the value of --python.InitialLocale='" + defaultLangOption + '\'');
         }
 
-        Locale displayLocale = LocaleUtils.fromPosix(defaultLangOption, null);
-        if (displayLocale == null) {
-            LOGGER.warning(() -> "Could not parse the value of --python.InitialLocale='" + defaultLangOption + '\'');
-            return fromJavaDefault();
-        } else {
-            LOGGER.fine(() -> "Selected locale: " + displayLocale);
-            return new PythonLocale(displayLocale, displayLocale);
+        if (env.getSandboxPolicy().isStricterOrEqual(SandboxPolicy.CONSTRAINED)) {
+            return new PythonLocale(Locale.ROOT, Locale.ROOT);
         }
+        return fromJavaDefault();
     }
 
     public static PythonLocale fromJavaDefault() {
