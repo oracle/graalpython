@@ -42,6 +42,8 @@ package com.oracle.graal.python.util;
 
 import com.oracle.graal.python.runtime.PosixSupport.Timeval;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.TruffleSafepoint;
+import com.oracle.truffle.api.nodes.Node;
 
 public abstract class TimeUtils {
     public static final long SEC_TO_MS = 1000L;
@@ -59,6 +61,17 @@ public abstract class TimeUtils {
     @TruffleBoundary
     public static long nanoTime() {
         return System.nanoTime();
+    }
+
+    @TruffleBoundary
+    public static void sleepUntil(Node location, long deadlineNs) {
+        // Truffle retries the callback after an interrupt. Use the same monotonic deadline.
+        TruffleSafepoint.setBlockedThreadInterruptible(location, deadline -> {
+            long remainingNs = deadline - System.nanoTime();
+            if (remainingNs > 0) {
+                Thread.sleep(remainingNs / MS_TO_NS, (int) (remainingNs % MS_TO_NS));
+            }
+        }, deadlineNs);
     }
 
     /**

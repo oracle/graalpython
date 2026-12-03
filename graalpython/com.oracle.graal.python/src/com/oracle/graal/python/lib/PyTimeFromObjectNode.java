@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -106,7 +106,9 @@ public abstract class PyTimeFromObjectNode extends PNodeWithContext {
                 value = value >= 0.0 ? Math.ceil(value) : Math.floor(value);
                 break;
         }
-        if (value < Long.MIN_VALUE || value > Long.MAX_VALUE) {
+        // Long.MAX_VALUE rounds up to the exclusive upper bound when converted to double.
+        double minNanos = Long.MIN_VALUE;
+        if (value < minNanos || value >= -minNanos) {
             throw raiseTimeOverflow(inliningTarget, raiseNode);
         }
         return (long) value;

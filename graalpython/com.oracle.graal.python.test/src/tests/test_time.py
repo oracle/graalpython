@@ -46,15 +46,44 @@ from textwrap import dedent
 
 
 def test_sleep():
-    start = time.time()
+    start = time.monotonic_ns()
     time.sleep(0.1)
-    assert time.time() - start > 0.1
+    assert time.monotonic_ns() - start >= 100_000_000
 
 
 def test_sleep_sec():
-    start = time.time()
+    start = time.monotonic_ns()
     time.sleep(1)
-    assert time.time() - start > 1
+    assert time.monotonic_ns() - start >= 1_000_000_000
+
+
+def test_sleep_submillisecond():
+    for _ in range(10):
+        start = time.monotonic_ns()
+        time.sleep(0.0005)
+        assert time.monotonic_ns() - start >= 500_000
+
+
+def test_sleep_zero():
+    start = time.monotonic()
+    for _ in range(4):
+        for delay in (0, 0.0, -0.0):
+            time.sleep(delay)
+    # The integer zero path used to wait for the next whole second on each call.
+    assert time.monotonic() - start < 2
+
+
+def test_sleep_timeout_overflow():
+    script = dedent('''
+        import time
+        import unittest
+
+        for delay in (10**10, 10**100, 2**63 / 1e9, float("inf")):
+            with unittest.TestCase().assertRaises(OverflowError):
+                time.sleep(delay)
+    ''')
+    # Allow for JVM startup under CI load while bounding an accidentally accepted sleep.
+    subprocess.run([sys.executable, '-c', script], check=True, timeout=120)
 
 
 def test_mktime_requires_tuple():
