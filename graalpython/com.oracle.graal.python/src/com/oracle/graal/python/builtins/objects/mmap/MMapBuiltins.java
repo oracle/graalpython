@@ -782,6 +782,9 @@ public final class MMapBuiltins extends PythonBuiltins {
                 } catch (PosixException e) {
                     throw constructAndRaiseNode.get(inliningTarget).raiseOSErrorFromPosixException(frame, e);
                 }
+                if (nread <= 0) {
+                    break;
+                }
                 for (int i = 0; i < nread; i++) {
                     byte b = buffer[i];
                     appendNode.execute(inliningTarget, res, b, BytesNodes.BytesLikeNoGeneralizationNode.SUPPLIER);

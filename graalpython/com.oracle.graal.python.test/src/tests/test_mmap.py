@@ -238,6 +238,27 @@ def test_readline():
     assert m.readline() == (b'\x00' * 1024) + b'\n'
     assert m.readline() == b'ab'
 
+
+@unittest.skipUnless(
+    sys.implementation.name == "graalpy" and __graalpython__.posix_module_backend() == "java",
+    "requires the Java POSIX backend",
+)
+def test_readline_truncated_file():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "truncated")
+        with open(path, "w+b") as f:
+            f.write(b"abcdef")
+            f.flush()
+            with mmap.mmap(f.fileno(), 6, access=mmap.ACCESS_READ) as m:
+                f.truncate(3)
+                assert m.readline() == b"abc"
+                assert m.tell() == 3
+                f.truncate(0)
+                m.seek(0)
+                assert m.readline() == b""
+                assert m.tell() == 0
+
+
 def test_iter():
     m = mmap.mmap(-1, 3)
     for i in range(0, 3):
