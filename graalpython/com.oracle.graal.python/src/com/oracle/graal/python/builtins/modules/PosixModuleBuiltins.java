@@ -46,7 +46,6 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.lang.management.ManagementFactory;
 import java.math.BigInteger;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -2909,7 +2908,7 @@ public final class PosixModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context) {
             byte[] bytes = new byte[size];
-            nextBytes(context.getSecureRandom(), bytes);
+            nextBytes(context, bytes);
             return PFactory.createBytes(context.getLanguage(inliningTarget), bytes);
         }
 
@@ -2920,8 +2919,8 @@ public final class PosixModuleBuiltins extends PythonBuiltins {
         }
 
         @TruffleBoundary
-        private static void nextBytes(SecureRandom secureRandom, byte[] bytes) {
-            secureRandom.nextBytes(bytes);
+        private static void nextBytes(PythonContext context, byte[] bytes) {
+            context.getSecureRandom().nextBytes(bytes);
         }
 
         @Override
