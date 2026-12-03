@@ -331,7 +331,7 @@ public final class EmulatedPosixSupport extends PosixResources {
     private boolean pidInitialized;
     private int currentUmask = 0022;
     private boolean hasDefaultUmask = true;
-    private final boolean withoutIOSocket;
+    private boolean withoutIOSocket;
     // Lazily parsed content of /etc/services.
     private Map<String, List<Service>> etcServices;
     private ScheduledExecutorService itimerService;
@@ -342,7 +342,6 @@ public final class EmulatedPosixSupport extends PosixResources {
     public EmulatedPosixSupport(PythonContext context) {
         super(context);
         setEnv(context.getEnv());
-        withoutIOSocket = !context.getContext().getEnv().isSocketIOAllowed();
     }
 
     static UnsupportedPosixFeatureException createUnsupportedFeature(String message) {
@@ -354,6 +353,7 @@ public final class EmulatedPosixSupport extends PosixResources {
     @Override
     public void setEnv(Env env) {
         super.setEnv(env);
+        withoutIOSocket = !env.isSocketIOAllowed();
         if (!env.isPreInitialization()) {
             environ.putAll(env.getEnvironment());
         }
