@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -43,11 +43,14 @@ package com.oracle.graal.python.test.integration.module;
 import static com.oracle.graal.python.test.integration.PythonTests.assertPrints;
 import static org.junit.Assert.assertEquals;
 
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.Charset;
 import java.util.Locale;
 
 import org.graalvm.polyglot.Context;
 import org.graalvm.polyglot.Engine;
+import org.graalvm.polyglot.SandboxPolicy;
 import org.graalvm.polyglot.Value;
 import org.junit.Assume;
 import org.junit.Test;
@@ -77,6 +80,54 @@ public class LocaleTest {
         } finally {
             Locale.setDefault(currentDefault);
         }
+    }
+
+    @Test
+    public void sandboxLocaleFallback() {
+        Assume.assumeFalse("Setting host locale is not propagated to isolate", Boolean.getBoolean("polyglot.engine.SpawnIsolate"));
+        Locale display = Locale.getDefault(Locale.Category.DISPLAY);
+        Locale format = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.ITALY);
+            Locale.setDefault(Locale.Category.FORMAT, Locale.FRANCE);
+            try (Context context = sandboxContext().build()) {
+                assertSandboxDefaultLocale(context);
+            }
+            try (Context context = sandboxContext().option("python.InitialLocale", "").build()) {
+                assertSandboxDefaultLocale(context);
+            }
+            try (Context context = sandboxContext().option("python.InitialLocale", "invalid!").build()) {
+                assertSandboxDefaultLocale(context);
+            }
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, display);
+            Locale.setDefault(Locale.Category.FORMAT, format);
+        }
+    }
+
+    @Test
+    public void sandboxLocaleWithOption() {
+        try (Context context = sandboxContext().option("python.InitialLocale", "en_GB").build()) {
+            assertEquals("en_GB", context.eval("python", "import locale; locale.getlocale()[0]").asString());
+        }
+    }
+
+    private static Context.Builder sandboxContext() {
+        Context.Builder builder = Context.newBuilder("python") //
+                        .sandbox(SandboxPolicy.CONSTRAINED) //
+                        .in(InputStream.nullInputStream()) //
+                        .out(OutputStream.nullOutputStream()) //
+                        .err(OutputStream.nullOutputStream());
+        // The JUnit gate sets ExitVM, which is disallowed in sandboxed contexts.
+        if ("ExitVM".equals(System.getProperty("polyglot.engine.CompilationFailureAction"))) {
+            builder.option("engine.CompilationFailureAction", "Print");
+        }
+        return builder;
+    }
+
+    private static void assertSandboxDefaultLocale(Context context) {
+        assertEquals("C", context.eval("python", "import _locale; _locale.setlocale(_locale.LC_CTYPE)").asString());
+        assertEquals("C", context.eval("python", "_locale.setlocale(_locale.LC_NUMERIC)").asString());
     }
 
     @Test

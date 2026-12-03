@@ -50,6 +50,7 @@ import org.graalvm.options.OptionKey;
 import org.graalvm.options.OptionStability;
 import org.graalvm.options.OptionType;
 import org.graalvm.options.OptionValues;
+import org.graalvm.polyglot.SandboxPolicy;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.modules.SysModuleBuiltins;
@@ -253,7 +254,8 @@ public final class PythonOptions {
     @Option(category = OptionCategory.USER, help = "Allow installing signal handlers", usageSyntax = "true|false", stability = OptionStability.STABLE) //
     public static final OptionKey<Boolean> AllowSignalHandlers = new OptionKey<>(false);
 
-    @Option(category = OptionCategory.EXPERT, help = "Sets the language and territory, which will be used for initial locale. Format: 'language[_territory]', e.g., 'en_GB'. Leave empty to use the JVM default locale.", stability = OptionStability.STABLE) //
+    @Option(category = OptionCategory.EXPERT, help = "Sets the initial locale. Use 'C' or a language and optional territory, such as 'en_GB'. " +
+                    "Defaults to the JVM default locale, or to 'C' under CONSTRAINED and stricter sandbox policies.", stability = OptionStability.STABLE, sandbox = SandboxPolicy.UNTRUSTED) //
     public static final OptionKey<String> InitialLocale = new OptionKey<>("");
 
     @Option(category = OptionCategory.USER, help = "Value of the --check-hash-based-pycs command line option" +
