@@ -98,10 +98,13 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
+import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.getsetdescriptor.GetSetDescriptor;
+import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.builtins.objects.referencetype.PReferenceType;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.PythonClass;
@@ -110,6 +113,7 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
+import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
@@ -120,6 +124,7 @@ import com.oracle.graal.python.nodes.HiddenAttr;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.SpecialAttributeNames;
 import com.oracle.graal.python.nodes.attributes.WriteAttributeToPythonObjectNode;
+import com.oracle.graal.python.nodes.call.CallNode;
 import com.oracle.graal.python.nodes.function.BuiltinFunctionRootNode;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
 import com.oracle.graal.python.nodes.object.SetDictNode;
@@ -569,11 +574,46 @@ public final class PythonCextTypeBuiltins {
 
     }
 
+    @CApiBuiltin(ret = Int, args = {PyTypeObject, PyTypeObject, PyObject}, call = Ignored, retConversion = int.class, argConversions = {long.class, long.class, long.class})
+    @TruffleBoundary
+    public static int GraalPyPrivate_Type_AddSubclass(long basePtr, long typePtr, long keyPtr) {
+        PythonAbstractClass base = PythonAbstractClass.cast(NativeToPythonClassInternalNode.executeUncached(basePtr));
+        Object type = NativeToPythonInternalNode.executeUncached(typePtr, false);
+        Object key = NativeToPythonInternalNode.executeUncached(keyPtr, false);
+        // Creating the weakref can trigger GC and change the base's registry.
+        PReferenceType ref = (PReferenceType) CallNode.executeUncached(PythonBuiltinClassType.PReferenceType, type);
+        PDict subclasses = GetSubclassesNode.executeUncached(base);
+        if (subclasses == null) {
+            subclasses = PFactory.createDict(PythonLanguage.get(null));
+            CStructAccess.writePtrField(basePtr, CFields.PyTypeObject__tp_subclasses, PythonToNativeInternalNode.executeNewRefUncached(subclasses));
+        }
+        GetSubclassesNode.drainQueue(subclasses);
+        subclasses.setItem(key, ref);
+        return 0;
+    }
+
     @CApiBuiltin(ret = ArgDescriptor.Void, args = {Pointer, Int}, call = Ignored, retConversion = void.class, argConversions = {long.class, int.class})
     public static void GraalPyPrivate_Type_NotifyDealloc(long ptr, int typeLookupIdx) {
         assert CStructAccess.readIntField(ptr, CFields.PyTypeObject__tp_version_tag) == typeLookupIdx;
+        unlinkNativeSubclass(ptr);
         if (typeLookupIdx != 0) {
             CApiTransitions.nativeTypeLookupRemove(PythonContext.get(null).handleContext, ptr, typeLookupIdx);
+        }
+    }
+
+    private static void unlinkNativeSubclass(long ptr) {
+        // Read the bases without converting the dying type to a managed object.
+        Object bases = ReadObjectNode.getUncached().read(ptr, CFields.PyTypeObject__tp_bases);
+        if (bases == PNone.NO_VALUE) {
+            return;
+        }
+        Object key = ptr >= 0 ? ptr : PFactory.createInt(PythonLanguage.get(null), PInt.longToUnsignedBigInteger(ptr));
+        for (Object base : GetObjectArrayNode.executeUncached(bases)) {
+            PDict subclasses = GetSubclassesNode.executeUncached(PythonAbstractClass.cast(base));
+            if (subclasses != null) {
+                GetSubclassesNode.drainQueue(subclasses);
+                subclasses.delItem(key);
+            }
         }
     }
 }

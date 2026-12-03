@@ -17,23 +17,29 @@ C headers and native code implementing CPython C-API compatibility plus adapted 
 
 ## CPYTHON SOURCE CONVENTION
 
-In files derived from CPython under `src/`, `include/`, and `modules/`, all content
-is verbatim CPython source unless explicitly marked with a `// GraalPy change:`
-comment. This includes comments, whitespace, declarations, and generated Clinic
-wrappers, not just executable statements.
+In files derived from CPython under `src/`, `include/`, and `modules/`, preserve
+CPython source verbatim, including comments, whitespace, declarations, and
+generated Clinic wrappers, wherever GraalPy can use it as-is. Keep upstream
+elements in their original order where possible.
 
-- When restoring upstream code, copy the complete snippet exactly, including its
-  comments and blank lines. Preserve upstream function order where possible.
-- Mark every intentional deviation with `// GraalPy change:` immediately before
-  the changed code, and briefly explain why GraalPy needs it. Make the scope clear;
-  use an end marker for a multi-function block. For a wholly custom implementation
-  in a CPython-derived file, explicitly state that the marker covers the whole file.
-- Mark disabled upstream code and replacement stubs on their preprocessor guards,
-  for example `#if 0 // GraalPy change: ...` and `#endif // GraalPy change: ...`.
-- When restoring upstream behavior, remove obsolete change markers only where the
-  resulting content is verbatim upstream. Keep markers for remaining adaptations.
-- Apply this convention to CPython-derived files; GraalPy-only build configuration
-  and Java implementations do not need CPython change markers.
+- Wrap each unused top-level CPython element in its entirety with
+  `#if 0 // GraalPy change` and `#endif // GraalPy change`. Keep the enclosed
+  source verbatim and in place. Both guard comments are required. These
+  GraalPy-only marker lines give the diff algorithm clear boundaries.
+- For a definition GraalPy still uses, keep the CPython declaration verbatim
+  and replace the affected statements or the entire body in place. Make these
+  edits directly, without preprocessor guards. Put a `// GraalPy change` comment
+  immediately above each replacement and briefly explain why it is needed.
+  The shared declaration usually gives the diff algorithm enough context to
+  align the definition with upstream. A merge conflict can help flag upstream
+  changes to the same implementation for review.
+- Make small declaration changes, such as adding an export annotation, directly
+  in place and put a `// GraalPy change` comment immediately above the change.
+- Put GraalPy-specific function implementations at the end of the file, after
+  a `// GraalPy additions` comment.
+- When restoring upstream code, copy the complete snippet exactly, including
+  comments and blank lines. Remove obsolete markers only where the restored
+  code matches upstream verbatim. Keep markers for remaining adaptations.
 
 ## ANTI-PATTERNS
 - **NEVER** nest `Py_BEGIN_ALLOW_THREADS` blocks (see `include/ceval.h`).

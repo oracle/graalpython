@@ -320,7 +320,10 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
                         throw CompilerDirectives.shouldNotReachHere(t);
                     }
                 }
-                GetSubclassesNode.addSubclass(base, this);
+                if (this instanceof PythonClass) {
+                    // Builtin classes register after their type is initialized.
+                    GetSubclassesNode.addSubclass(base, this);
+                }
             }
         }
     }

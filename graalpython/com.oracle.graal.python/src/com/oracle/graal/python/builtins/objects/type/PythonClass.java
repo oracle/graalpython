@@ -72,6 +72,7 @@ public final class PythonClass extends PythonManagedClass {
      */
     private MroShape mroShape;
     private byte mroShapeInvalidationsCount;
+    private long objectId;
 
     /** Assumption for instance attribute fast paths, which are only used in single-context mode. */
     private final LazyCyclicAssumption typeStableAssumption;
@@ -88,6 +89,15 @@ public final class PythonClass extends PythonManagedClass {
                     PythonAbstractClass[] baseClasses) {
         super(location, lang, typeClass, classShape, null, name, invokeMro, initDocAttr, base, baseClasses, null);
         typeStableAssumption = lang.isSingleContext() ? new LazyCyclicAssumption(name.toJavaStringUncached()) : null;
+    }
+
+    public long getObjectId(Node node, PythonContext context) {
+        if (objectId == 0) {
+            context = context != null ? context : PythonContext.get(node);
+            assert context.ownsGil();
+            objectId = context.getNextObjectId();
+        }
+        return objectId;
     }
 
     public void setTpSlots(TpSlots tpSlots) {
