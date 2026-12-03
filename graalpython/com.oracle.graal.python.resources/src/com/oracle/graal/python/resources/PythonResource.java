@@ -42,10 +42,14 @@ package com.oracle.graal.python.resources;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -77,13 +81,16 @@ public final class PythonResource implements InternalResource {
     private static final Path VERSIONS_SHA256 = Path.of("versions.sha256");
     private static final Path NATIVE_SHA256 = Path.of("native.sha256");
 
+    private final String include = ResourcesFilter.getProperty(ResourcesFilter.INCLUDE_PROP);
+    private final String exclude = ResourcesFilter.getProperty(ResourcesFilter.EXCLUDE_PROP);
+
     @Override
     public void unpackFiles(Env env, Path targetDirectory) throws IOException {
         OS os = env.getOS();
         CPUArchitecture cpuArchitecture = env.getCPUArchitecture();
         Path osArch = Path.of(PythonResourcePlatform.resourceDirectory(os, cpuArchitecture));
         GraalPyPlatformInfoProviderImpl.VersionsInfo versionsInfo = GraalPyPlatformInfoProviderImpl.getVersionsInfo();
-        ResourcesFilter filter = new ResourcesFilter();
+        ResourcesFilter filter = new ResourcesFilter(include, exclude);
         if (os.equals(OS.WINDOWS)) {
             env.unpackResourceFiles(BASE_PATH.resolve(LIBPYTHON_FILES), targetDirectory.resolve("Lib"), BASE_PATH.resolve(LIBPYTHON), filter);
             env.unpackResourceFiles(BASE_PATH.resolve(LIBGRAALPY_FILES), targetDirectory.resolve("lib-graalpython"), BASE_PATH.resolve(LIBGRAALPY), filter);
@@ -149,9 +156,9 @@ public final class PythonResource implements InternalResource {
         private static final String EXCLUDE_PROP = "org.graalvm.python.resources.exclude";
         private static final String LOG_PROP = "org.graalvm.python.resources.log";
 
-        private ResourcesFilter() {
-            include = getProperty(INCLUDE_PROP);
-            exclude = getProperty(EXCLUDE_PROP);
+        private ResourcesFilter(String include, String exclude) {
+            this.include = include;
+            this.exclude = exclude;
             log = Boolean.parseBoolean(getProperty(LOG_PROP));
             includePattern = include != null ? compile(include, INCLUDE_PROP) : null;
             excludePattern = exclude != null ? compile(exclude, EXCLUDE_PROP) : null;
@@ -203,23 +210,49 @@ public final class PythonResource implements InternalResource {
 
     @Override
     public String versionHash(Env env) {
-        StringBuilder sb = new StringBuilder();
-        List<Path> al = List.of(LIBGRAALPY_SHA256, LIBPYTHON_SHA256, NI_SHA256, INCLUDE_SHA256);
+        List<Path> hashFiles = List.of(LIBGRAALPY_SHA256, LIBPYTHON_SHA256, NI_SHA256, INCLUDE_SHA256);
         OS os = env.getOS();
         CPUArchitecture cpuArchitecture = env.getCPUArchitecture();
         if (!os.equals(OS.UNSUPPORTED) && !cpuArchitecture.equals(CPUArchitecture.UNSUPPORTED)) {
-            al = new ArrayList<>(al);
+            hashFiles = new ArrayList<>(hashFiles);
             Path platform = Path.of(PythonResourcePlatform.resourceDirectory(os, cpuArchitecture));
-            al.add(platform.resolve(VERSIONS_SHA256));
-            al.add(platform.resolve(NATIVE_SHA256));
+            hashFiles.add(platform.resolve(VERSIONS_SHA256));
+            hashFiles.add(platform.resolve(NATIVE_SHA256));
         }
-        for (var s : al) {
+        boolean filtered = include != null || exclude != null;
+        String cacheSuffix = PythonResourcePlatform.cacheSuffix();
+        StringBuilder versionInputs = new StringBuilder();
+        if (filtered) {
+            versionInputs.append(os).append('\n').append(cpuArchitecture).append('\n').append(cacheSuffix);
+        }
+        for (Path hashFile : hashFiles) {
             try {
-                sb.append(env.readResourceLines(BASE_PATH.resolve(s)).get(0).substring(0, 8));
+                String hash = env.readResourceLines(BASE_PATH.resolve(hashFile)).get(0);
+                if (filtered) {
+                    versionInputs.append('\n').append(hash);
+                } else {
+                    versionInputs.append(hash, 0, 8);
+                }
             } catch (IOException | IndexOutOfBoundsException | InvalidPathException e) {
                 throw CompilerDirectives.shouldNotReachHere(e);
             }
         }
-        return sb.append(PythonResourcePlatform.cacheSuffix()).toString();
+        if (!filtered) {
+            // Reuse existing cache directories for unfiltered extraction.
+            return versionInputs.append(cacheSuffix).toString();
+        }
+        versionInputs.append('\n').append(versionPattern(include)).append('\n').append(versionPattern(exclude));
+
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(versionInputs.toString().getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw CompilerDirectives.shouldNotReachHere(e);
+        }
+    }
+
+    private static String versionPattern(String pattern) {
+        // A pattern can contain newlines. Its length keeps adjacent values distinct.
+        return pattern == null ? "-" : pattern.length() + ":" + pattern;
     }
 }
