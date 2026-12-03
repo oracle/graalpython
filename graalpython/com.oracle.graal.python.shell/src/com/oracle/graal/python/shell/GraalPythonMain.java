@@ -927,15 +927,10 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
         setOptionIfNotSetViaCommandLine(contextBuilder, "WarnExperimentalFeatures", "false");
         setOptionIfNotSetViaCommandLine(contextBuilder, "UnicodeCharacterDatabaseNativeFallback", "true");
 
-        try (Engine engine = multiContext ? Engine.newBuilder().allowExperimentalOptions(true).options(enginePolyglotOptions).build() : null) {
-            if (engine != null) {
-                contextBuilder.engine(engine);
-            }
-            runContexts(contextBuilder, consoleHandler, tty);
+        if (multiContext) {
+            contextBuilder.engine(Engine.newBuilder().allowExperimentalOptions(true).options(enginePolyglotOptions).build());
         }
-    }
 
-    private void runContexts(Context.Builder contextBuilder, ConsoleHandler consoleHandler, boolean tty) {
         int rc = 1;
         for (int i = 0; i < repeatedRuns; i++) {
             try (Context context = contextBuilder.build()) {
@@ -1010,7 +1005,7 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                 e.printStackTrace();
             }
             if (rc != 0) {
-                throw exit(rc);
+                System.exit(rc);
             }
         }
     }
@@ -1391,9 +1386,6 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                                 print(FAIL_REASON, file=sys.stderr)
                             CAN_USE_PYREPL""").asBoolean();
         } catch (PolyglotException e) {
-            if (e.isCancelled()) {
-                throw e;
-            }
             return false;
         }
     }
@@ -1453,9 +1445,6 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                             context.eval(Source.newBuilder(getLanguageId(), sb.toString(), "<stdin>").interactive(true).option("python.RegisterSource", "true").buildLiteral());
                             flushInteractiveOutput(sysModule);
                         } catch (PolyglotException e) {
-                            if (e.isCancelled()) {
-                                throw e;
-                            }
                             if (ps2 == null) {
                                 ps2 = doEcho ? sysModule.getMember("ps2").asString() : null;
                             }
@@ -1479,9 +1468,6 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                                                     // the code in outer while loop
                                         isIncompleteCode = false;
                                     } catch (PolyglotException pe) {
-                                        if (pe.isCancelled()) {
-                                            throw pe;
-                                        }
                                         if (!pe.isIncompleteSource()) {
                                             e = pe;
                                             break;
@@ -1529,7 +1515,7 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                                 // don't use the exit code from the PolyglotException
                                 return 0;
                             } else if (e2.isCancelled()) {
-                                throw e2;
+                                continue;
                             }
                             throw new RuntimeException("error while calling exit", e);
                         }
@@ -1557,9 +1543,6 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                 stream.invokeMember("flush");
             }
         } catch (PolyglotException | UnsupportedOperationException e) {
-            if (e instanceof PolyglotException pe && pe.isCancelled()) {
-                throw pe;
-            }
             // Match CPython's interactive flush_io: stream flush failures are ignored.
         }
     }
