@@ -97,6 +97,9 @@ public final class PythonOptions {
     /**
      * This property can be used to control if async actions are automatically scheduled using
      * daemon threads or via embedder calling a polling API on the main thread.
+     * <p>
+     * Keep this setting fixed at Native Image build time so the launcher can specialize for one
+     * scheduling mode. This is an intentional exception to Truffle guideline TR-ENV-OPTIONS.
      */
     public static final boolean AUTOMATIC_ASYNC_ACTIONS = !"false".equalsIgnoreCase(System.getProperty("python.AutomaticAsyncActions"));
 
