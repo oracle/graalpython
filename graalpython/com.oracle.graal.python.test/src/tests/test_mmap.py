@@ -270,6 +270,27 @@ def test_readline():
     assert m.readline() == (b'\x00' * 1024) + b'\n'
     assert m.readline() == b'ab'
 
+
+@unittest.skipUnless(
+    sys.implementation.name == "graalpy" and __graalpython__.posix_module_backend() == "java",
+    "requires the Java POSIX backend",
+)
+def test_readline_truncated_file():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "truncated")
+        with open(path, "w+b") as f:
+            f.write(b"abcdef")
+            f.flush()
+            with mmap.mmap(f.fileno(), 6, access=mmap.ACCESS_READ) as m:
+                f.truncate(3)
+                assert m.readline() == b"abc"
+                assert m.tell() == 3
+                f.truncate(0)
+                m.seek(0)
+                assert m.readline() == b""
+                assert m.tell() == 0
+
+
 def test_iter():
     m = mmap.mmap(-1, 3)
     for i in range(0, 3):
@@ -285,3 +306,114 @@ def test_iter():
         l.append(i)
 
     assert l == [b'\x02', b'\x03', b'\x04']
+
+
+def test_move():
+    m = mmap.mmap(-1, 6)
+    m[:] = b"abcdef"
+    assert m.move(1, 0, 4) is None
+    assert m[:] == b"aabcdf"
+    m[:] = b"abcdef"
+    m.move(0, 2, 4)
+    assert m[:] == b"cdefef"
+    m.move(3, 3, 3)
+    m.move(6, 0, 0)
+    assert m[:] == b"cdefef"
+    for args in [(-1, 0, 1), (0, -1, 1), (0, 0, -1), (0, 3, 4), (3, 0, 4), (7, 0, 0)]:
+        try:
+            m.move(*args)
+        except ValueError:
+            pass
+        else:
+            assert False, f"move{args} should raise ValueError"
+    m.close()
+    try:
+        m.move(0, 0, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "move on a closed mmap should raise ValueError"
+
+
+def test_move_large_overlapping():
+    # larger than the copy buffer used by MoveNode, to exercise the chunked copy in both directions
+    size = 64 * 1024 * 3 + 17
+    data = bytes(i % 251 for i in range(size))
+    for dest, src in [(1, 0), (0, 1), (1000, 3), (3, 1000)]:
+        count = size - max(dest, src)
+        m = mmap.mmap(-1, size)
+        m[:] = data
+        m.move(dest, src, count)
+        assert m[:] == data[:dest] + data[src:src + count] + data[dest + count:]
+        m.close()
+
+
+def test_move_readonly():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "move_readonly")
+        with open(path, "wb") as f:
+            f.write(b"abcdef")
+        with open(path, "rb") as f:
+            with mmap.mmap(f.fileno(), 6, access=mmap.ACCESS_READ) as m:
+                try:
+                    m.move(1, 0, 4)
+                except TypeError:
+                    pass
+                else:
+                    assert False, "move on a readonly mmap should raise TypeError"
+                assert m[:] == b"abcdef"
+
+
+def test_move_positional_only():
+    m = mmap.mmap(-1, 6)
+    m[:] = b"abcdef"
+    try:
+        m.move(dest=1, src=0, count=4)
+    except TypeError:
+        pass
+    else:
+        assert False, "move should not accept keyword arguments"
+    assert m[:] == b"abcdef"
+    m.close()
+
+
+def test_move_closed_checked_before_arguments():
+    # CPython 3.13 checks the mapping before parsing the arguments (3.14+ converts them first)
+    m = mmap.mmap(-1, 6)
+    m.close()
+    try:
+        m.move(None, 0, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "move on a closed mmap should raise ValueError before converting the arguments"
+
+
+def test_move_closed_by_index():
+    m = mmap.mmap(-1, 6)
+
+    class CloseOnIndex:
+        def __index__(self):
+            m.close()
+            return 0
+
+    try:
+        m.move(CloseOnIndex(), 1, 1)
+    except ValueError:
+        pass
+    else:
+        assert False, "move should raise ValueError when __index__ closes the mmap"
+
+
+@unittest.skipUnless(hasattr(mmap, "PROT_WRITE"), "requires mmap.PROT_WRITE")
+def test_move_write_only_mapping():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "move_write_only")
+        with open(path, "wb") as f:
+            f.write(b"abcdef")
+        with open(path, "r+b") as f:
+            with mmap.mmap(f.fileno(), 6, prot=mmap.PROT_WRITE) as m:
+                m.move(1, 0, 4)
+                m.flush()
+        with open(path, "rb") as f:
+            assert f.read() == b"aabcdf"
