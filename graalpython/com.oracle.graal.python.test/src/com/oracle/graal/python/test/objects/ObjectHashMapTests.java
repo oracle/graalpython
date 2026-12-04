@@ -42,6 +42,7 @@ package com.oracle.graal.python.test.objects;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -76,6 +77,27 @@ import com.oracle.truffle.api.interop.TruffleObject;
 import com.oracle.truffle.api.nodes.Node;
 
 public class ObjectHashMapTests {
+    /** Mirrors a raw-map owner: every operation that rebuilds must retain its result. */
+    private static final class MapReference {
+        ObjectHashMap storage = new ObjectHashMap();
+
+        int size() {
+            return storage.size();
+        }
+
+        void clear() {
+            storage = storage.clear();
+        }
+
+        void ensureCapacity(long capacity) {
+            storage = storage.ensureCapacity(capacity);
+        }
+
+        MapCursor getEntries() {
+            return storage.getEntries();
+        }
+    }
+
     public static final class DictKey implements TruffleObject {
         final long hash;
 
@@ -98,7 +120,7 @@ public class ObjectHashMapTests {
 
     @Test
     public void testEnsureCapacity() {
-        ObjectHashMap map = new ObjectHashMap();
+        MapReference map = new MapReference();
         LinkedHashMap<Long, Object> expected = new LinkedHashMap<>();
         map.ensureCapacity(0);
         assertEqual("empty reservation", expected, map);
@@ -124,7 +146,7 @@ public class ObjectHashMapTests {
         }
         assertEqual("insertions after reservation", expected, map);
 
-        ObjectHashMap fullMap = new ObjectHashMap();
+        MapReference fullMap = new MapReference();
         Object value = newValue();
         put(fullMap, 0L, getKeyHash(0L), value);
         LinkedHashMap<Long, Object> singleEntry = new LinkedHashMap<>();
@@ -135,8 +157,36 @@ public class ObjectHashMapTests {
     }
 
     @Test
+    public void testPopTrimsDeletedTail() {
+        MapReference map = new MapReference();
+        map.storage = EconomicMapStorage.create(64);
+        for (long key = 0; key < 64; key++) {
+            put(map, key, getKeyHash(key), newValue());
+        }
+        remove(map, 1L, getKeyHash(1L));
+        while (map.size() > 2) {
+            PopNode.doPopWithRestartForTests(map.storage);
+        }
+
+        HashingStorageIterator forward = HashingStorageGetIterator.executeUncached(map.storage);
+        assertTrue(HashingStorageIteratorNext.executeUncached(map.storage, forward));
+        assertEquals(0, forward.getState());
+        assertTrue(HashingStorageIteratorNext.executeUncached(map.storage, forward));
+        assertEquals(2, forward.getState());
+        assertFalse(HashingStorageIteratorNext.executeUncached(map.storage, forward));
+        assertEquals(3, forward.getState());
+
+        HashingStorageIterator backward = HashingStorageGetReverseIterator.executeUncached(map.storage);
+        assertTrue(HashingStorageIteratorNext.executeUncached(map.storage, backward));
+        assertEquals(2, backward.getState());
+        assertTrue(HashingStorageIteratorNext.executeUncached(map.storage, backward));
+        assertEquals(0, backward.getState());
+        assertFalse(HashingStorageIteratorNext.executeUncached(map.storage, backward));
+    }
+
+    @Test
     public void testCollisionsByPuttingManyKeysWithSameHash() {
-        ObjectHashMap map = new ObjectHashMap();
+        MapReference map = new MapReference();
         LinkedHashMap<DictKey, Object> expected = new LinkedHashMap<>();
         for (int i = 0; i < 100; i++) {
             DictKey key = new DictKey(42);
@@ -162,7 +212,7 @@ public class ObjectHashMapTests {
 
     @Test
     public void testCollisionsByPuttingAndRemovingTheSameKey() {
-        ObjectHashMap map = new ObjectHashMap();
+        MapReference map = new MapReference();
         LinkedHashMap<DictKey, Object> expected = new LinkedHashMap<>();
         DictKey key = new DictKey(42);
         for (int i = 0; i < 100; i++) {
@@ -179,7 +229,7 @@ public class ObjectHashMapTests {
 
     @Test
     public void testCollisionsByPuttingAndRemovingTheSameKeys() {
-        ObjectHashMap map = new ObjectHashMap();
+        MapReference map = new MapReference();
         LinkedHashMap<DictKey, Object> expected = new LinkedHashMap<>();
         DictKey[] keys = new DictKey[]{new DictKey(42), new DictKey(1)};
         for (int i = 0; i < 100; i++) {
@@ -198,7 +248,7 @@ public class ObjectHashMapTests {
 
     @Test
     public void testLongHashMapStressTest() {
-        ObjectHashMap map = new ObjectHashMap();
+        MapReference map = new MapReference();
 
         // put/remove many random (with fixed seed) keys, check consistency against LinkedHashMap
         testBasics(map);
@@ -208,7 +258,7 @@ public class ObjectHashMapTests {
         // Basic tests of other methods
         Object[] oldKeys = keysToArray(map);
 
-        ObjectHashMap copy = copyMap(map);
+        MapReference copy = copyMap(map);
         assertEquals(map.size(), copy.size());
         for (Object key : oldKeys) {
             assertEquals(key.toString(), //
@@ -223,7 +273,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void testBasics(ObjectHashMap map) {
+    private static void testBasics(MapReference map) {
         LinkedHashMap<Long, Object> expected = new LinkedHashMap<>();
         Random rand = new Random(42);
 
@@ -251,11 +301,11 @@ public class ObjectHashMapTests {
         popValues(map, expected, 40);
     }
 
-    private static void popValues(ObjectHashMap map, LinkedHashMap<Long, Object> expected, int count) {
+    private static void popValues(MapReference map, LinkedHashMap<Long, Object> expected, int count) {
         var keys = expected.keySet().stream().toList().reversed().stream().limit(count).toArray(Long[]::new);
         for (int i = 0; i < keys.length; i++) {
             Long key = keys[i];
-            Object[] popped = PopNode.doPopWithRestartForTests(map);
+            Object[] popped = PopNode.doPopWithRestartForTests(map.storage);
             Assert.assertEquals(Integer.toString(i), key, popped[0]);
             Assert.assertEquals(Integer.toString(i), expected.get(key), popped[1]);
             expected.remove(key);
@@ -263,7 +313,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void removeAll(ObjectHashMap map) {
+    private static void removeAll(MapReference map) {
         ArrayList<Long> keys = new ArrayList<>();
         for (Object key : keysToArray(map)) {
             keys.add((Long) key);
@@ -274,7 +324,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void removeAll(ObjectHashMap map, LinkedHashMap<Long, Object> expected) {
+    private static void removeAll(MapReference map, LinkedHashMap<Long, Object> expected) {
         for (Long key : expected.keySet().toArray(new Long[0])) {
             remove(map, key, PyObjectHashNode.hash(key));
             expected.remove(key);
@@ -282,7 +332,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void removeValues(ObjectHashMap map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
+    private static void removeValues(MapReference map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
         for (int i = 0; i < count; i++) {
             int index = rand.nextInt(expected.size() - 1);
             long key = expected.keySet().stream().skip(index).findFirst().get();
@@ -292,7 +342,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void overrideValues(ObjectHashMap map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
+    private static void overrideValues(MapReference map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
         for (int i = 0; i < count; i++) {
             Object value = newValue();
             int index = rand.nextInt(expected.size() - 1);
@@ -303,7 +353,7 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static void putValues(ObjectHashMap map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
+    private static void putValues(MapReference map, LinkedHashMap<Long, Object> expected, Random rand, int count) {
         for (int i = 0; i < count; i++) {
             Object value = newValue();
             long key = rand.nextLong();
@@ -313,11 +363,11 @@ public class ObjectHashMapTests {
         }
     }
 
-    static <T> void assertEqual(int iter, LinkedHashMap<T, Object> expected, ObjectHashMap actual) {
+    static <T> void assertEqual(int iter, LinkedHashMap<T, Object> expected, MapReference actual) {
         assertEqual(Integer.toString(iter), expected, actual);
     }
 
-    static <T> void assertEqual(String message, LinkedHashMap<T, Object> expected, ObjectHashMap actual) {
+    static <T> void assertEqual(String message, LinkedHashMap<T, Object> expected, MapReference actual) {
         assertEquals(message, expected.size(), actual.size());
 
         // Check getEntries and build array of keys/values
@@ -363,12 +413,12 @@ public class ObjectHashMapTests {
         assertEquals(expected.size(), size[0]);
     }
 
-    private static Object[] keysToArray(ObjectHashMap m) {
+    private static Object[] keysToArray(MapReference m) {
         EconomicMapStorage s = toEconomicMapStorage(m);
         return iteratorToArray(s, HashingStorageGetIterator.executeUncached(s));
     }
 
-    private static Object[] reverseKeysToArray(ObjectHashMap m) {
+    private static Object[] reverseKeysToArray(MapReference m) {
         EconomicMapStorage s = toEconomicMapStorage(m);
         return iteratorToArray(s, HashingStorageGetReverseIterator.executeUncached(s));
     }
@@ -383,8 +433,9 @@ public class ObjectHashMapTests {
 
     private static int valueCounter = 0;
 
-    private static ObjectHashMap copyMap(ObjectHashMap original) {
-        EconomicMapStorage copy = EconomicMapStorage.create(original.size());
+    private static MapReference copyMap(MapReference original) {
+        MapReference copy = new MapReference();
+        copy.storage = EconomicMapStorage.create(original.size());
         MapCursor cursor = original.getEntries();
         while (cursor.advance()) {
             put(copy, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue());
@@ -392,11 +443,11 @@ public class ObjectHashMapTests {
         return copy;
     }
 
-    private static EconomicMapStorage toEconomicMapStorage(ObjectHashMap map) {
+    private static EconomicMapStorage toEconomicMapStorage(MapReference map) {
         EconomicMapStorage storage = EconomicMapStorage.create(map.size());
         MapCursor cursor = map.getEntries();
         while (cursor.advance()) {
-            put(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue());
+            storage = (EconomicMapStorage) PutNode.doPutWithRestartForTests(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue(), new EqNodeStub());
         }
         return storage;
     }
@@ -409,15 +460,15 @@ public class ObjectHashMapTests {
         return key instanceof Long ? PyObjectHashNode.hash((Long) key) : ((DictKey) key).hash;
     }
 
-    private static Object get(ObjectHashMap map, Object key, long hash) {
-        return ObjectHashMap.GetNode.doGetWithRestartForTests(map, key, hash, new EqNodeStub());
+    private static Object get(MapReference map, Object key, long hash) {
+        return ObjectHashMap.GetNode.doGetWithRestartForTests(map.storage, key, hash, new EqNodeStub());
     }
 
-    private static void remove(ObjectHashMap map, Object key, long hash) {
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, key, hash, new EqNodeStub());
+    private static void remove(MapReference map, Object key, long hash) {
+        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map.storage, key, hash, new EqNodeStub());
     }
 
-    private static void put(ObjectHashMap map, Object key, long hash, Object value) {
-        PutNode.doPutWithRestartForTests(map, key, hash, value, new EqNodeStub());
+    private static void put(MapReference map, Object key, long hash, Object value) {
+        map.storage = PutNode.doPutWithRestartForTests(map.storage, key, hash, value, new EqNodeStub());
     }
 }

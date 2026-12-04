@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -360,7 +360,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                 // _PyDict_DelItem_KnownHash(currentTasks, loop, hash);
                 delItem.execute(frame, inliningTarget, currentTasks, loop);
             } else {
-                setItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash, task);
+                currentTasks.setDictStorage(setItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash, task));
             }
 
             return prevTask;

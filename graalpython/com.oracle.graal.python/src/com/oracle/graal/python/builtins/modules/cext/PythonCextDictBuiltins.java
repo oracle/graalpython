@@ -832,7 +832,8 @@ public final class PythonCextDictBuiltins {
                 Object key = itBKey.execute(inliningTarget, bStorage, bIt);
                 long hash = itBKeyHash.execute(null, inliningTarget, bStorage, bIt);
                 if (getAItem.execute(null, inliningTarget, aStorage, key, hash) != null) {
-                    setAItem.execute(null, inliningTarget, aStorage, key, hash, itBValue.execute(inliningTarget, bStorage, bIt));
+                    aStorage = setAItem.execute(null, inliningTarget, aStorage, key, hash, itBValue.execute(inliningTarget, bStorage, bIt));
+                    a.setDictStorage(aStorage);
                 }
             }
             return 0;

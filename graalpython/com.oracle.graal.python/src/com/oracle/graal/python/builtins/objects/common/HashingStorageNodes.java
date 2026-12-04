@@ -45,7 +45,6 @@ import static com.oracle.graal.python.nodes.ErrorMessages.FOREIGN_OBJ_ISNT_REVER
 
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.UpdateStringSubclassKey;
-import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage.EconomicMapSetStringKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.CachedHashingStorageGetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToOtherNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddKeywordsNodeGen;
@@ -286,13 +285,12 @@ public class HashingStorageNodes {
         }
         Object[] keys = getKeyArrayNode.execute(store);
         EconomicMapStorage result = EconomicMapStorage.create(keys.length);
-        ObjectHashMap resultMap = result;
         for (int i = 0; i < keys.length; i++) {
             Object k = keys[i];
             if (k instanceof TruffleString) {
                 Object v = getNode.execute(store, k, PNone.NO_VALUE);
                 if (v != PNone.NO_VALUE) {
-                    putNode.put(null, inliningTarget, resultMap, k, hashNode.execute(null, inliningTarget, k), v);
+                    result = (EconomicMapStorage) putNode.put(null, inliningTarget, result, k, hashNode.execute(null, inliningTarget, k), v);
                 }
             }
         }
@@ -319,16 +317,14 @@ public class HashingStorageNodes {
         @Specialization
         static HashingStorage economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, long keyHash, Object value,
                         @Exclusive @Cached PutNode putNode) {
-            putNode.execute(frame, inliningTarget, self, key, keyHash, value);
-            return self;
+            return putNode.execute(frame, inliningTarget, self, key, keyHash, value);
         }
 
         @Specialization
         static HashingStorage empty(Frame frame, Node inliningTarget, @SuppressWarnings("unused") EmptyStorage self, Object key, long keyHash, Object value,
                         @Exclusive @Cached PutNode putNode) {
             EconomicMapStorage result = EconomicMapStorage.create(1);
-            putNode.execute(frame, inliningTarget, result, key, keyHash, value);
-            return result;
+            return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
         }
 
         @Specialization(guards = "!self.shouldTransitionOnPut()")
@@ -358,12 +354,13 @@ public class HashingStorageNodes {
         @Specialization
         @InliningCutoff
         static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash, Object value,
+                        @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode,
-                        @Cached EconomicMapSetStringKey specializedPutNode) {
+                        @Exclusive @Cached PutNode keywordPutNode) {
             // TODO: do we want to try DynamicObjectStorage if the key is a string?
             EconomicMapStorage result = EconomicMapStorage.create(self.length());
-            self.addAllTo(inliningTarget, result, specializedPutNode);
-            return economicMap(frame, inliningTarget, result, key, keyHash, value, putNode);
+            result = self.addAllTo(inliningTarget, result, hashNode, keywordPutNode);
+            return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
         }
 
         @Specialization
@@ -405,8 +402,7 @@ public class HashingStorageNodes {
                     return self;
                 }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
-                putNode.execute(frame, inliningTarget, result, key, keyHash, value);
-                return result;
+                return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
             }
         }
     }
@@ -447,8 +443,7 @@ public class HashingStorageNodes {
         static HashingStorage economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, Object value,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode) {
-            putNode.execute(frame, inliningTarget, self, key, hashNode.execute(frame, inliningTarget, key), value);
-            return self;
+            return putNode.execute(frame, inliningTarget, self, key, hashNode.execute(frame, inliningTarget, key), value);
         }
 
         @Specialization
@@ -493,10 +488,10 @@ public class HashingStorageNodes {
         static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, Object value,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode,
-                        @Cached EconomicMapSetStringKey specializedPutNode) {
+                        @Exclusive @Cached PutNode keywordPutNode) {
             // TODO: do we want to try DynamicObjectStorage if the key is a string?
             EconomicMapStorage result = EconomicMapStorage.create(self.length());
-            self.addAllTo(inliningTarget, result, specializedPutNode);
+            result = self.addAllTo(inliningTarget, result, hashNode, keywordPutNode);
             return economicMap(frame, inliningTarget, result, key, value, hashNode, putNode);
         }
 
@@ -543,8 +538,7 @@ public class HashingStorageNodes {
                     return self;
                 }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
-                putNode.execute(frame, inliningTarget, result, key, hashNode.execute(frame, inliningTarget, key), value);
-                return result;
+                return putNode.execute(frame, inliningTarget, result, key, hashNode.execute(frame, inliningTarget, key), value);
             }
         }
     }
@@ -654,9 +648,9 @@ public class HashingStorageNodes {
         static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, boolean needsValue, PHashingCollection toUpdate,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached ObjectHashMap.RemoveNode removeNode,
-                        @Cached EconomicMapSetStringKey specializedPutNode) {
+                        @Cached PutNode keywordPutNode) {
             EconomicMapStorage newStorage = EconomicMapStorage.create(self.length());
-            self.addAllTo(inliningTarget, newStorage, specializedPutNode);
+            newStorage = self.addAllTo(inliningTarget, newStorage, hashNode, keywordPutNode);
             toUpdate.setDictStorage(newStorage);
             Object result = removeNode.execute(frame, inliningTarget, newStorage, key, hashNode.execute(frame, inliningTarget, key));
             return needsValue ? result : result != null;
@@ -731,8 +725,7 @@ public class HashingStorageNodes {
 
         @Specialization
         static HashingStorage economicMap(EconomicMapStorage self) {
-            self.clear();
-            return self;
+            return self.clear();
         }
 
         @Specialization
@@ -802,9 +795,7 @@ public class HashingStorageNodes {
             // We don't know if __eq__ on the keys has side effects and might mutate this dict so
             // assume yes
             var copy = EconomicMapStorage.createWithSideEffects();
-            var result = addAllToOther.execute(null, inliningTarget, self, copy);
-            assert result == copy;
-            return copy;
+            return addAllToOther.execute(null, inliningTarget, self, copy);
         }
     }
 
@@ -1114,8 +1105,8 @@ public class HashingStorageNodes {
         }
 
         @Specialization(guards = "it.isReverse")
-        static boolean keywordsReverse(@SuppressWarnings("unused") KeywordsStorage self, HashingStorageIterator it) {
-            return --it.index >= 0;
+        static boolean keywordsReverse(KeywordsStorage self, HashingStorageIterator it) {
+            return --it.index >= 0 && it.index < self.length();
         }
 
         @Specialization(guards = "!it.isReverse")
@@ -1467,7 +1458,7 @@ public class HashingStorageNodes {
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
             Object removedValue = removeResultNode.execute(frame, inliningTarget, acc, key, hash);
             if (removedValue == null) {
-                putResultNode.put(frame, inliningTarget, acc, key, hash, iterValue.execute(inliningTarget, storage, it));
+                acc = (EconomicMapStorage) putResultNode.put(frame, inliningTarget, acc, key, hash, iterValue.execute(inliningTarget, storage, it));
             }
             return acc;
         }
@@ -1497,8 +1488,7 @@ public class HashingStorageNodes {
                 return EmptyStorage.INSTANCE;
             }
             EconomicMapStorage result = leftMayBeMutated ? leftStorage : (EconomicMapStorage) leftStorage.copy();
-            forEachRight.execute(frame, inliningTarget, rightStorage, callback, result);
-            return result;
+            return forEachRight.execute(frame, inliningTarget, rightStorage, callback, result);
         }
 
         @Specialization(replaces = "doEconomicLeft")
@@ -1510,11 +1500,8 @@ public class HashingStorageNodes {
                         @Exclusive @Cached HashingStorageXorCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
 
-            HashingStorage copiedLeft = forEachLeft.execute(frame, inliningTarget, leftStorage, transferItem, result);
-            assert copiedLeft == result;
-            forEachRight.execute(frame, inliningTarget, rightStorage, callback, result);
-
-            return result;
+            EconomicMapStorage copiedLeft = (EconomicMapStorage) forEachLeft.execute(frame, inliningTarget, leftStorage, transferItem, result);
+            return forEachRight.execute(frame, inliningTarget, rightStorage, callback, copiedLeft);
         }
     }
 
@@ -1536,9 +1523,10 @@ public class HashingStorageNodes {
                         @Cached HashingStorageIteratorValue iterValue) {
             Object key = iterKey.execute(inliningTarget, storage, it);
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
-            Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other, key, hash);
+            Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other(), key, hash);
             if (otherValue == null) {
-                putResultNode.put(frame, inliningTarget, acc.result, key, hash, iterValue.execute(inliningTarget, storage, it));
+                ObjectHashMap result = putResultNode.put(frame, inliningTarget, acc.result(), key, hash, iterValue.execute(inliningTarget, storage, it));
+                return result == acc.result() ? acc : new ResultAndOther(result, acc.other());
             }
             return acc;
         }
@@ -1560,8 +1548,7 @@ public class HashingStorageNodes {
                         @Cached HashingStorageDiffCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
             ResultAndOther acc = new ResultAndOther(result, bStorage);
-            forEachA.execute(frame, inliningTarget, aStorage, callback, acc);
-            return result;
+            return forEachA.execute(frame, inliningTarget, aStorage, callback, acc).result();
         }
     }
 
@@ -1691,8 +1678,7 @@ public class HashingStorageNodes {
         static EconomicMapStorage economic2Economic(Frame frame, Node inliningTarget, EconomicMapStorage src, HashingStorageIterator it, EconomicMapStorage destStorage,
                         @Exclusive @Cached PutNode putNode) {
             ObjectHashMap srcMap = src;
-            putNode.put(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
-            return destStorage;
+            return (EconomicMapStorage) putNode.put(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
         }
 
         @Specialization(replaces = "economic2Economic")

@@ -57,7 +57,6 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStoragePop;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageXor;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
@@ -300,12 +299,11 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Cached HashingStorageIteratorNext storageIterNext,
                         @Cached HashingStorageIteratorKey storageIterKey,
                         @Cached HashingStorageLen lenNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem,
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem,
                         @Cached PRaiseNode raiseNode) {
             HashingStorage source = ((PDict) other.getMapping()).getDictStorage();
             HashingStorageIterator iterator = getStorageIter.execute(inliningTarget, source);
             int size = lenNode.execute(inliningTarget, source);
-            HashingStorage curStorage = collection.getDictStorage();
             // Avoid Python iterator dispatch, but preserve its size checks and hashing behavior.
             // HashingStorageAddAllToOther may reuse stored hashes, whereas iterating a mappingproxy
             // must still call user-defined __hash__ methods, which may also mutate the source.
@@ -314,10 +312,9 @@ public final class SetBuiltins extends PythonBuiltins {
                     throw raiseNode.raise(inliningTarget, PythonErrorType.RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, "dictionary");
                 }
                 Object key = storageIterKey.execute(inliningTarget, source, iterator);
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
             }
             LoopNode.reportLoopCount(inliningTarget, size);
-            collection.setDictStorage(curStorage);
         }
 
         @Idempotent
@@ -331,16 +328,14 @@ public final class SetBuiltins extends PythonBuiltins {
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemScalarNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem) {
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
             SequenceStorage sequenceStorage = getSequenceStorageNode.execute(inliningTarget, other);
             int length = sequenceStorage.length();
-            HashingStorage curStorage = collection.getDictStorage();
             for (int i = 0; i < length; i++) {
                 Object key = getItemScalarNode.execute(inliningTarget, sequenceStorage, i);
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
             }
             LoopNode.reportLoopCount(inliningTarget, length);
-            collection.setDictStorage(curStorage);
         }
 
         @Specialization(guards = {"!isPHashingCollection(other)", "!isDictKeysView(other)", "!isBuiltinDictMappingproxy(other)",
@@ -350,18 +345,16 @@ public final class SetBuiltins extends PythonBuiltins {
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem) {
-            HashingStorage curStorage = collection.getDictStorage();
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
             Object iterator = getIter.execute(frame, inliningTarget, other);
             while (true) {
                 Object key;
                 try {
                     key = nextNode.execute(frame, inliningTarget, iterator);
                 } catch (IteratorExhausted e) {
-                    collection.setDictStorage(curStorage);
                     return;
                 }
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
             }
         }
 

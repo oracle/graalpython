@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -55,7 +55,7 @@ public class LruCacheObject extends PythonBuiltinObject {
     LruListElemObject root;
     WrapperType wrapper;
     int typed;
-    final ObjectHashMap cache;
+    final ObjectHashMap.MutableMap cache;
     int hits;
     Object func;
     int maxsize;
@@ -70,7 +70,7 @@ public class LruCacheObject extends PythonBuiltinObject {
     public LruCacheObject(Object cls, Shape instanceShape) {
         super(cls, instanceShape);
         this.root = new LruListElemObject();
-        this.cache = new ObjectHashMap();
+        this.cache = new ObjectHashMap.MutableMap();
     }
 
     public boolean isInfinite() {

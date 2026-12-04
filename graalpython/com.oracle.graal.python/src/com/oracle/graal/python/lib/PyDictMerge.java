@@ -129,18 +129,20 @@ public abstract class PyDictMerge extends PNodeWithContext {
             int initialSize = mappingLenNode.execute(inliningTarget, mappingStorage);
             if (targetIsMapProfile.profile(inliningTarget, targetStorage instanceof EconomicMapStorage)) {
                 EconomicMapStorage map = (EconomicMapStorage) targetStorage;
-                map.ensureCapacity((long) map.size() + initialSize);
+                HashingStorage reserved = map.ensureCapacity((long) map.size() + initialSize);
+                updateStorageNode.execute(inliningTarget, target, targetStorage, reserved);
+                targetStorage = reserved;
             }
             HashingStorageIterator iterator = getMappingIter.execute(inliningTarget, mappingStorage);
-            HashingStorage newStorage = targetStorage;
             while (iterNext.execute(inliningTarget, mappingStorage, iterator)) {
-                newStorage = transferItem.execute(frame, inliningTarget, mappingStorage, iterator, newStorage);
+                HashingStorage newStorage = transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
+                updateStorageNode.execute(inliningTarget, target, targetStorage, newStorage);
+                targetStorage = newStorage;
                 if (initialSize != mappingLenNode.execute(inliningTarget, mappingStorage)) {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
                 }
             }
             LoopNode.reportLoopCount(inliningTarget, initialSize);
-            updateStorageNode.execute(inliningTarget, target, targetStorage, newStorage);
         }
     }
 

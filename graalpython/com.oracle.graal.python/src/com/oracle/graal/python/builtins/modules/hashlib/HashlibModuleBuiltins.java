@@ -82,6 +82,7 @@ import com.oracle.graal.python.builtins.objects.buffer.PythonBufferAccessLibrary
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyBufferRelease;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
@@ -158,12 +159,12 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                     "shake_256", J_SHA3
     };
 
-    private void addDigestAlias(PythonModule self, PythonModule mod, ReadAttributeFromPythonObjectNode readNode, EconomicMapStorage storage, String digest) {
+    private void addDigestAlias(PythonModule self, PythonModule mod, ReadAttributeFromPythonObjectNode readNode, PDict constructors, String digest) {
         TruffleString tsDigest = toTruffleStringUncached(digest);
         Object function = readNode.execute(mod, tsDigest);
         if (function != NO_VALUE) {
             self.setAttribute(toTruffleStringUncached(OPENSSL_PREFIX + digest), function);
-            HashingStorageNodes.HashingStorageSetItem.executeUncached(storage, function, tsDigest);
+            constructors.setItem(function, tsDigest);
         }
     }
 
@@ -172,7 +173,6 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         super.postInitialize(core);
         PythonLanguage language = core.getLanguage();
         PythonModule self = core.lookupBuiltinModule(T_HASHLIB);
-        EconomicMapStorage storage = EconomicMapStorage.create();
         ArrayList<String> digests = new ArrayList<>();
         for (var provider : Security.getProviders()) {
             for (var service : provider.getServices()) {
@@ -183,18 +183,19 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         }
         EconomicMapStorage algos = EconomicMapStorage.create(digests.size());
         for (var digest : digests) {
-            algos.putUncached(digest, PNone.NONE);
+            algos = (EconomicMapStorage) HashingStorageNodes.HashingStorageSetItem.executeUncached(algos, toTruffleStringUncached(digest), PNone.NONE);
         }
         self.setAttribute(tsLiteral("openssl_md_meth_names"), PFactory.createFrozenSet(language, algos));
-        self.setAttribute(tsLiteral("_constructors"), PFactory.createMappingproxy(language, PFactory.createDict(language, storage)));
+        PDict constructors = PFactory.createDict(language, EconomicMapStorage.create());
+        self.setAttribute(tsLiteral("_constructors"), PFactory.createMappingproxy(language, constructors));
         ReadAttributeFromPythonObjectNode readNode = ReadAttributeFromPythonObjectNode.getUncached();
         PythonModule sha3module = AbstractImportNode.importModule(T_SHA3);
         for (int i = 0; i < DIGEST_ALIASES.length; i += 2) {
             String module = DIGEST_ALIASES[i + 1];
             PythonModule mod = module.equals(J_SHA3) ? sha3module : core.lookupBuiltinModule(toTruffleStringUncached(module));
-            addDigestAlias(self, mod, readNode, storage, DIGEST_ALIASES[i]);
+            addDigestAlias(self, mod, readNode, constructors, DIGEST_ALIASES[i]);
         }
-        self.setModuleState(storage);
+        self.setModuleState(constructors.getDictStorage());
     }
 
     @Builtin(name = "compare_digest", parameterNames = {"a", "b"})

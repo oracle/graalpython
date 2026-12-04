@@ -71,6 +71,81 @@ def test_popitem_with_colliding_keys_and_deleted_tail():
     assert mapping[keys[64]] == 64
 
 
+def test_storage_replacement_growth_and_churn():
+    d = {}
+    for i in range(40000):
+        d[i] = i
+    assert list(d.items()) == [(i, i) for i in range(40000)]
+    for i in range(39000):
+        del d[i]
+    d.update((i, i) for i in range(40000, 41000))
+    assert list(d.items()) == [(i, i) for i in range(39000, 41000)]
+    copied = d.copy()
+    d.clear()
+    d.update(copied)
+    assert d == copied
+    assert list(d) == list(copied)
+
+
+def test_iterators_follow_reservation_and_value_updates():
+    for reverse in (False, True):
+        for kind in ("keys", "values", "items"):
+            d = dict.fromkeys(range(4), 0)
+            view = getattr(d, kind)()
+            iterator = reversed(view) if reverse else iter(view)
+            next(iterator)
+            # Reserving room for overlapping keys can replace storage without changing size.
+            d.update(dict.fromkeys(range(4), 10))
+            d[1] = 11
+            expected = list(getattr(d, kind)())
+            if reverse:
+                expected.reverse()
+            assert list(iterator) == expected[1:]
+
+
+def test_iterators_after_same_size_rebuild_with_sparse_entries():
+    for reverse in (False, True):
+        for kind in ("keys", "values", "items"):
+            d = dict.fromkeys(range(128), 1)
+            for key in range(1, 127):
+                del d[key]
+            view = getattr(d, kind)()
+            iterator = reversed(view) if reverse else iter(view)
+            next(iterator)
+            d.clear()
+            d.update({200: 2, 201: 3})
+            # CPython may stop early or raise when keys change without changing the size. There
+            # is no continuity guarantee; an old sparse cursor must still be safe to advance.
+            try:
+                remaining = list(iterator)
+            except RuntimeError:
+                continue
+            assert all(value in getattr(d, kind)() for value in remaining)
+
+
+def test_set_builders_retain_replacement():
+    a, b = set(range(500)), set(range(250, 750))
+    assert a | b == set(range(750))
+    assert a ^ b == set(range(250)) | set(range(500, 750))
+    assert a & b == set(range(250, 500))
+    assert a - b == set(range(250))
+    a.update(b)
+    assert a == set(range(750))
+
+
+def test_literal_splats_retain_replacement():
+    source = {i: i for i in range(300)}
+    assert {"before": 1, **source, "after": 2} == dict(source, before=1, after=2)
+    assert {**source, **source} == source
+
+
+def test_json_object_hook_retains_replacement():
+    import json
+
+    expected = {str(i): {str(j): j for j in range(20)} for i in range(20)}
+    assert json.loads(json.dumps(expected), object_hook=lambda d: d) == expected
+
+
 def test_namespace_reinitialization_with_backing_dict():
     from types import SimpleNamespace
 
@@ -2312,7 +2387,12 @@ def test_iterators_follow_attribute_storage_updates():
 
 
 def test_iterators_check_size_after_storage_updates():
-    factories = (lambda: _iterator_kwargs_dict(a=1, b=2, c=3), _iterator_attribute_dict, dict)
+    factories = (
+        lambda: _iterator_kwargs_dict(a=1, b=2, c=3),
+        _iterator_attribute_dict,
+        lambda: dict.fromkeys(range(20)),
+        dict,
+    )
     for make_dict in factories:
         for reverse in (False, True):
             for kind in ("dict", "keys", "values", "items"):

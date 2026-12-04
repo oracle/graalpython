@@ -184,6 +184,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.exception.ExceptionNodes;
@@ -728,7 +729,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
     private static PFrozenSet createStdLibModulesSet(PythonLanguage language) {
         EconomicMapStorage storage = EconomicMapStorage.create(STDLIB_MODULE_NAMES.length);
         for (String s : STDLIB_MODULE_NAMES) {
-            storage.putUncached(s, PNone.NONE);
+            storage = (EconomicMapStorage) HashingStorageSetItem.executeUncached(storage, toTruffleStringUncached(s), PNone.NONE);
         }
         return PFactory.createFrozenSet(language, storage);
     }
@@ -740,9 +741,10 @@ public final class SysModuleBuiltins extends PythonBuiltins {
             String javaOption = option.toJavaStringUncached();
             int equals = javaOption.indexOf('=');
             if (equals < 0) {
-                storage.putUncached(option, true);
+                storage = (EconomicMapStorage) HashingStorageSetItem.executeUncached(storage, option, true);
             } else {
-                storage.putUncached(toTruffleStringUncached(javaOption.substring(0, equals)), toTruffleStringUncached(javaOption.substring(equals + 1)));
+                storage = (EconomicMapStorage) HashingStorageSetItem.executeUncached(storage, toTruffleStringUncached(javaOption.substring(0, equals)), toTruffleStringUncached(javaOption.substring(
+                                equals + 1)));
             }
         }
         return PFactory.createDict(language, storage);
@@ -1063,7 +1065,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
             for (Thread thread : targetThreads) {
                 long key = thread.threadId();
                 long hash = PyObjectHashNode.hash(key);
-                ObjectHashMap.PutNode.putUncached(storage, key, hash, frames.getOrDefault(thread, PNone.NONE));
+                storage = (EconomicMapStorage) ObjectHashMap.PutNode.putUncached(storage, key, hash, frames.getOrDefault(thread, PNone.NONE));
             }
             return storage;
         }

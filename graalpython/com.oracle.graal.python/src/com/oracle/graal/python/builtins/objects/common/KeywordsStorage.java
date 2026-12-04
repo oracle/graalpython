@@ -42,7 +42,6 @@ package com.oracle.graal.python.builtins.objects.common;
 
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.SpecializedSetStringKey;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -157,11 +156,13 @@ public class KeywordsStorage extends HashingStorage {
         }
     }
 
-    void addAllTo(Node inliningTarget, HashingStorage storage, SpecializedSetStringKey putNode) {
+    EconomicMapStorage addAllTo(Node inliningTarget, EconomicMapStorage storage, PyObjectHashNode hashNode, ObjectHashMap.PutNode putNode) {
         for (PKeyword entry : keywords) {
-            putNode.execute(inliningTarget, storage, entry.getName(), entry.getValue());
+            TruffleString key = entry.getName();
+            storage = (EconomicMapStorage) putNode.put(null, inliningTarget, storage, key, hashNode.execute(null, inliningTarget, key), entry.getValue());
         }
         LoopNode.reportLoopCount(inliningTarget, keywords.length);
+        return storage;
     }
 
     public HashingStorage copy() {

@@ -58,6 +58,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.ResultAndOther;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
@@ -172,7 +173,8 @@ public abstract class SetNodes {
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
             Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other(), key, hash);
             if (otherValue != null) {
-                putResultNode.put(frame, inliningTarget, acc.result(), key, hash, PNone.NONE);
+                ObjectHashMap result = putResultNode.put(frame, inliningTarget, acc.result(), key, hash, PNone.NONE);
+                return result == acc.result() ? acc : new ResultAndOther(result, acc.other());
             }
             return acc;
         }
@@ -193,8 +195,7 @@ public abstract class SetNodes {
                         @Cached IntersectKeysCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
             ResultAndOther acc = new ResultAndOther(result, bStorage);
-            forEachA.execute(frame, inliningTarget, aStorage, callback, acc);
-            return result;
+            return forEachA.execute(frame, inliningTarget, aStorage, callback, acc).result();
         }
     }
 

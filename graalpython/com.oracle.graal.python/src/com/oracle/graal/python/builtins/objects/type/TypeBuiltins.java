@@ -1260,7 +1260,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             EconomicMapStorage map = EconomicMapStorage.create();
             PDict dict = PFactory.createDict(language, map);
             collectKeys.execute(frame, inliningTarget, klass, dict, map);
-            return PFactory.createList(language, map.getKeys(inliningTarget));
+            return PFactory.createList(language, ((ObjectHashMap) dict.getDictStorage()).getKeys(inliningTarget));
         }
 
         @NeverDefault
@@ -1288,7 +1288,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             while (!worklist.isEmpty()) {
                 Object currentType = worklist.pop();
                 Object ns = lookupDict.execute(frame, inliningTarget, currentType, T___DICT__);
-                addKeysToHashMap.execute(frame, inliningTarget, ns, dict, map);
+                addKeysToHashMap.execute(frame, inliningTarget, ns, dict, (ObjectHashMap) dict.getDictStorage());
                 Object basesAttr = lookupBases.execute(frame, inliningTarget, currentType, T___BASES__);
                 if (pyTupleCheckNode.execute(inliningTarget, basesAttr)) {
                     PTuple basesTuple = constructTupleNode.execute(frame, basesAttr);
@@ -1337,16 +1337,17 @@ public final class TypeBuiltins extends PythonBuiltins {
                             (storage.getStore().getShape().getFlags() & HAS_NO_VALUE_PROPERTIES) != 0);
             Object[] keys = keyDomKeyArrayNode.execute(storage.getStore());
             loopProfile.profileCounted(inliningTarget, keys.length);
-            map.ensureCapacity((long) map.size() + keys.length);
+            map = map.ensureCapacity((long) map.size() + keys.length);
             // The DOM access is almost always going to be polymorphic,
             // so save the cache invalidation dance and cached node footprint
             GetNode getNode = GetNode.getUncached();
             for (int i = 0; loopProfile.inject(inliningTarget, i < keys.length); i++) {
                 Object key = keys[i];
                 if (key instanceof TruffleString strKey && (!mayHaveNoValue || getNode.execute(storage.getStore(), strKey, NO_VALUE) != NO_VALUE)) {
-                    putNode.put(frame, inliningTarget, map, strKey, PyObjectHashNode.hash(strKey, hashCodeNode), PNone.NONE);
+                    map = putNode.put(frame, inliningTarget, map, strKey, PyObjectHashNode.hash(strKey, hashCodeNode), PNone.NONE);
                 }
             }
+            dict.setDictStorage(map);
             LoopNode.reportLoopCount(inliningTarget, keys.length);
         }
 

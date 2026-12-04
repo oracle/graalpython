@@ -880,12 +880,12 @@ public final class PythonContext extends Python3Core {
 
     // Used to store classes registered for interop behavior by the user
     // Keys: MetaObject/Class | Value: PythonClass[]
-    public final ObjectHashMap interopTypeRegistry = new ObjectHashMap();
+    public final ObjectHashMap.MutableMap interopTypeRegistry = new ObjectHashMap.MutableMap();
 
     // Used to store classes generated for interop behavior by the user
     // Keys: MetaObject/Class | Value: PythonClass
     // Gets cleared every time a user registers a new class
-    public final ObjectHashMap interopGeneratedClassCache = new ObjectHashMap();
+    public final ObjectHashMap.MutableMap interopGeneratedClassCache = new ObjectHashMap.MutableMap();
 
     // Invalidated every time a user registers a class
     public final CyclicAssumption interopTypeRegistryCacheValidAssumption = new CyclicAssumption("InteropTypeRegistryCacheValid");

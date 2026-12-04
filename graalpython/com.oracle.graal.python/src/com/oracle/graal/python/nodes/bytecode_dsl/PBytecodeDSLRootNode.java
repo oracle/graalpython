@@ -3425,10 +3425,11 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                 // Each entry represents either a k: v pair or a **splats. splats have no key.
                 if (key == PNone.NO_VALUE) {
                     updateNode.execute(frame, dict, value);
-                    assert dict.getDictStorage() == map;
+                    map = (EconomicMapStorage) dict.getDictStorage();
                 } else {
                     long hash = hashNode.execute(frame, inliningTarget, key);
-                    putNode.put(frame, inliningTarget, map, key, hash, value);
+                    map = (EconomicMapStorage) putNode.put(frame, inliningTarget, map, key, hash, value);
+                    dict.setDictStorage(map);
                 }
             }
             return dict;

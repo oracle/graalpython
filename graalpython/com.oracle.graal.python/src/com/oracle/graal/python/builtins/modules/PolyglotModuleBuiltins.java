@@ -858,7 +858,7 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
                 throw raiseNode.raise(inliningTarget, ValueError, S_ARG_MUST_BE_S_NOT_P, "second", "a python class", pythonClass);
             }
             // Contains foreignClasses as keys and PythonClass[] as values
-            ObjectHashMap interopTypeRegistry = getContext().interopTypeRegistry;
+            ObjectHashMap.MutableMap interopTypeRegistry = getContext().interopTypeRegistry;
 
             try {
                 // possible Types: null, no registered class yet | PythonClass[], at least one

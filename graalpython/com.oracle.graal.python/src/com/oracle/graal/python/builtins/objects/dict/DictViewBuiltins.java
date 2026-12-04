@@ -607,9 +607,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Cached HashingStorageForEach forEach,
                         @Cached HashingStorageTransferItem transferItem) {
             EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
-            HashingStorage copied = forEach.execute(frame, inliningTarget, storage, transferItem, result);
-            assert copied == result;
-            return result;
+            return (EconomicMapStorage) forEach.execute(frame, inliningTarget, storage, transferItem, result);
         }
     }
 
