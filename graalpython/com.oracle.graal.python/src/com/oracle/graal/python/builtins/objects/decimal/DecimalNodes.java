@@ -83,6 +83,8 @@ import com.oracle.graal.python.runtime.ExecutionContext.BoundaryCallContext;
 import com.oracle.graal.python.runtime.IndirectCallData.BoundaryCallData;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
+import com.oracle.graal.python.util.OverflowException;
+import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -1233,8 +1235,8 @@ public final class DecimalNodes {
         }
         long sum;
         try {
-            sum = Math.addExact(left, right);
-        } catch (ArithmeticException e) {
+            sum = PythonUtils.addExact(left, right);
+        } catch (OverflowException e) {
             return null;
         }
         if (sum == Long.MIN_VALUE) {
@@ -1258,10 +1260,11 @@ public final class DecimalNodes {
         if (!isCompactFinite(a) || !isCompactFinite(b)) {
             return null;
         }
-        long coefficient;
-        try {
-            coefficient = Math.multiplyExact(a.getCompactCoefficient(), b.getCompactCoefficient());
-        } catch (ArithmeticException e) {
+        long left = a.getCompactCoefficient();
+        long right = b.getCompactCoefficient();
+        long coefficient = left * right;
+        // The nonnegative product must fit in the low 63 bits.
+        if (coefficient < 0 || Math.multiplyHigh(left, right) != 0) {
             return null;
         }
         long exponent = a.getExponent() + b.getExponent();
