@@ -12,8 +12,8 @@ Python-level tests, tag files, and harnesses used by `mx python-gate` and `mx gr
 | Test data | `testData/` | Golden files and fixtures. |
 
 ## CONVENTIONS
-- Tests are typically run via `mx python-gate --tags ...` rather than invoking pytest directly.
 - Use `mx [-d] graalpytest TEST-SELECTOR` to rerun a failing test or selection.
+- Use `textwrap.dedent` to remove the enclosing block's indentation from multiline strings that require it, such as embedded Python scripts.
 
 ## ANTI-PATTERNS
 - Don’t delete failing tests; fix root causes or update tag selections when behavior intentionally changes.

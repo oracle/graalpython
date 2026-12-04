@@ -47,6 +47,8 @@ from zipfile import ZipFile
 from tests.util import skip_if_sandboxed
 
 
+MSG = "Bundled wheel mismatched from rebuilt wheel. Did you forget to run scripts/repack-bundled-wheels.py?"
+
 # A test that can catch possible tampering with the vendored pip wheel. It will
 # also remind you if you forgot to repack after updating the patch or if you
 # forgot to push python-import after doing a new CPython version import
@@ -71,7 +73,7 @@ class RepackBundledWheelsTest(unittest.TestCase):
                 with self.subTest(wheel=repacked.name):
                     # Compression output can differ between zlib implementations.
                     with ZipFile(repacked) as rebuilt, ZipFile(bundled_dir / repacked.name) as bundled:
-                        self.assertEqual(sorted(rebuilt.namelist()), sorted(bundled.namelist()))
+                        self.assertEqual(sorted(rebuilt.namelist()), sorted(bundled.namelist()), MSG)
                         for name in rebuilt.namelist():
                             with self.subTest(entry=name):
-                                self.assertEqual(rebuilt.read(name), bundled.read(name))
+                                self.assertEqual(rebuilt.read(name), bundled.read(name), MSG)

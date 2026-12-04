@@ -92,6 +92,7 @@ import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.exception.ExceptionUtils;
 import com.oracle.graal.python.util.ByteArrayBuilder;
+import com.oracle.graal.python.util.TimeUtils;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.ThreadLocalAction;
 import com.oracle.truffle.api.TruffleSafepoint;
@@ -334,8 +335,12 @@ public final class FaulthandlerModuleBuiltins extends PythonBuiltins {
         static Object dumpLater(VirtualFrame frame, PythonModule module, Object timeoutObj, boolean repeat, Object file, boolean exit,
                         @Bind Node inliningTarget,
                         @Cached PyTimeFromObjectNode pyTimeFromObjectNode,
-                        @Cached GetFilenoNode getFilenoNode) {
+                        @Cached GetFilenoNode getFilenoNode,
+                        @Cached PRaiseNode raiseNode) {
             long timeoutNs = pyTimeFromObjectNode.fromSeconds(frame, inliningTarget, timeoutObj, RoundType.TIMEOUT);
+            if (timeoutNs <= 0) {
+                throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.TIMEOUT_MUST_BE_GREATER_THAN_ZERO);
+            }
             int fd = getFilenoNode.execute(frame, inliningTarget, file);
 
             doDumpLater(inliningTarget, module, timeoutNs, repeat, fd, file, exit);
@@ -349,7 +354,7 @@ public final class FaulthandlerModuleBuiltins extends PythonBuiltins {
             cancelDumpTracebackLater(moduleState, context);
             Thread thread = context.getEnv().newTruffleThreadBuilder(() -> {
                 do {
-                    sleepInterruptibly(inliningTarget, timeoutNs);
+                    TimeUtils.sleepUntil(inliningTarget, System.nanoTime() + timeoutNs);
                     long timeoutS = timeoutNs / 1_000_000_000;
                     PrintWriter timeoutWriter = newRawFdPrintWriter(fd);
                     timeoutWriter.printf("Timeout (%d:%02d:%02d)!%n", timeoutS / 3600, timeoutS / 60, timeoutS);
@@ -359,7 +364,7 @@ public final class FaulthandlerModuleBuiltins extends PythonBuiltins {
                         if (exit) {
                             // Sleep for a bit to give time for the safepoint-based
                             // printing to execute before we exit
-                            sleepInterruptibly(inliningTarget, 100_000_000);
+                            TimeUtils.sleepUntil(inliningTarget, System.nanoTime() + 100_000_000);
                         }
                     } finally {
                         if (exit) {
@@ -414,16 +419,6 @@ public final class FaulthandlerModuleBuiltins extends PythonBuiltins {
 
     private static PrintWriter newRawFdPrintWriter(int fd) {
         return new PrintWriter(new RawFdOutputStream(fd), false, StandardCharsets.US_ASCII);
-    }
-
-    private static void sleepInterruptibly(Node inliningTarget, long timeoutNs) {
-        long deadlineNs = System.nanoTime() + timeoutNs;
-        TruffleSafepoint.setBlockedThreadInterruptible(inliningTarget, (deadline) -> {
-            long remainingNs = deadline - System.nanoTime();
-            if (remainingNs > 0) {
-                Thread.sleep(remainingNs / 1_000_000, (int) (remainingNs % 1_000_000));
-            }
-        }, deadlineNs);
     }
 
     @Builtin(name = "cancel_dump_traceback_later", declaresExplicitSelf = true, minNumOfPositionalArgs = 1)

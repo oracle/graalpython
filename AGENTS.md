@@ -39,6 +39,27 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 - `black` is configured but intentionally **disabled** for this repo (root `pyproject.toml`); line length is 120 and version locked to `23` for consistency.
 - Formatting/linting is enforced via **pre-commit** with repo-specific hooks (Eclipse formatter, checkstyle, copyright), and pylint only on `mx.graalpython/*.py`.
 - Large generated/build outputs exist in-tree (`mxbuild/`, `*.dist/`); do not use them as the source of truth when navigating code.
+- Modifications to vendored CPython sources (`lib-python`...) should be marked with a comment like `# GraalPy change: very short explanation of why we deviate from CPython`. This does not apply to `graalpython/com.oracle.graal.python.test/src/tests` even if the files originally came from CPython. C files and headers follow more specific rules described in their respective AGENTS files.
+- `@Cached`/`@Bind` arguments to specializations should go on separate lines.
+
+## TRUFFLE DSL AND JIT RULES
+When editing Java code, you should always be conscious of whether the code is on a path that is runtime-compiled by the JIT (most node specializations) or not (e.g., behind a `@TruffleBoundary`, after a `transferToInterpreter`, or in `initialize`/`postInitialize`).
+
+### RULES FOR RUNTIME-COMPILED CODE
+- You **must not** use uncached nodes in runtime-compiled code. Some of those might be hidden behind methods on objects, such as `PDict#setItem` or `PythonObject#setAttribute`. Those methods need to be avoided too. Use cached nodes instead.
+- You should profile code paths that are not always reached and introduce a non-trivial amount of code. Counted loops should be profiled too if they are not exploded.
+- Most methods coming from the JDK and third-party libraries are not suitable for partial evaluation. In runtime-compiled code they need to be wrapped in a method with `@TruffleBoundary`. Exceptions are trivial methods like getters or `Math` methods that are intrinsics. String concatenation needs to be done behind a boundary too. Array copying should be done using `PythonUtils.arraycopy`. Enhanced `switch` statements must have a `default` branch even if it seems unreachable. Aborting on invariant violation should be done with `throw CompilerDirectives.shouldNotReachHere()`.
+- Newly created helper nodes should have `@GenerateInline` and `@GenerateCached(false)` unless there is a specific reason to make them non-inlined. Bytecode operation nodes and `@Builtin` nodes should not be inlined.
+- Many CPython API functions have node equivalents in `com.oracle.graal.python.lib`. You're encouraged to add more when appropriate.
+- `PythonContext.get()`, `PythonLanguage.get()` and `PythonContext#getLanguage()` must pass an adopted node.
+- Slow-path code may be placed behind `@TruffleBoundary`, but be very conservative in what you consider slow-path. If in doubt, prefer runtime-compiled.
+- `@TruffleBoundary` methods are not allowed to take `VirtualFrame`. If the method calls nodes that take `VirtualFrame`, you should set up `BoundaryCallContext` around the boundary call and pass `null` frame into the nodes. You should not materialize the frame.
+- When using `@Cached` on a context-specific language object, you should use `weak = true` and the specialization must not be reachable when not in single-context mode. There must be an alternative/generic specialization that handles multi-context mode.
+
+### RULES FOR CODE THAT ISN'T RUNTIME-COMPILED
+- When writing code that is not runtime-compiled, you should prefer using uncached nodes and avoid profiles.
+- `PythonContext.get(null)` and `PythonLanguage.get(null)` can look up the current context or language when a Python context is entered on the current thread. If you already have the context, use `context.getLanguage()` to get its language.
+- When raising Python exceptions from code that is not runtime-compiled, use the `PRaiseNode.raiseStatic` family of methods. Do not pass a `null` location unless you know for sure that the exception location was set using `EncapsulatingNodeReference` (this is always true for C upcalls) or you're in initialization code that really has no location.
 
 ## ANTI-PATTERNS (THIS PROJECT)
 - **Do not** base edits or reviews on `mxbuild/**` or `*.dist/**` outputs; change sources under `graalpython/**`, `mx.graalpython/**`, etc.
@@ -49,7 +70,6 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 
 ## UNIQUE STYLES / GOTCHAS
 - Builtins: implemented in Java classes annotated with `@CoreFunctions`; individual operations are Nodes annotated with `@Builtin` (see contributing guide).
-- Many operations have shared equivalents under `com.oracle.graal.python.lib`; prefer using/adding shared lib nodes instead of duplicating patterns.
 - Parser work may require regenerating golden files (see `docs/contributor/CONTRIBUTING.md`).
 
 ## COMMANDS
@@ -81,7 +101,7 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 
 ## PULL REQUESTS AND JIRA TICKETS
 
-We use Jira and Bitbucket, and each PR should reference a Jira ticket with the form [GR-XXXX] where XXXX is the ticket number.
+We use Jira and Bitbucket, and each PR name should reference a Jira ticket with the form [GR-XXXX] where XXXX is the ticket number. Don't use the ticket number in commit messages unless requested.
 When asked to open pull requests, agents should ask for the Jira ticket number.
 When asked to create a ticket, the `gdev-cli jira` tool can be used to create a ticket for the "Python" component.
 When asked to create, run gates on, or check on the builds previously run on a pull request, use the `gdev-cli bitbucket` tool.

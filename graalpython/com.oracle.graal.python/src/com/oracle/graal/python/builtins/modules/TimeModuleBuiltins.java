@@ -69,11 +69,12 @@ import com.oracle.graal.python.builtins.objects.namespace.PSimpleNamespace;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.tuple.StructSequence;
 import com.oracle.graal.python.lib.OsEnvironGetNode;
-import com.oracle.graal.python.lib.PyFloatAsDoubleNode;
 import com.oracle.graal.python.lib.PyImportImport;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
+import com.oracle.graal.python.lib.PyTimeFromObjectNode;
+import com.oracle.graal.python.lib.PyTimeFromObjectNode.RoundType;
 import com.oracle.graal.python.lib.PyTupleCheckNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
@@ -90,7 +91,6 @@ import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.clinic.ArgumentClinicProvider;
 import com.oracle.graal.python.nodes.statement.AbstractImportNode;
-import com.oracle.graal.python.nodes.truffle.PythonIntegerAndFloatTypes;
 import com.oracle.graal.python.nodes.util.CannotCastException;
 import com.oracle.graal.python.nodes.util.CastToJavaDoubleNode;
 import com.oracle.graal.python.runtime.GilNode;
@@ -98,9 +98,9 @@ import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
 import com.oracle.graal.python.util.PythonUtils;
+import com.oracle.graal.python.util.TimeUtils;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleOptions;
-import com.oracle.truffle.api.TruffleSafepoint;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
@@ -113,7 +113,6 @@ import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
-import com.oracle.truffle.api.dsl.TypeSystemReference;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
@@ -122,7 +121,6 @@ import com.oracle.truffle.api.strings.TruffleString.ToJavaStringNode;
 
 @CoreFunctions(defineModule = "time")
 public final class TimeModuleBuiltins extends PythonBuiltins {
-    private static final int DELAY_NANOS = 10;
     private static final String CTIME_FORMAT = "%s %s %2d %02d:%02d:%02d %d";
     private static final ZoneId GMT = ZoneId.of("GMT");
     private static final TruffleString T_TZ = tsLiteral("TZ");
@@ -494,105 +492,36 @@ public final class TimeModuleBuiltins extends PythonBuiltins {
 
     @Builtin(name = "sleep", minNumOfPositionalArgs = 2, declaresExplicitSelf = true)
     @GenerateNodeFactory
-    @TypeSystemReference(PythonIntegerAndFloatTypes.class)
     abstract static class SleepNode extends PythonBuiltinNode {
-        // see: https://github.com/python/cpython/blob/master/Modules/timemodule.c#L1741
-
-        protected abstract Object execute(VirtualFrame frame, PythonModule self, double seconds);
-
-        @Specialization(guards = "isPositive(seconds)")
-        Object sleep(PythonModule self, long seconds,
-                        @Shared @Cached GilNode gil) {
-            long t = nanoTime();
-            long deadline = (long) timeSeconds() + seconds;
-            gil.release(true);
-            try {
-                doSleep(this, seconds, deadline);
-            } finally {
-                gil.acquire();
-                ModuleState moduleState = self.getModuleState(ModuleState.class);
-                moduleState.timeSlept = nanoTime() - t + moduleState.timeSlept;
-            }
-            return PNone.NONE;
-        }
-
-        @SuppressWarnings("unused")
-        @Specialization(guards = "!isPositive(seconds)")
-        static Object err(PythonModule self, long seconds,
-                        @Bind Node inliningTarget) {
-            throw PRaiseNode.raiseStatic(inliningTarget, ValueError, MUST_BE_NON_NEGATIVE, "sleep length");
-        }
-
-        @Specialization(guards = "isPositive(seconds)")
-        Object sleep(PythonModule self, double seconds,
-                        @Shared @Cached GilNode gil) {
-            long t = nanoTime();
-            double deadline = timeSeconds() + seconds;
-            gil.release(true);
-            try {
-                doSleep(this, seconds, deadline);
-            } finally {
-                gil.acquire();
-                ModuleState moduleState = self.getModuleState(ModuleState.class);
-                moduleState.timeSlept = nanoTime() - t + moduleState.timeSlept;
-            }
-            PythonContext.triggerAsyncActions(this);
-            return PNone.NONE;
-        }
-
-        @SuppressWarnings("unused")
-        @Specialization(guards = "!isPositive(seconds)")
-        static Object err(PythonModule self, double seconds,
-                        @Bind Node inliningTarget) {
-            throw PRaiseNode.raiseStatic(inliningTarget, ValueError, MUST_BE_NON_NEGATIVE, "sleep length");
-        }
-
-        @Specialization(guards = "!isInteger(secondsObj)")
-        static Object sleepObj(VirtualFrame frame, PythonModule self, Object secondsObj,
+        @Specialization
+        static PNone sleep(VirtualFrame frame, PythonModule self, Object seconds,
                         @Bind Node inliningTarget,
-                        @Cached PyFloatAsDoubleNode asDoubleNode,
-                        @Cached SleepNode recursive) {
-            return recursive.execute(frame, self, asDoubleNode.execute(frame, inliningTarget, secondsObj));
-        }
-
-        protected static boolean isPositive(double t) {
-            return t >= 0;
-        }
-
-        @TruffleBoundary
-        private static void doSleep(Node node, long seconds, long deadline) {
-            long secs = seconds;
-            do {
-                TruffleSafepoint.setBlockedThreadInterruptible(node, (s) -> {
-                    Thread.sleep(s * 1000);
-                }, secs);
-                secs = deadline - (long) timeSeconds();
-            } while (secs >= 0);
-        }
-
-        @TruffleBoundary
-        private static void doSleep(Node node, double seconds, double deadline) {
-            double secs = seconds;
-            do {
-                TruffleSafepoint.setBlockedThreadInterruptible(node, (s) -> {
-                    double milliseconds = s * 1000;
-                    long millis = Math.round(Math.floor(milliseconds));
-                    int nanos = ((Long) Math.round((milliseconds - millis) * 1000)).intValue();
-                    nanos = (millis == 0 && nanos == 0) ? DELAY_NANOS : nanos;
-                    try {
-                        Thread.sleep(millis, nanos);
-                    } catch (InterruptedException ignored) {
-                        // Truffle would otherwise execute the action again after interrupt
-                        Thread.currentThread().interrupt();
-                    }
-                }, secs);
-                secs = deadline - timeSeconds();
-            } while (secs >= 0);
+                        @Cached PyTimeFromObjectNode pyTimeFromObjectNode,
+                        @Cached GilNode gil) {
+            long timeoutNs = pyTimeFromObjectNode.fromSeconds(frame, inliningTarget, seconds, RoundType.TIMEOUT);
+            if (timeoutNs < 0) {
+                throw PRaiseNode.raiseStatic(inliningTarget, ValueError, MUST_BE_NON_NEGATIVE, "sleep length");
+            }
+            long start = TimeUtils.nanoTime();
+            gil.release(true);
+            try {
+                if (timeoutNs == 0) {
+                    yieldThread();
+                } else {
+                    TimeUtils.sleepUntil(inliningTarget, start + timeoutNs);
+                }
+            } finally {
+                gil.acquire();
+                ModuleState moduleState = self.getModuleState(ModuleState.class);
+                moduleState.timeSlept += TimeUtils.nanoTime() - start;
+            }
+            PythonContext.triggerAsyncActions(inliningTarget);
+            return PNone.NONE;
         }
 
         @TruffleBoundary
-        private static long nanoTime() {
-            return System.nanoTime();
+        private static void yieldThread() {
+            Thread.yield();
         }
 
         @NeverDefault
