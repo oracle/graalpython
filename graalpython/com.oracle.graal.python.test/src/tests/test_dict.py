@@ -1741,6 +1741,37 @@ def test_module_dict():
     del foo.f
     assert foo.__dict__ == {}
 
+
+def test_module_dict_del_non_str_key_equal_to_str_key():
+    import types
+
+    class Key:
+        def __init__(self, value):
+            self.value = value
+        def __hash__(self):
+            return hash(self.value)
+        def __eq__(self, other):
+            return self.value == other
+
+    m = types.ModuleType("m")
+    m.x = 1
+    m.y = 2
+    d = vars(m)
+    assert d[Key("y")] == 2
+    assert d.pop(Key("y")) == 2
+    assert "y" not in d
+    assert d.pop(Key("y"), None) is None
+    del d[Key("x")]
+    assert "x" not in d
+    assert_raises(KeyError, d.__delitem__, Key("missing"))
+
+    def f(w):
+        ns = locals()
+        del ns[Key("w")]
+        return ns
+    assert "w" not in f(1)
+
+
 def test_hashcode_str_subclass():
     class subclass(str):
         pass
