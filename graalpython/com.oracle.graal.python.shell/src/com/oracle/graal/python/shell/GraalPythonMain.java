@@ -1674,17 +1674,14 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
         VTAB_DELIMITED,
     }
 
+    private static final int IDX_PID = 0;
+    private static final int IDX_UUID = 1;
+
     private static List<String> getDefaultEnvironmentArgs(String envName) {
-        String pid;
-        if (isAOT()) {
-            pid = String.valueOf(ProcessProperties.getProcessID());
-        } else {
-            pid = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
-        }
-        String uuid = UUID.randomUUID().toString();
         String envArgsOpt = getEnv(envName);
         ArrayList<String> envArgs = new ArrayList<>();
         if (envArgsOpt != null) {
+            String[] pidAndUUID = new String[2];
             State s = State.NORMAL;
             StringBuilder sb = new StringBuilder();
             char[] charArray = envArgsOpt.toCharArray();
@@ -1696,12 +1693,13 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                     if (sb.isEmpty()) {
                         envArgs.add("");
                     } else {
-                        addArgument(pid, uuid, envArgs, sb);
+                        addArgument(pidAndUUID, envArgs, sb);
                     }
-                } else if (s == State.VTAB_DELIMITED && x != '\013') {
+                } else if (s == State.VTAB_DELIMITED) {
+                    assert x != '\013';
                     sb.append(x);
                 } else if (s == State.NORMAL && Character.isWhitespace(x)) {
-                    addArgument(pid, uuid, envArgs, sb);
+                    addArgument(pidAndUUID, envArgs, sb);
                 } else {
                     if (x == '"') {
                         if (s == State.NORMAL) {
@@ -1736,14 +1734,33 @@ public final class GraalPythonMain extends AbstractLanguageLauncher {
                     }
                 }
             }
-            addArgument(pid, uuid, envArgs, sb);
+            addArgument(pidAndUUID, envArgs, sb);
         }
         return envArgs;
     }
 
-    private static void addArgument(String pid, String uuid, ArrayList<String> envArgs, StringBuilder sb) {
-        if (sb.length() > 0) {
-            String arg = sb.toString().replace("$UUID$", uuid).replace("$$", pid).replace("\\$", "$");
+    private static void addArgument(String[] pidAndUUID, ArrayList<String> envArgs, StringBuilder sb) {
+        if (!sb.isEmpty()) {
+            String string = sb.toString();
+            if (sb.indexOf("$UUID$") != -1) {
+                if (pidAndUUID[IDX_UUID] == null) {
+                    pidAndUUID[IDX_UUID] = UUID.randomUUID().toString();
+                }
+                assert pidAndUUID[IDX_UUID] != null;
+                string = string.replace("$UUID$", pidAndUUID[IDX_UUID]);
+            }
+            if (sb.indexOf("$$") != -1) {
+                if (pidAndUUID[IDX_PID] == null) {
+                    if (isAOT()) {
+                        pidAndUUID[IDX_PID] = String.valueOf(ProcessProperties.getProcessID());
+                    } else {
+                        pidAndUUID[IDX_PID] = ManagementFactory.getRuntimeMXBean().getName().split("@")[0];
+                    }
+                }
+                assert pidAndUUID[IDX_PID] != null;
+                string = string.replace("$$", pidAndUUID[IDX_PID]);
+            }
+            String arg = string.replace("\\$", "$");
             envArgs.add(arg);
             sb.setLength(0);
         }
