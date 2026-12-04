@@ -1089,5 +1089,48 @@ def test_list_create():
     test_list_ctor((True, False, True), (True, o, True))
 
 
+def test_iter_before_length_hint():
+    # CPython gets the iterator before it asks for the length hint
+    class LenOnly:
+        def __len__(self):
+            raise KeyError('len')
+
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def __iter__(self):
+            self.calls.append('iter')
+            return iter([1, 2])
+
+        def __len__(self):
+            self.calls.append('len')
+            return 2
+
+    def ctor(x):
+        return list(x)
+
+    def extend(x):
+        l = [0]
+        l.extend(x)
+        return l[1:]
+
+    def iadd(x):
+        l = [0]
+        l += x
+        return l[1:]
+
+    for op in (ctor, extend, iadd):
+        try:
+            op(LenOnly())
+        except TypeError as e:
+            assert "not iterable" in str(e), str(e)
+        else:
+            assert False, f"{op.__name__}: expected TypeError"
+        r = Recorder()
+        assert op(r) == [1, 2]
+        assert r.calls == ['iter', 'len'], f"{op.__name__}: {r.calls}"
+
+
 if __name__ == '__main__':
     unittest.main()
