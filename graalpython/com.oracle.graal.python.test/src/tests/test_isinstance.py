@@ -1,4 +1,4 @@
-# Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+# Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
 # DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
 #
 # The Universal Permissive License (UPL), Version 1.0
@@ -292,3 +292,143 @@ def test_instancecheck_and_subclass_returns_not_iplemented():
     # but should still treat NotImplemented as True
     assert isinstance(o, MyMetaTypeInstance)
     assert issubclass(UnrelatedClass, MyMetaTypeInstance)
+
+
+def test_isinstance_managed_subtype_after_bases_change():
+    class Base:
+        pass
+
+    class Other:
+        pass
+
+    class Child(Base):
+        @property
+        def __class__(self):
+            return Other
+
+    def check(instance, cls):
+        return isinstance(instance, cls)
+
+    instance = Child()
+    for _ in range(8):
+        assert check(instance, Base)
+
+    Child.__bases__ = (Other,)
+    assert not check(instance, Base)
+    assert check(instance, Other)
+    Child.__bases__ = (Base,)
+    assert check(instance, Base)
+    assert check(instance, Other)
+
+
+def test_isinstance_managed_subtype_respects_metaclass():
+    class Meta(type):
+        def __instancecheck__(cls, instance):
+            return False
+
+    class Base(metaclass=Meta):
+        pass
+
+    class Child(Base):
+        pass
+
+    assert isinstance(Base(), Base)
+    assert not isinstance(Child(), Base)
+
+
+def test_isinstance_managed_subtype_negative_class_descriptor_change():
+    class Target:
+        pass
+
+    class Base:
+        pass
+
+    class Proxy(Base):
+        __class__ = property(lambda self: Target)
+
+    class Child(Base):
+        pass
+
+    def check(instance):
+        return isinstance(instance, Target)
+
+    instance = Child()
+    assert not check(instance)
+
+    Child.__bases__ = (Proxy,)
+    assert check(instance)
+    Child.__bases__ = (Base,)
+    assert not check(instance)
+
+
+def test_isinstance_managed_subtype_negative_getattribute_change():
+    class Target:
+        pass
+
+    class Source:
+        pass
+
+    def check(instance):
+        return isinstance(instance, Target)
+
+    instance = Source()
+    assert not check(instance)
+
+    def getattribute(self, name):
+        if name == "__class__":
+            return Target
+        return object.__getattribute__(self, name)
+
+    Source.__getattribute__ = getattribute
+    assert check(instance)
+    del Source.__getattribute__
+    assert not check(instance)
+
+
+def test_isinstance_managed_subtype_negative_inherited_getattribute_change():
+    class Target:
+        pass
+
+    class Base:
+        pass
+
+    class Source(Base):
+        pass
+
+    def check(instance):
+        return isinstance(instance, Target)
+
+    instance = Source()
+    assert not check(instance)
+
+    def getattribute(self, name):
+        if name == "__class__":
+            return Target
+        return object.__getattribute__(self, name)
+
+    Base.__getattribute__ = getattribute
+    assert check(instance)
+    del Base.__getattribute__
+    assert not check(instance)
+
+
+def test_isinstance_managed_subtype_after_instance_class_assignment():
+    class Target:
+        pass
+
+    class Child(Target):
+        pass
+
+    class Other:
+        pass
+
+    def check(instance):
+        return isinstance(instance, Target)
+
+    instance = Child()
+    assert check(instance)
+
+    instance.__class__ = Other
+    assert not check(instance)
+    instance.__class__ = Child
+    assert check(instance)

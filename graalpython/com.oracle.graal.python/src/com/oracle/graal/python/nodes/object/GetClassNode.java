@@ -48,6 +48,7 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes;
 import com.oracle.graal.python.builtins.objects.ellipsis.PEllipsis;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
+import com.oracle.graal.python.builtins.objects.type.PythonClass;
 import com.oracle.graal.python.builtins.objects.typing.PNoDefault;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -85,6 +86,13 @@ public abstract class GetClassNode extends PNodeWithContext {
 
     public static Object executeUncached(Object object) {
         return GetClassNodeGen.getUncached().execute(null, object);
+    }
+
+    /**
+     * Returns the class when the shape stores a {@link PythonClass}, or {@code null} otherwise.
+     */
+    public static PythonClass getPythonClassOrNull(Shape shape) {
+        return shape.getDynamicType() instanceof PythonClass klass ? klass : null;
     }
 
     @Specialization
