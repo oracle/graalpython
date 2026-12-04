@@ -1698,3 +1698,18 @@ class TestNativeUnicodeSubclass(unittest.TestCase):
         assert "sd" in s
         assert UnicodeSubclass("<{}>").format("asdf") == "<asdf>"
         assert UnicodeSubclass("<%s>") % "asdf" == "<asdf>"
+
+    def test_module_dict_key(self):
+        from types import ModuleType
+
+        module = ModuleType("test")
+        module.value = 1
+        d = vars(module)
+        key = UnicodeSubclass("value")
+        items = iter(d.items())
+        assert d[key] == 1
+        assert d.pop(UnicodeSubclass("missing"), None) is None
+        d[key] = 2
+        assert dict(items)["value"] == 2
+        assert d.pop(key) == 2
+        assert "value" not in d
