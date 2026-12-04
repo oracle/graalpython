@@ -209,6 +209,27 @@ public abstract class SequenceStorageNodes {
 
     @GenerateInline
     @GenerateCached(false)
+    public abstract static class SequenceStorageMpSubscriptNoSliceNode extends Node {
+        public abstract Object execute(VirtualFrame frame, Node inliningTarget, SequenceStorage storage, Object index, TruffleString indexBoundsErrorMessage);
+
+        @Specialization
+        static Object doNonSlice(VirtualFrame frame, Node inliningTarget, SequenceStorage storage, Object idx,
+                        TruffleString indexBoundsErrorMessage,
+                        @Cached PyNumberAsSizeNode numberAsSizeNode,
+                        @Cached InlinedConditionProfile negativeIndexProfile,
+                        @Cached PRaiseNode raiseNode,
+                        @Cached GetItemScalarNode getItemNode) {
+            int index = numberAsSizeNode.executeExact(frame, inliningTarget, idx, PythonBuiltinClassType.IndexError);
+            if (negativeIndexProfile.profile(inliningTarget, index < 0)) {
+                index += storage.length();
+            }
+            return SequenceStorageSqItemNode.getItem(inliningTarget, storage, index, indexBoundsErrorMessage, raiseNode, getItemNode);
+        }
+    }
+
+    // TODO: Remove this node once bytes and bytearray subscript handling is refactored.
+    @GenerateInline
+    @GenerateCached(false)
     public abstract static class SequenceStorageMpSubscriptNode extends PNodeWithContext {
         // This should be checked by the caller before calling execute
         public static boolean isValidIndex(Node inliningTarget, Object index, PyIndexCheckNode indexCheckNode) {
@@ -227,15 +248,8 @@ public abstract class SequenceStorageNodes {
         @Specialization(guards = "!isPSlice(idx)")
         static Object doNonSlice(VirtualFrame frame, Node inliningTarget, SequenceStorage storage, Object idx,
                         TruffleString indexBoundsErrorMessage, @SuppressWarnings("unused") StorageWrapperFactory wrapperFactory,
-                        @Cached PyNumberAsSizeNode numberAsSizeNode,
-                        @Cached InlinedConditionProfile negativeIndexProfile,
-                        @Cached PRaiseNode raiseNode,
-                        @Cached GetItemScalarNode getItemNode) {
-            int index = numberAsSizeNode.executeExact(frame, inliningTarget, idx, PythonBuiltinClassType.IndexError);
-            if (negativeIndexProfile.profile(inliningTarget, index < 0)) {
-                index += storage.length();
-            }
-            return SequenceStorageSqItemNode.getItem(inliningTarget, storage, index, indexBoundsErrorMessage, raiseNode, getItemNode);
+                        @Cached SequenceStorageMpSubscriptNoSliceNode noSliceNode) {
+            return noSliceNode.execute(frame, inliningTarget, storage, idx, indexBoundsErrorMessage);
         }
 
         @Specialization

@@ -60,7 +60,7 @@ import com.oracle.graal.python.builtins.objects.common.IndexNodes.NormalizeIndex
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.CreateStorageFromIteratorNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.ListGeneralizationNode;
-import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageMpSubscriptNode;
+import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageMpSubscriptNoSliceNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageSqItemNode;
 import com.oracle.graal.python.builtins.objects.common.SortNodes.SortSequenceStorageNode;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -70,6 +70,11 @@ import com.oracle.graal.python.builtins.objects.iterator.PIntegerSequenceIterato
 import com.oracle.graal.python.builtins.objects.iterator.PLongSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PSequenceIterator;
 import com.oracle.graal.python.builtins.objects.range.PIntRange;
+import com.oracle.graal.python.builtins.objects.range.RangeNodes.LenOfRangeNode;
+import com.oracle.graal.python.builtins.objects.slice.PSlice;
+import com.oracle.graal.python.builtins.objects.slice.PSlice.SliceInfo;
+import com.oracle.graal.python.builtins.objects.slice.SliceNodes.CoerceToIntSlice;
+import com.oracle.graal.python.builtins.objects.slice.SliceNodes.ComputeIndices;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotBinaryFunc.MpSubscriptBuiltinNode;
@@ -119,6 +124,7 @@ import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
 import com.oracle.truffle.api.dsl.GenerateUncached;
+import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
@@ -314,21 +320,36 @@ public final class ListBuiltins extends PythonBuiltins {
 
     @Slot(value = SlotKind.mp_subscript, isComplex = true)
     @GenerateNodeFactory
+    @ImportStatic(PGuards.class)
     public abstract static class GetItemNode extends MpSubscriptBuiltinNode {
-        @Specialization
+        @Specialization(guards = "!isPSlice(idx)")
         static Object doIt(VirtualFrame frame, Object self, Object idx,
                         @Bind Node inliningTarget,
-                        @Cached GetListStorageNode getStorageNode,
+                        @Exclusive @Cached GetListStorageNode getStorageNode,
                         @Cached InlinedConditionProfile validProfile,
                         @Cached PyIndexCheckNode indexCheckNode,
                         @Cached PRaiseNode raiseNode,
-                        @Cached SequenceStorageMpSubscriptNode subscriptNode) {
-            if (!validProfile.profile(inliningTarget, SequenceStorageMpSubscriptNode.isValidIndex(inliningTarget, idx, indexCheckNode))) {
+                        @Cached SequenceStorageMpSubscriptNoSliceNode noSliceNode) {
+            if (!validProfile.profile(inliningTarget, indexCheckNode.execute(inliningTarget, idx))) {
                 raiseNonIntIndex(inliningTarget, raiseNode, idx);
             }
             var sequenceStorage = getStorageNode.execute(inliningTarget, self);
-            return subscriptNode.execute(frame, inliningTarget, sequenceStorage, idx,
-                            ErrorMessages.LIST_INDEX_OUT_OF_RANGE, PFactory::createList);
+            return noSliceNode.execute(frame, inliningTarget, sequenceStorage, idx, ErrorMessages.LIST_INDEX_OUT_OF_RANGE);
+        }
+
+        @Specialization
+        static Object doSlice(VirtualFrame frame, Object self, PSlice slice,
+                        @Bind Node inliningTarget,
+                        @Bind PythonLanguage language,
+                        @Exclusive @Cached GetListStorageNode getStorageNode,
+                        @Cached CoerceToIntSlice sliceCast,
+                        @Cached ComputeIndices compute,
+                        @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode,
+                        @Cached LenOfRangeNode sliceLen) {
+            SequenceStorage storage = getStorageNode.execute(inliningTarget, self);
+            SliceInfo info = compute.execute(frame, sliceCast.execute(inliningTarget, slice), storage.length());
+            SequenceStorage result = getItemSliceNode.execute(storage, info.start, info.stop, info.step, sliceLen.len(inliningTarget, info));
+            return PFactory.createList(language, result);
         }
 
         @InliningCutoff

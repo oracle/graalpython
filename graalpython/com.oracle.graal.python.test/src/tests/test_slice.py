@@ -253,3 +253,25 @@ def test_slice_cmp():
 
     interned = slice(1, MyC())
     assert not (interned < interned)
+
+
+def test_full_unit_step_slice():
+    values = (0, 1, 2)
+    key = slice(-100, 100, 1)
+    assert values[:] is values
+    assert values[-100:100:1] is values
+    assert values[key] is values
+    assert values[slice(None)] is values
+    assert values[slice(-(2**70), 2**70)] is values
+
+    class TupleSubclass(tuple):
+        pass
+
+    sliced = TupleSubclass(values)[slice(None)]
+    assert type(sliced) is tuple
+    assert sliced == values
+
+    items = list(values)
+    for copied in (items[:], items[-100:100:1], items[key]):
+        assert copied == items
+        assert copied is not items
