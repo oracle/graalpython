@@ -487,6 +487,20 @@ def test_int_from_unicode_whitespace():
     assert int("123\xa0") == 123
 
 
+def test_str_with_max_str_digits():
+    previous = sys.get_int_max_str_digits()
+    try:
+        sys.set_int_max_str_digits(4300)
+        # 2**14284 has 4300 digits and the same bit length as 10**4300
+        for value in (2 ** 14284, 10 ** 4300 - 1, -(10 ** 4300 - 1)):
+            assert len(str(abs(value))) == 4300
+            assert int(str(value)) == value
+            assert repr(value) == str(value)
+        assert_raises(ValueError, str, 10 ** 4300)
+        assert_raises(ValueError, str, -(10 ** 4300))
+    finally:
+        sys.set_int_max_str_digits(previous)
+
 
 def test_create_int_from_float():
     assert int(123.0) == 123
