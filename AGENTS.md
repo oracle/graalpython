@@ -43,7 +43,7 @@ It consists of: Java (Truffle) + C (CPython C-API compatibility) + Python stdlib
 - `@Cached`/`@Bind` arguments to specializations should go on separate lines.
 
 ## TRUFFLE DSL AND JIT RULES
-When editing Java code, you should always be conscious of whether the code is on a path that is runtime-compiled by the JIT (most node specializations) or not (e.g., behind a `@TruffleBoundary`, after a `transferToInterpreter`, or in `initialize`/`postInitialize`).
+When editing Java code, you should always be conscious of whether the code is on a path that is runtime-compiled by the JIT (most node specializations) or not (e.g., behind a `@TruffleBoundary`, after a `transferToInterpreter`, or in `initialize`/`postInitialize`). Refer to ../graal/truffle/docs/PartialEvaluation.md if present.
 
 ### RULES FOR RUNTIME-COMPILED CODE
 - You **must not** use uncached nodes in runtime-compiled code. Some of those might be hidden behind methods on objects, such as `PDict#setItem` or `PythonObject#setAttribute`. Those methods need to be avoided too. Use cached nodes instead.
@@ -54,7 +54,7 @@ When editing Java code, you should always be conscious of whether the code is on
 - `PythonContext.get()`, `PythonLanguage.get()` and `PythonContext#getLanguage()` must pass an adopted node.
 - Slow-path code may be placed behind `@TruffleBoundary`, but be very conservative in what you consider slow-path. If in doubt, prefer runtime-compiled.
 - `@TruffleBoundary` methods are not allowed to take `VirtualFrame`. If the method calls nodes that take `VirtualFrame`, you should set up `BoundaryCallContext` around the boundary call and pass `null` frame into the nodes. You should not materialize the frame.
-- When using `@Cached` on a context-specific language object, you should use `weak = true` and the specialization must not be reachable when not in single-context mode. There must be an alternative/generic specialization that handles multi-context mode.
+- When using `@Cached` on a context-specific language object (e.g. not a node, not a primitive, not PythonBuiltinClassType), you should use `weak = true` and the specialization must not be reachable when not in single-context mode. There must be an alternative/generic specialization that handles multi-context mode.
 
 ### RULES FOR CODE THAT ISN'T RUNTIME-COMPILED
 - When writing code that is not runtime-compiled, you should prefer using uncached nodes and avoid profiles.
