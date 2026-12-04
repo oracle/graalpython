@@ -5,7 +5,7 @@
 (import "ci/python-gate.libsonnet") +
 (import "ci/python-bench.libsonnet") +
 {
-    overlay: "3b59b9262eafc3b513fb258297ca791a17108027",
+    overlay: "520e332ebcf87682f9a6557776dbbb9dcae99fa5",
     specVersion: "8",
     // Until buildbot issues around CI tiers are resolved, we cannot use them
     // tierConfig: self.tierConfig,
