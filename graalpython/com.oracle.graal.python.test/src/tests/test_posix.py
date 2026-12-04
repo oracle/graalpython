@@ -103,6 +103,8 @@ class PosixTests(unittest.TestCase):
         self.assertIsNotNone(uname.release)
         self.assertIsNotNone(uname.version)
         self.assertIsNotNone(uname.machine)
+        if sys.platform == 'darwin':
+            self.assertIn(uname.machine, ('arm64', 'x86_64'))
 
     def test_execv(self):
         # test creates a shell script, which again creates a file, to ensure script execution
