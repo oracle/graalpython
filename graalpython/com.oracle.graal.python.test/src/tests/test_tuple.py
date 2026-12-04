@@ -484,3 +484,33 @@ def test_hashing():
         assert "unhashable type: 'list'" in str(e)
     else:
         assert False
+
+
+def test_iter_before_length_hint():
+    # CPython gets the iterator before it asks for the length hint
+    class LenOnly:
+        def __len__(self):
+            raise KeyError('len')
+
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        def __iter__(self):
+            self.calls.append('iter')
+            return iter([1, 2])
+
+        def __len__(self):
+            self.calls.append('len')
+            return 2
+
+    try:
+        tuple(LenOnly())
+    except TypeError as e:
+        assert "not iterable" in str(e), str(e)
+    else:
+        assert False, "expected TypeError"
+    r = Recorder()
+    assert tuple(r) == (1, 2)
+    # 3.13 asks for the length hint after the iterator, newer versions do not ask at all
+    assert r.calls[0] == 'iter', r.calls
