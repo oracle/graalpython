@@ -207,6 +207,7 @@ public final class CApiContext {
     /** Native pointers for context-insensitive singletons like {@link PNone#NONE}. */
     @CompilationFinal(dimensions = 1) private final long[] singletonNativePtrs;
     private final PythonContext context;
+    private final byte[] hashSecret;
     /** The library object representing 'libpython.*.so' or similar. */
     private final NativeLibrary library;
     private final String libraryName;
@@ -394,6 +395,7 @@ public final class CApiContext {
         CompilerAsserts.neverPartOfCompilation();
         LOGGER.config("Native companion backend: " + getNativeCompanionBackend());
         this.context = context;
+        this.hashSecret = context.createHashSecret();
         this.library = library;
         this.libraryName = locator.getCapiLibrary();
 
@@ -415,6 +417,10 @@ public final class CApiContext {
             return "0x" + Long.toHexString(((Number) ptr).longValue());
         }
         return Objects.toString(ptr);
+    }
+
+    public byte[] getHashSecret() {
+        return hashSecret;
     }
 
     public ConcurrentWeakSet<PString> getPstringInterningCache() {

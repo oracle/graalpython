@@ -72,7 +72,7 @@ public final class PythonCextHashBuiltins {
         @Specialization
         @TruffleBoundary
         Object get(long secretPtr) {
-            byte[] hashSecret = getContext().getHashSecret();
+            byte[] hashSecret = getCApiContext().getHashSecret();
             NativeMemory.writeByteArrayElements(secretPtr, 0L, hashSecret, 0, hashSecret.length);
             return PNone.NO_VALUE;
         }

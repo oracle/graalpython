@@ -769,9 +769,6 @@ public final class PythonContext extends Python3Core {
     @CompilationFinal private SecureRandom secureRandom;
     private InitializationEntropySource initializationEntropySource;
 
-    // Equivalent of _Py_HashSecret
-    @CompilationFinal(dimensions = 1) private byte[] hashSecret = new byte[24];
-
     @CompilationFinal private PosixSupport posixSupport;
     @CompilationFinal private NativeZlibSupport nativeZlib;
     @CompilationFinal private NativeBz2Support nativeBz2lib;
@@ -1200,11 +1197,6 @@ public final class PythonContext extends Python3Core {
         throw new IllegalArgumentException("python.InitializationEntropySource must be 'default', 'device:<path>', or 'fixed:<seed>'");
     }
 
-    public byte[] getHashSecret() {
-        assert !env.isPreInitialization();
-        return hashSecret;
-    }
-
     public void setCurrentLocale(PythonLocale locale) {
         CompilerAsserts.neverPartOfCompilation();
         if (getOption(PythonOptions.RunViaLauncher)) {
@@ -1407,9 +1399,6 @@ public final class PythonContext extends Python3Core {
     }
 
     private void setupRuntimeInformation(boolean isPatching) {
-        if (!env.isPreInitialization()) {
-            initializeHashSecret();
-        }
         initializeLocale();
         currentZoneId = env.getTimeZone();
         setIntMaxStrDigits(getOption(PythonOptions.IntMaxStrDigits));
@@ -1438,8 +1427,9 @@ public final class PythonContext extends Python3Core {
         isInitialized = true;
     }
 
-    private void initializeHashSecret() {
+    public byte[] createHashSecret() {
         assert !env.isPreInitialization();
+        byte[] hashSecret = new byte[24];
         Optional<Integer> hashSeed = getOption(PythonOptions.HashSeed);
         if (hashSeed.isPresent()) {
             int hashSeedValue = hashSeed.get();
@@ -1460,6 +1450,7 @@ public final class PythonContext extends Python3Core {
             // Generate random seed
             fillInitializationEntropyBytes(hashSecret);
         }
+        return hashSecret;
     }
 
     private interface InitializationEntropySource {
