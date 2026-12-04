@@ -234,6 +234,8 @@ MICRO_BENCHMARKS_SMALL = {
     'if-generic': ITER_10 + WARMUP_2 + ['500000'],
     'if-generic-non-builtin': ITER_10 + WARMUP_2 + ['500000'],
     'if-polymorph': ITER_10 + WARMUP_2 + ['1000000'],
+    'isinstance-exact-class': ITER_10 + WARMUP_2 + ['1_000_000'],
+    'isinstance-managed-subtype': ITER_10 + WARMUP_2 + ['1_000_000'],
     'attribute-access-megamorphic': ITER_6 + WARMUP_2 + ['13'],
     'attribute-access-polymorphic': ITER_6 + WARMUP_2 + ['20'],
     'attribute-access': ITER_6 + WARMUP_2 + ['100'],
