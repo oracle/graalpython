@@ -68,6 +68,7 @@ import org.graalvm.polyglot.io.ByteSequence;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.Builtin;
+import com.oracle.graal.python.annotations.PythonOS;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
@@ -700,6 +701,9 @@ public final class PythonUtils {
         if (arch.equals("amd64")) {
             // be compatible with CPython's designation
             arch = "x86_64";
+        } else if (arch.equals("aarch64") && PythonLanguage.getPythonOS() == PythonOS.PLATFORM_DARWIN) {
+            // macOS calls this architecture arm64, which is also what wheel platform tags use
+            arch = "arm64";
         }
         return toTruffleStringUncached(arch);
     }
