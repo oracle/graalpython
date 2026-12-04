@@ -335,8 +335,12 @@ public final class FaulthandlerModuleBuiltins extends PythonBuiltins {
         static Object dumpLater(VirtualFrame frame, PythonModule module, Object timeoutObj, boolean repeat, Object file, boolean exit,
                         @Bind Node inliningTarget,
                         @Cached PyTimeFromObjectNode pyTimeFromObjectNode,
-                        @Cached GetFilenoNode getFilenoNode) {
+                        @Cached GetFilenoNode getFilenoNode,
+                        @Cached PRaiseNode raiseNode) {
             long timeoutNs = pyTimeFromObjectNode.fromSeconds(frame, inliningTarget, timeoutObj, RoundType.TIMEOUT);
+            if (timeoutNs <= 0) {
+                throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.TIMEOUT_MUST_BE_GREATER_THAN_ZERO);
+            }
             int fd = getFilenoNode.execute(frame, inliningTarget, file);
 
             doDumpLater(inliningTarget, module, timeoutNs, repeat, fd, file, exit);
