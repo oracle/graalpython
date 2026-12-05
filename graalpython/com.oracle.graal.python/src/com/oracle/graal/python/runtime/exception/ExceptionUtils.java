@@ -43,6 +43,7 @@ package com.oracle.graal.python.runtime.exception;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.MemoryError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.RecursionError;
 import static com.oracle.graal.python.builtins.modules.io.IONodes.T_WRITE;
+import static com.oracle.graal.python.nodes.StringLiterals.T_NEWLINE;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -280,7 +281,9 @@ public final class ExceptionUtils {
         } catch (CannotCastException e) {
             if (context.getOption(PythonOptions.AlwaysRunExcepthook)) {
                 Object message = PyObjectStrAsObjectNode.getUncached().execute(null, exception);
-                PyObjectCallMethodObjArgs.executeUncached(context.getStderr(), T_WRITE, message);
+                Object stderr = context.getStderr();
+                PyObjectCallMethodObjArgs.executeUncached(stderr, T_WRITE, message);
+                PyObjectCallMethodObjArgs.executeUncached(stderr, T_WRITE, T_NEWLINE);
                 throw new PythonExitException(location, 1);
             }
             throw exception.getExceptionForReraise(exception.getTraceback());
