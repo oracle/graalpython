@@ -136,7 +136,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         }
     }
 
-    private final boolean skipNonStaticBases;
+    final boolean skipNonStaticBases;
 
     /**
      * The suffix lookup used by super. Its result depends on the starting type as well as the
@@ -376,7 +376,9 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         return assumptionPair;
     }
 
-    @Specialization(guards = {"isSingleContext()", "isSameTypeNode.execute(inliningTarget, cachedKlass, klass)", "cachedAttrInMROInfo.getAssumption() != null"}, //
+    // The final attribute assumptions stored in the MRO are shared by all lookups of the key, so
+    // they must not hold the result of a lookup that skips the non-static bases
+    @Specialization(guards = {"isSingleContext()", "!skipNonStaticBases", "isSameTypeNode.execute(inliningTarget, cachedKlass, klass)", "cachedAttrInMROInfo.getAssumption() != null"}, //
                     limit = "getAttributeAccessInlineCacheMaxDepth()", //
                     assumptions = "cachedAttrInMROInfo.getAssumption()")
     static Object lookupConstantMROCached(Object klass,

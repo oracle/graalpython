@@ -173,6 +173,46 @@ def test_class_with_slots_assignment():
     else:
         assert False
 
+
+def test_class_assignment_keeps_new_lookup():
+    class Meta(type):
+        pass
+
+    class Base:
+        def __new__(cls, *args):
+            return object.__new__(cls)
+
+    # __class__ assignment looks up __new__ in the native and built-in bases only;
+    # that must not change what normal lookups of __new__ find
+    class C(Base, metaclass=Meta):
+        pass
+
+    def make(cls, *args):
+        return cls(*args)
+
+    def get_new(cls):
+        return cls.__new__
+
+    obj = Base()
+    obj.__class__ = C
+    assert type(obj) is C
+    for i in range(3):
+        assert type.__getattribute__(C, "__new__") is Base.__new__
+        assert get_new(C) is Base.__new__
+        assert get_new(Base) is Base.__new__
+        assert type(make(Base, "arg")) is Base
+        assert type(make(C, "arg")) is C
+
+    # and a normal lookup of __new__ before the assignment must not make it fail
+    class D(Base, metaclass=Meta):
+        pass
+
+    assert type.__getattribute__(D, "__new__") is Base.__new__
+    obj = Base()
+    obj.__class__ = D
+    assert type(obj) is D
+
+
 def test_mro_change_on_attr_access():
     eq_called = []
     class MyKey(object):

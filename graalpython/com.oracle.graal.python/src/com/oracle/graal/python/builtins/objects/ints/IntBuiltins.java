@@ -2659,11 +2659,12 @@ public final class IntBuiltins extends PythonBuiltins {
              * length, which is the number of 30 bit chunks, in a special formula.
              *
              * Our check compares the bit length reported by BigInteger against a precomputed bit
-             * length of a smallest positive number that is over the limit.
+             * length of a smallest positive number that is over the limit. Numbers of exactly that
+             * bit length can still be within the limit, so they are left to the post check.
              */
             if (intMaxStrDigits > 0) {
                 int bitLength = positiveBitLength(self);
-                if (bitLength >= maxDigitsBitLengthProfile.profile(inliningTarget, context.getMinIntBitLengthOverLimit())) {
+                if (bitLength > maxDigitsBitLengthProfile.profile(inliningTarget, context.getMinIntBitLengthOverLimit())) {
                     throw raiseNode.raise(inliningTarget, ValueError, ErrorMessages.EXCEEDS_THE_LIMIT_FOR_INTEGER_STRING_CONVERSION, intMaxStrDigits);
                 }
             }
