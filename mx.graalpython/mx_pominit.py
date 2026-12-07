@@ -132,6 +132,7 @@ MX_TO_MAVEN = {
     "sdk:JLINE3": ("org.graalvm.shadowed", "jline", GRAALVM_VERSION),
     "sdk:MAVEN_DOWNLOADER": ("org.graalvm.sdk", "maven-downloader", GRAALVM_VERSION),
     "sdk:NATIVEIMAGE": ("org.graalvm.sdk", "nativeimage", GRAALVM_VERSION),
+    "sdk:WORD": ("org.graalvm.sdk", "word", GRAALVM_VERSION),
     "regex:TREGEX": ("org.graalvm.regex", "regex", GRAALVM_VERSION),
 }
 

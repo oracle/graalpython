@@ -72,7 +72,7 @@ public class BytecodeDSLCompiler {
      * depends on Truffle bytecode internals. Also bump any time the serialized code unit format
      * changes.
      */
-    public static final int BYTECODE_VERSION = 42;
+    public static final int BYTECODE_VERSION = 43;
 
     public static final record BytecodeDSLCompilerResult(PBytecodeDSLRootNode rootNode, BytecodeDSLCodeUnit codeUnit) {
     }

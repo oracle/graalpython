@@ -76,6 +76,10 @@ SOFTWARE.
       <artifactId>polyglot</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.graalvm.sdk</groupId>
+      <artifactId>word</artifactId>
+    </dependency>
+    <dependency>
       <groupId>org.graalvm.shadowed</groupId>
       <artifactId>xz</artifactId>
     </dependency>
