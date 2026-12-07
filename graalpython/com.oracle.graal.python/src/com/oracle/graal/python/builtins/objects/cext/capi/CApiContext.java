@@ -81,6 +81,7 @@ import org.graalvm.shadowed.com.ibm.icu.text.StringPrepParseException;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.CApiConstant;
+import com.oracle.graal.python.annotations.CApiUpcallTarget;
 import com.oracle.graal.python.annotations.NativeSimpleType;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.modules.cext.PythonCApiAssertions;
@@ -972,6 +973,7 @@ public final class CApiContext {
      * context was already active on this thread from Truffle/Java/Python, and
      * {@link #GRAALPY_ATTACH_NATIVE_FAILED} if entering failed.
      */
+    @CApiUpcallTarget
     private int attachNativeThread() {
         CompilerAsserts.neverPartOfCompilation();
         PythonContext context = getContext();
@@ -1003,6 +1005,7 @@ public final class CApiContext {
      * Called from native immediately before detaching a thread that was previously attached by
      * {@link #attachNativeThread()}.
      */
+    @CApiUpcallTarget
     private void detachNativeThread() {
         CompilerAsserts.neverPartOfCompilation();
         Object previousContext = attachedThreadPreviousContext.get();
