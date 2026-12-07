@@ -122,6 +122,7 @@ test.test_bytes.ByteArrayTest.test_join @ darwin-arm64,linux-aarch64,linux-aarch
 test.test_bytes.ByteArrayTest.test_ljust @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_bytes.ByteArrayTest.test_maketrans @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_bytes.ByteArrayTest.test_mod @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_bytes.ByteArrayTest.test_mutating_index @ linux-x86_64-github
 test.test_bytes.ByteArrayTest.test_mutating_index_inbounds @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_bytes.ByteArrayTest.test_nohash @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_bytes.ByteArrayTest.test_none_arguments @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

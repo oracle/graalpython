@@ -339,6 +339,7 @@ test.test_pickle.CUnpicklerTests.test_constants @ darwin-arm64,linux-aarch64,lin
 test.test_pickle.CUnpicklerTests.test_correctly_quoted_string @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.CUnpicklerTests.test_dup @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.CUnpicklerTests.test_empty_bytestring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_pickle.CUnpicklerTests.test_frame_ends_at_opcode_boundary @ linux-x86_64-github
 test.test_pickle.CUnpicklerTests.test_frame_readline @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.CUnpicklerTests.test_get @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.CUnpicklerTests.test_large_32b_binbytes8 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -539,6 +540,7 @@ test.test_pickle.InMemoryPickleTests.test_empty_picklebuffer_memoization @ darwi
 test.test_pickle.InMemoryPickleTests.test_evil_class_mutating_dict @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.InMemoryPickleTests.test_float @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.InMemoryPickleTests.test_float_format @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_pickle.InMemoryPickleTests.test_frame_ends_at_opcode_boundary @ linux-x86_64-github
 test.test_pickle.InMemoryPickleTests.test_frame_readline @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.InMemoryPickleTests.test_framing_large_objects @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.InMemoryPickleTests.test_framing_many_objects @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -880,6 +882,8 @@ test.test_pickle.PyUnpicklerTests.test_custom_find_class @ darwin-arm64,linux-aa
 test.test_pickle.PyUnpicklerTests.test_dup @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_empty_bytestring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_find_class @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_pickle.PyUnpicklerTests.test_frame_does_not_straddle_boundary @ linux-x86_64-github
+test.test_pickle.PyUnpicklerTests.test_frame_ends_at_opcode_boundary @ linux-x86_64-github
 test.test_pickle.PyUnpicklerTests.test_frame_readline @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_get @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_large_32b_binbytes8 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -904,6 +908,7 @@ test.test_pickle.PyUnpicklerTests.test_negative_32b_binbytes @ darwin-arm64,linu
 test.test_pickle.PyUnpicklerTests.test_negative_32b_binput @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_negative_32b_binunicode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_negative_put @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_pickle.PyUnpicklerTests.test_nested_frame @ linux-x86_64-github
 test.test_pickle.PyUnpicklerTests.test_short_binbytes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_short_binunicode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pickle.PyUnpicklerTests.test_truncated_data @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

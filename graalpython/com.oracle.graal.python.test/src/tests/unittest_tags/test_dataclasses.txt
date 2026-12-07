@@ -130,6 +130,10 @@ test.test_dataclasses.TestDocString.test_docstring_three_fields @ darwin-arm64,l
 test.test_dataclasses.TestDocString.test_docstring_two_fields @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dataclasses.TestDocString.test_docstring_with_no_signature @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dataclasses.TestDocString.test_existing_docstring_not_overridden @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_dataclasses.TestEq.test_eq_custom_field @ linux-x86_64-github
+test.test_dataclasses.TestEq.test_eq_field_by_field @ linux-x86_64-github
+test.test_dataclasses.TestEq.test_eq_nan_field @ linux-x86_64-github
+test.test_dataclasses.TestEq.test_eq_type_check @ linux-x86_64-github
 test.test_dataclasses.TestEq.test_no_eq @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dataclasses.TestEq.test_overwriting_eq @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dataclasses.TestEq.test_recursive_eq @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

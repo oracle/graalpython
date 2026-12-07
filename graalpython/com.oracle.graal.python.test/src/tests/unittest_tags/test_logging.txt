@@ -81,6 +81,7 @@ test.test_logging.ConfigDictTest.test_kwargs_passing @ darwin-arm64,linux-aarch6
 # Disabled because these tests hang on Darwin
 !test.test_logging.ConfigDictTest.test_listen_config_10_ok
 !test.test_logging.ConfigDictTest.test_listen_config_1_ok
+test.test_logging.ConfigDictTest.test_listen_server_error @ linux-x86_64-github
 !test.test_logging.ConfigDictTest.test_listen_verify
 test.test_logging.ConfigDictTest.test_multiprocessing_queues @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.ConfigDictTest.test_namedtuple @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -112,6 +113,8 @@ test.test_logging.EncodingTest.test_encoding_plain_file @ darwin-arm64,linux-aar
 test.test_logging.ExceptionTest.test_formatting @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.FileHandlerTest.test_delay @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.FileHandlerTest.test_emit_after_closing_in_write_mode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_logging.FileHandlerTest.test_emit_open_error @ linux-x86_64-github
+test.test_logging.FileHandlerTest.test_emit_reopen_error @ linux-x86_64-github
 test.test_logging.FormatterTest.test_braces @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.FormatterTest.test_default_msec_format_none @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.FormatterTest.test_defaults_parameter @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -128,6 +131,7 @@ test.test_logging.HandlerTest.test_builtin_handlers @ darwin-arm64,linux-aarch64
 test.test_logging.HandlerTest.test_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.HandlerTest.test_pathlike_objects @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.HandlerTest.test_race @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_logging.HandlerTest.test_remove_handler_while_emitting @ linux-x86_64-github
 test.test_logging.IPv6SysLogHandlerTest.test_output @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.IPv6SysLogHandlerTest.test_udp_reconnection @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.LastResortTest.test_last_resort @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -255,5 +259,6 @@ test.test_logging.UnixSocketHandlerTest.test_noserver @ darwin-arm64,linux-aarch
 test.test_logging.UnixSocketHandlerTest.test_output @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_logging.UnixSysLogHandlerTest.test_output @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_logging.UnixSysLogHandlerTest.test_udp_reconnection @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_logging.UnresolvableSysLogAddressTest.test_unresolvable_address @ linux-x86_64-github
 test.test_logging.WarningsTest.test_warnings @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_logging.WarningsTest.test_warnings_no_handlers @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

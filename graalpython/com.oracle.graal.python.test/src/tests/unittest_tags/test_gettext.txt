@@ -60,6 +60,7 @@ test.test_gettext.PluralFormsInternalTestCase.test_ja @ darwin-arm64,linux-aarch
 test.test_gettext.PluralFormsInternalTestCase.test_lt @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_gettext.PluralFormsInternalTestCase.test_lv @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_gettext.PluralFormsInternalTestCase.test_negation @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_gettext.PluralFormsInternalTestCase.test_negation_precedence @ linux-x86_64-github
 test.test_gettext.PluralFormsInternalTestCase.test_nested_condition_operator @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_gettext.PluralFormsInternalTestCase.test_pl @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_gettext.PluralFormsInternalTestCase.test_plural_number @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

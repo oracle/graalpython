@@ -1,6 +1,7 @@
 test.test_urllib2.HandlerTests.test_basic_and_digest_auth_handlers @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_basic_auth @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_basic_prior_auth_auto_send @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib2.HandlerTests.test_basic_prior_auth_different_scheme @ linux-x86_64-github
 test.test_urllib2.HandlerTests.test_basic_prior_auth_send_after_first_success @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_cookie_redirect @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_cookies @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -21,6 +22,7 @@ test.test_urllib2.HandlerTests.test_http_closed @ darwin-arm64,linux-aarch64,lin
 test.test_urllib2.HandlerTests.test_http_doubleslash @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_http_handler_global_debuglevel @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_http_handler_local_debuglevel @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib2.HandlerTests.test_http_header_priority @ linux-x86_64-github
 test.test_urllib2.HandlerTests.test_https_handler_global_debuglevel @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_https_handler_local_debuglevel @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.HandlerTests.test_invalid_closed @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -55,6 +57,8 @@ test.test_urllib2.OpenerDirectorTests.test_processors @ darwin-arm64,linux-aarch
 test.test_urllib2.OpenerDirectorTests.test_raise @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.RequestHdrsTests.test_password_manager @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.RequestHdrsTests.test_password_manager_default_port @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib2.RequestHdrsTests.test_password_manager_reduced_uri @ linux-x86_64-github
+test.test_urllib2.RequestHdrsTests.test_password_manager_scheme @ linux-x86_64-github
 test.test_urllib2.RequestHdrsTests.test_request_headers_dict @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.RequestHdrsTests.test_request_headers_methods @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib2.RequestTests.test_data @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -99,6 +99,7 @@ test.test_shutil.TestMove.test_move_symlink_to_dir_into_symlink_to_dir @ darwin-
 test.test_shutil.TestRmTree.test_both_onerror_and_onexc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_shutil.TestRmTree.test_on_error @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_shutil.TestRmTree.test_on_exc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_shutil.TestRmTree.test_on_exc_kwargs @ linux-x86_64-github
 test.test_shutil.TestRmTree.test_rmtree_above_recursion_limit @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_shutil.TestRmTree.test_rmtree_deleted_race_condition @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_shutil.TestRmTree.test_rmtree_does_not_choke_on_failing_lstat @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

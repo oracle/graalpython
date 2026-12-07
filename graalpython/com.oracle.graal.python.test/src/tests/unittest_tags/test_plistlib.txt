@@ -56,6 +56,7 @@ test.test_plistlib.TestPlistlib.test_modified_uid_negative @ darwin-arm64,linux-
 test.test_plistlib.TestPlistlib.test_non_bmp_characters @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_plistlib.TestPlistlib.test_nondictroot @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_plistlib.TestPlistlib.test_skipkeys @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_plistlib.TestPlistlib.test_skipkeys_with_sort_keys_mixed_types @ linux-x86_64-github
 test.test_plistlib.TestPlistlib.test_tuple_members @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_plistlib.TestPlistlib.test_uid @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_plistlib.TestPlistlib.test_uid_copy @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

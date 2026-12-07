@@ -50,6 +50,7 @@ test.test_difflib.TestSFpatches.test_make_file_usascii_charset_with_nonascii_inp
 test.test_difflib.TestSFpatches.test_one_delete @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_difflib.TestSFpatches.test_one_insert @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_difflib.TestSFpatches.test_recursion_limit @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_difflib.TestSFpatches.test_strip_trailing_newlines_before_diff @ linux-x86_64-github
 test.test_difflib.TestWithAscii.test_bjunk @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_difflib.TestWithAscii.test_one_delete @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_difflib.TestWithAscii.test_one_insert @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -1,10 +1,12 @@
 test.test_urllib.Pathname_Tests.test_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.Pathname_Tests.test_pathname2url_nonascii @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.Pathname_Tests.test_pathname2url_posix @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_urllib.Pathname_Tests.test_pathname2url_surrogates @ linux-x86_64-github
 test.test_urllib.Pathname_Tests.test_pathname2url_win @ win32-AMD64,win32-AMD64-github
 test.test_urllib.Pathname_Tests.test_quoting @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.Pathname_Tests.test_url2pathname_nonascii @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.Pathname_Tests.test_url2pathname_posix @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_urllib.Pathname_Tests.test_url2pathname_surrogates @ linux-x86_64-github
 test.test_urllib.Pathname_Tests.test_url2pathname_win @ win32-AMD64,win32-AMD64-github
 test.test_urllib.ProxyTests.test_getproxies_environment_keep_no_proxies @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.ProxyTests.test_proxy_bypass_environment_always_match @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -37,6 +39,8 @@ test.test_urllib.UnquotingTests.test_unquoting_parts @ darwin-arm64,linux-aarch6
 test.test_urllib.UnquotingTests.test_unquoting_plus @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.UnquotingTests.test_unquoting_with_bytes_input @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.Utility_Tests.test_thishost @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib.urlcleanup_Tests.test_opener @ linux-x86_64-github
+test.test_urllib.urlcleanup_Tests.test_temporary_files @ linux-x86_64-github
 test.test_urllib.urlencode_Tests.test_doseq @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlencode_Tests.test_empty_sequence @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlencode_Tests.test_nonstring_seq_values @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -77,6 +81,8 @@ test.test_urllib.urlopen_HttpTests.test_file_notexists @ darwin-arm64,linux-aarc
 test.test_urllib.urlopen_HttpTests.test_ftp_cache_pruning @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_ftp_nohost @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_ftp_nonexisting @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib.urlopen_HttpTests.test_http_error_attribute_values @ linux-x86_64-github
+test.test_urllib.urlopen_HttpTests.test_http_error_default_fp @ linux-x86_64-github
 test.test_urllib.urlopen_HttpTests.test_invalid_redirect @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_missing_localfile @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_read_0_9 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -84,6 +90,7 @@ test.test_urllib.urlopen_HttpTests.test_read_1_0 @ darwin-arm64,linux-aarch64,li
 test.test_urllib.urlopen_HttpTests.test_read_1_1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_read_bogus @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_redirect_limit_independent @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_urllib.urlopen_HttpTests.test_url_error_stringified @ linux-x86_64-github
 test.test_urllib.urlopen_HttpTests.test_url_fragment @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_url_host_with_control_char_rejected @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_urllib.urlopen_HttpTests.test_url_host_with_newline_header_injection_rejected @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

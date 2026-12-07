@@ -19,6 +19,7 @@ test.test_http_cookiejar.CookieTests.test_localhost_domain_contents @ darwin-arm
 test.test_http_cookiejar.CookieTests.test_localhost_domain_contents_2 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.CookieTests.test_missing_final_slash @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.CookieTests.test_missing_value @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_http_cookiejar.CookieTests.test_negative_version @ linux-x86_64-github
 test.test_http_cookiejar.CookieTests.test_no_return_comment @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.CookieTests.test_ns_parser @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.CookieTests.test_ns_parser_special_names @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -56,6 +57,8 @@ test.test_http_cookiejar.FileCookieJarTests.test_constructor_with_str @ darwin-a
 test.test_http_cookiejar.FileCookieJarTests.test_cookie_files_are_truncated @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_http_cookiejar.FileCookieJarTests.test_lwp_filepermissions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_http_cookiejar.FileCookieJarTests.test_lwp_valueless_cookie @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_http_cookiejar.FileCookieJarTests.test_magic_ignores_case @ linux-x86_64-github
+test.test_http_cookiejar.FileCookieJarTests.test_magic_is_not_unicode @ linux-x86_64-github
 test.test_http_cookiejar.FileCookieJarTests.test_mozilla_filepermissions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_http_cookiejar.HeaderTests.test_join_header_words @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.HeaderTests.test_parse_ns_headers @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -68,6 +71,7 @@ test.test_http_cookiejar.LWPCookieTests.test_ietf_example_1 @ darwin-arm64,linux
 test.test_http_cookiejar.LWPCookieTests.test_ietf_example_2 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.LWPCookieTests.test_intranet_domains_2965 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.LWPCookieTests.test_intranet_domains_ns @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_http_cookiejar.LWPCookieTests.test_load_session_cookies @ linux-x86_64-github
 test.test_http_cookiejar.LWPCookieTests.test_mozilla @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.LWPCookieTests.test_netscape_example_1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_http_cookiejar.LWPCookieTests.test_netscape_example_2 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
