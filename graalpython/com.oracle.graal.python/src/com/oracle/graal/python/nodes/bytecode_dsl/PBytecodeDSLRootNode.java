@@ -2200,7 +2200,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @ForceQuickening
         @Specialization(guards = {
                         /* static checks: */ "!hasMaterializedDict(cachedShape)", "!isBuiltin(cachedShape)", "noInstanceAttribute", "!isNoValue(result)", //
-                        /* dynamic checks: */ "cachedShape.check(obj)"}, //
+                        /* dynamic checks: */ "obj.getShape() == cachedShape"}, //
                         assumptions = "typeStableAssumption", //
                         limit = "2", excludeForUncached = true)
         public static Object doFastPath(VirtualFrame frame, TruffleString name, PythonObject obj,
@@ -2235,7 +2235,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @ForceQuickening
         @Specialization(guards = {
                         /* static checks: */ "!hasMaterializedDict(cachedShape)", "isBuiltin(cachedShape)", "noInstanceAttribute", "!isNoValue(result)", //
-                        /* dynamic checks: */ "cachedShape.check(obj)"}, //
+                        /* dynamic checks: */ "obj.getShape() == cachedShape"}, //
                         limit = "2", excludeForUncached = true)
         public static Object doFastPathBuiltin(VirtualFrame frame, TruffleString name, PythonObject obj,
                         @Cached("obj.getShape()") Shape cachedShape,
@@ -2581,7 +2581,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @StoreBytecodeIndex
         @Specialization(guards = {
                         /* static checks: */ "property != null", //
-                        /* dynamic checks: */ "cachedShape.check(receiver)"}, //
+                        /* dynamic checks: */ "receiver.getShape() == cachedShape"}, //
                         rewriteOn = {FastPathBailoutException.class, InvalidAssumptionException.class}, //
                         limit = "3", excludeForUncached = true)
         static Object doProperty(VirtualFrame frame, TruffleString key, PythonObject receiver,
@@ -2632,7 +2632,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         @Specialization(guards = {
                         "indexedSlotDescriptor != null", "isValidDescriptor(cachedShape, indexedSlotDescriptor)", //
-                        "cachedShape.check(receiver)"}, //
+                        "receiver.getShape() == cachedShape"}, //
                         rewriteOn = {FastPathBailoutException.class, UnexpectedResultException.class, InvalidAssumptionException.class}, //
                         limit = "3", excludeForUncached = true)
         static int doIndexedSlotDescriptorInt(TruffleString key, PythonObject receiver,
@@ -2655,7 +2655,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @ForceQuickening
         @Specialization(guards = {
                         "indexedSlotDescriptor != null", "isValidDescriptor(cachedShape, indexedSlotDescriptor)", //
-                        "cachedShape.check(receiver)"}, //
+                        "receiver.getShape() == cachedShape"}, //
                         replaces = "doIndexedSlotDescriptorInt", //
                         rewriteOn = {FastPathBailoutException.class, InvalidAssumptionException.class}, limit = "3", excludeForUncached = true)
         static Object doIndexedSlotDescriptor(TruffleString key, PythonObject receiver,
@@ -2743,7 +2743,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @StoreBytecodeIndex
         @Specialization(guards = {
                         "descriptor != null", "isValidGetSetDescriptor(cachedShape, descriptor)", "getter != null", //
-                        "cachedShape.check(receiver)"}, //
+                        "receiver.getShape() == cachedShape"}, //
                         rewriteOn = InvalidAssumptionException.class, limit = "3", excludeForUncached = true)
         static Object doGetSetDescriptor(VirtualFrame frame, TruffleString key, PythonObject receiver,
                         @Bind Node inliningTarget,
@@ -2783,7 +2783,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
         @ForceQuickening
         @StoreBytecodeIndex
-        @Specialization(guards = {"getter != null", "cachedShape.check(receiver)"}, //
+        @Specialization(guards = {"getter != null", "receiver.getShape() == cachedShape"}, //
                         rewriteOn = InvalidAssumptionException.class, limit = "3", excludeForUncached = true)
         static Object doTupleGetter(TruffleString key, PTuple receiver,
                         @Bind Node inliningTarget,
@@ -2824,7 +2824,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
          */
         @ForceQuickening
         @StoreBytecodeIndex
-        @Specialization(guards = {"descr != null", "!hasMaterializedDict(cachedShape)", "cachedShape.check(receiver)"}, //
+        @Specialization(guards = {"descr != null", "!hasMaterializedDict(cachedShape)", "receiver.getShape() == cachedShape"}, //
                         replaces = {"doModule", "doInstanceValue", "doType", "doTypeMutableNonDescriptor", "doProperty",
                                         "doIndexedSlotDescriptor", "doGetSetDescriptor", "doTupleGetter"}, //
                         rewriteOn = {InvalidAssumptionException.class, FastPathBailoutException.class}, limit = "5", excludeForUncached = true)
@@ -2953,7 +2953,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @ForceQuickening
         @Specialization(guards = {
                         /* static checks: */ "noDescriptor", "hasNoSlotsOrMaterializedDict(cachedShape)", //
-                        /* dynamic checks: */ "cachedShape.check(receiver)"}, //
+                        /* dynamic checks: */ "receiver.getShape() == cachedShape"}, //
                         assumptions = "typeStableAssumption", //
                         limit = "3")
         static void doInstanceValue(TruffleString key, Object value, PythonObject receiver,
