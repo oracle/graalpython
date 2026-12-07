@@ -96,6 +96,7 @@ test.test_tempfile.TestTemporaryDirectory.test_explicit_cleanup_ignore_errors @ 
 test.test_tempfile.TestTemporaryDirectory.test_mkdtemp_failure @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_tempfile.TestTemporaryDirectory.test_modes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_tempfile.TestTemporaryDirectory.test_multiple_close @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_tempfile.TestTemporaryDirectory.test_parent_mode_preserved @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_tempfile.TestTemporaryFile.test_bad_encoding @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_tempfile.TestTemporaryFile.test_bad_mode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_tempfile.TestTemporaryFile.test_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github

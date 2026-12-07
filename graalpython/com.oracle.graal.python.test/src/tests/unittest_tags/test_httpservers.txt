@@ -11,6 +11,7 @@ test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_http_0_9 @ darwin-arm6
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_http_1_0 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_http_1_1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_request_length @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_request_line_error_has_status_line @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_too_many_headers @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_unprintable_not_logged @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_httpservers.BaseHTTPRequestHandlerTestCase.test_with_continue_1_0 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -1,4 +1,4 @@
-test.test_cmd_line_script.CmdLineTest.test_consistent_sys_path_for_direct_execution @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
+test.test_cmd_line_script.CmdLineTest.test_consistent_sys_path_for_direct_execution @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_cmd_line_script.CmdLineTest.test_consistent_sys_path_for_module_execution @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_cmd_line_script.CmdLineTest.test_dash_m_bad_pyc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_cmd_line_script.CmdLineTest.test_dash_m_error_code_is_one @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

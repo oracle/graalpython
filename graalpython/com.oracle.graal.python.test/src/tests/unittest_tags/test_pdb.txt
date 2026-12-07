@@ -51,6 +51,7 @@ test.test_pdb.ChecklineTests.test_checkline_before_debugging @ darwin-arm64,linu
 test.test_pdb.ChecklineTests.test_checkline_is_not_executable @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_blocks_at_first_code_line @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_breakpoint @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_pdb.PdbTestCase.test_compile_error_message @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_dir_as_script @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_file_modified_after_execution @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_file_modified_after_execution_with_multiple_instances @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -68,7 +69,7 @@ test.test_pdb.PdbTestCase.test_issue34266 @ darwin-arm64,linux-aarch64,linux-aar
 test.test_pdb.PdbTestCase.test_issue36250 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_issue42383 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_issue42384 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_pdb.PdbTestCase.test_issue42384_symlink @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
+test.test_pdb.PdbTestCase.test_issue42384_symlink @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_issue46434 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_issue58956 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pdb.PdbTestCase.test_issue7964 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

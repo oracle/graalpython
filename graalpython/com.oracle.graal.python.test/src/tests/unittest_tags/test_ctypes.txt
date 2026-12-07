@@ -151,6 +151,7 @@ test.test_ctypes.test_callbacks.SampleCallbacksTestCase.test_convert_result_erro
 test.test_ctypes.test_callbacks.SampleCallbacksTestCase.test_integrate @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_callbacks.SampleCallbacksTestCase.test_issue_8959_a @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_callbacks.SampleCallbacksTestCase.test_issue_8959_b @ win32-AMD64,win32-AMD64-github
+test.test_ctypes.test_callbacks.SampleCallbacksTestCase.test_narrow_int_return_widened @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_callbacks.StdcallCallbacks.test_byte @ win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_callbacks.StdcallCallbacks.test_char @ win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_callbacks.StdcallCallbacks.test_double @ win32-AMD64,win32-AMD64-github
@@ -235,6 +236,8 @@ test.test_ctypes.test_cfuncs.stdcallCFunctions.test_void @ win32-AMD64,win32-AMD
 test.test_ctypes.test_checkretval.Test.test_checkretval @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_checkretval.Test.test_oledll @ win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_delattr.TestCase.test_chararray @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_ctypes.test_delattr.TestCase.test_func_pointer @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_ctypes.test_delattr.TestCase.test_raw @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_delattr.TestCase.test_simple @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_delattr.TestCase.test_struct @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_ctypes.test_dlerror.TestLocalization.test_localized_error_dlopen @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github

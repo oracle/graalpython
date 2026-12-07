@@ -25,6 +25,7 @@ test.test_regrtest.ParseArgsTestCase.test_nocoverdir @ darwin-arm64,linux-aarch6
 test.test_regrtest.ParseArgsTestCase.test_nowindows @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_regrtest.ParseArgsTestCase.test_option_and_arg @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_regrtest.ParseArgsTestCase.test_option_with_empty_string_value @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_regrtest.ParseArgsTestCase.test_pythoninfo @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_regrtest.ParseArgsTestCase.test_quiet @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_regrtest.ParseArgsTestCase.test_randomize @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_regrtest.ParseArgsTestCase.test_randseed @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
