@@ -113,10 +113,8 @@ test.test_xml_etree.ElementTreeTest.test_methods @ darwin-arm64,linux-aarch64,li
 test.test_xml_etree.ElementTreeTest.test_namespace @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.ElementTreeTest.test_parse_error_after_chunk_boundary @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.ElementTreeTest.test_parse_input_larger_than_chunk @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-# Java pyexpat handles encoding declarations in text input differently.
-!test.test_xml_etree.ElementTreeTest.test_parse_text_source
-# Java pyexpat handles encoding declarations in text input differently.
-!test.test_xml_etree.ElementTreeTest.test_parse_text_source_multiple_chunks
+test.test_xml_etree.ElementTreeTest.test_parse_text_source @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_xml_etree.ElementTreeTest.test_parse_text_source_multiple_chunks @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.ElementTreeTest.test_parsefile @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.ElementTreeTest.test_parseliteral @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.ElementTreeTest.test_path_cache @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -208,8 +206,7 @@ test.test_xml_etree.XMLPullParserTest.test_events_pi @ darwin-arm64,linux-aarch6
 test.test_xml_etree.XMLPullParserTest.test_events_sequence @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.XMLPullParserTest.test_feed_while_iterating @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.XMLPullParserTest.test_flush_reparse_deferral_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-# Java pyexpat does not defer these callbacks.
-!test.test_xml_etree.XMLPullParserTest.test_flush_reparse_deferral_enabled
+test.test_xml_etree.XMLPullParserTest.test_flush_reparse_deferral_enabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.XMLPullParserTest.test_ns_events @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.XMLPullParserTest.test_ns_events_start @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.XMLPullParserTest.test_ns_events_start_end @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

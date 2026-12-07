@@ -1050,6 +1050,8 @@ class ElementTreeTest(unittest.TestCase):
         self.assertRaises(ValueError, ET.XML, xml('undefined').encode('ascii'))
         self.assertRaises(LookupError, ET.XML, xml('xxx').encode('ascii'))
 
+    # GraalPy change: Java pyexpat applies the encoding declaration to text input.
+    @_skip_if_java_pyexpat_backend("Requires Expat's handling of encoding declarations in text input")
     def test_parse_text_source(self):
         # gh-99064: The encoding declared in the document does not apply
         # to a source which is already decoded.
@@ -1072,6 +1074,8 @@ class ElementTreeTest(unittest.TestCase):
         check("utf-16", '\u4e2d')
         check("utf-32", '\u4e2d')
 
+    # GraalPy change: Java pyexpat applies the encoding declaration to text input.
+    @_skip_if_java_pyexpat_backend("Requires Expat's handling of encoding declarations in text input")
     def test_parse_text_source_multiple_chunks(self):
         # the encoding is overridden before the first chunk is parsed
         body = '\xe4' * 100_000
@@ -1902,6 +1906,8 @@ class XMLPullParserTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown event 'bogus'"):
             ET.XMLPullParser(events=(x.decode() for x in (b'start', b'end', b'bogus')))
 
+    # GraalPy change: Java pyexpat does not defer these callbacks.
+    @_skip_if_java_pyexpat_backend("Requires Expat's reparse deferral")
     @unittest.skipIf(pyexpat.version_info < (2, 6, 0),
                      f'Expat {pyexpat.version_info} does not '
                      'support reparse deferral')

@@ -1283,6 +1283,8 @@ class ExpatReaderTest(XmlTestBase):
 
         self.assertEqual(result.getvalue(), start + b"<doc>text</doc>")
 
+    # GraalPy change: Java pyexpat does not defer these callbacks.
+    @_skip_if_java_pyexpat_backend("Requires Expat's reparse deferral")
     @unittest.skipIf(pyexpat.version_info < (2, 6, 0),
                      f'Expat {pyexpat.version_info} does not '
                      'support reparse deferral')

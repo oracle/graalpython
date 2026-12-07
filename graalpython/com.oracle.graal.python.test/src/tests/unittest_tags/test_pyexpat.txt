@@ -14,8 +14,7 @@ test.test_pyexpat.ChardataBufferTest.test_change_size_2 @ darwin-arm64,linux-aar
 test.test_pyexpat.ChardataBufferTest.test_disabling_buffer @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ChardataBufferTest.test_unchanged_size @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ChardataBufferTest.test_wrong_size @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-# The Java backend used by the sandboxed gate does not raise RecursionError here.
-!test.test_pyexpat.ElementDeclHandlerTest.test_deeply_nested_content_model
+test.test_pyexpat.ElementDeclHandlerTest.test_deeply_nested_content_model @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ElementDeclHandlerTest.test_trigger_leak @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ErrorMessageTest.test_codes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ErrorMessageTest.test_expaterror @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -55,8 +54,7 @@ test.test_pyexpat.NamespaceSeparatorTest.test_zero_length @ darwin-arm64,linux-a
 test.test_pyexpat.ParentParserLifetimeTest.test_parent_parser_outlives_its_subparsers__chain @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ParentParserLifetimeTest.test_parent_parser_outlives_its_subparsers__multiple @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ParentParserLifetimeTest.test_parent_parser_outlives_its_subparsers__single @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-# Java pyexpat subparsers do not inherit their parent's reparse deferral setting.
-!test.test_pyexpat.ParentParserLifetimeTest.test_subparser_inherits_reparse_deferral
+test.test_pyexpat.ParentParserLifetimeTest.test_subparser_inherits_reparse_deferral @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ParseTest.test_parse_again @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ParseTest.test_parse_bytes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ParseTest.test_parse_file @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -68,8 +66,7 @@ test.test_pyexpat.ParseTest.test_unknown_encoding @ darwin-arm64,linux-aarch64,l
 test.test_pyexpat.PositionTest.test @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ReparseDeferralTest.test_getter_setter_round_trip @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.ReparseDeferralTest.test_reparse_deferral_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-# Java pyexpat does not defer these callbacks.
-!test.test_pyexpat.ReparseDeferralTest.test_reparse_deferral_enabled
+test.test_pyexpat.ReparseDeferralTest.test_reparse_deferral_enabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.SetAttributeTest.test_buffer_text @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.SetAttributeTest.test_invalid_attributes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_pyexpat.SetAttributeTest.test_namespace_prefixes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
