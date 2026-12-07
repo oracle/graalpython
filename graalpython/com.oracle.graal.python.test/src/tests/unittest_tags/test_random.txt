@@ -85,8 +85,8 @@ test.test_random.SystemRandom_TestBasicOps.test_shuffle @ darwin-arm64,linux-aar
 test.test_random.TestDistributions.test_avg_std @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_random.TestDistributions.test_betavariate_return_zero @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_random.TestDistributions.test_binomialvariate @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_random.TestDistributions.test_binomialvariate_btrs_random_zero @ linux-aarch64-github,linux-x86_64-github
-test.test_random.TestDistributions.test_binomialvariate_log_zero @ linux-aarch64-github,linux-x86_64-github
+test.test_random.TestDistributions.test_binomialvariate_btrs_random_zero @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_random.TestDistributions.test_binomialvariate_log_zero @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_random.TestDistributions.test_constant @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_random.TestDistributions.test_gammavariate_alpha_between_zero_and_one @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_random.TestDistributions.test_gammavariate_alpha_equal_one @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -83,7 +83,7 @@ test.test_socket.GeneralModuleTests.test_csocket_repr @ darwin-arm64,linux-aarch
 test.test_socket.GeneralModuleTests.test_flowinfo @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_socket.GeneralModuleTests.test_getaddrinfo_int_port_overflow @ win32-AMD64,win32-AMD64-github
 test.test_socket.GeneralModuleTests.test_getaddrinfo_ipv6_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_socket.GeneralModuleTests.test_getaddrinfo_localized_error @ linux-aarch64-github,linux-x86_64-github
+test.test_socket.GeneralModuleTests.test_getaddrinfo_localized_error @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_socket.GeneralModuleTests.test_getfqdn_filter_localhost @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_socket.GeneralModuleTests.test_getnameinfo @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_socket.GeneralModuleTests.test_getsockaddrarg @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

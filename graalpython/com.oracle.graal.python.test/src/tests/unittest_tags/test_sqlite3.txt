@@ -92,7 +92,7 @@ test.test_sqlite3.test_dbapi.ConnectionTests.test_connect_positional_arguments @
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_bad_limit_category @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_bad_reinit @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_config @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_delete_isolation_level @ linux-aarch64-github,linux-x86_64-github
+test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_delete_isolation_level @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_exceptions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_init_bad_isolation_level @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dbapi.ConnectionTests.test_connection_init_good_isolation_levels @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -235,7 +235,7 @@ test.test_sqlite3.test_dbapi.UninitialisedConnectionTests.test_uninit_operations
 test.test_sqlite3.test_dump.DumpTests.test_dump_autoincrement @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dump.DumpTests.test_dump_autoincrement_create_new_db @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dump.DumpTests.test_dump_custom_row_factory @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_dump.DumpTests.test_dump_single_quote_in_identifier @ linux-aarch64-github,linux-x86_64-github
+test.test_sqlite3.test_dump.DumpTests.test_dump_single_quote_in_identifier @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_dump.DumpTests.test_dump_virtual_tables @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dump.DumpTests.test_table_dump @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_dump.DumpTests.test_table_dump_filter @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -248,13 +248,13 @@ test.test_sqlite3.test_factory.CursorFactoryTests.test_is_instance @ darwin-arm6
 test.test_sqlite3.test_factory.RowFactoryTests.test_custom_factory @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_delete_connection_row_factory @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_delete_connection_text_factory @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_factory.RowFactoryTests.test_delete_cursor_row_factory @ linux-aarch64-github,linux-x86_64-github
+test.test_sqlite3.test_factory.RowFactoryTests.test_delete_cursor_row_factory @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_fake_cursor_class @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_as_dict @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_as_sequence @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_as_tuple @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_hash_cmp @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_hash_unhashable @ linux-aarch64-github,linux-x86_64-github
+test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_hash_unhashable @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_index @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_index_unicode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_factory.RowFactoryTests.test_sqlite_row_iter @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -341,7 +341,7 @@ test.test_sqlite3.test_regression.RegressionTests.test_workaround_for_buggy_sqli
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_ctx_mgr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_executescript @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_default @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
-test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_delete @ linux-aarch64-github,linux-x86_64-github
+test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_delete @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_disabled_ctx_mgr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_disabled_executescript @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

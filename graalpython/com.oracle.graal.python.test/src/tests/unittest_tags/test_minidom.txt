@@ -119,9 +119,9 @@ test.test_minidom.MinidomTest.testWholeText @ darwin-arm64,linux-aarch64,linux-a
 test.test_minidom.MinidomTest.testWriteText @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_minidom.MinidomTest.testWriteXML @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_minidom.MinidomTest.test_cdata_parsing @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_minidom.MinidomTest.test_isWhitespaceInElementContent @ linux-aarch64-github,linux-x86_64-github
+test.test_minidom.MinidomTest.test_isWhitespaceInElementContent @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_minidom.MinidomTest.test_minidom_attribute_order @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_minidom.MinidomTest.test_remove_whitespace_in_element_content @ linux-aarch64-github,linux-x86_64-github
+test.test_minidom.MinidomTest.test_remove_whitespace_in_element_content @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_minidom.MinidomTest.test_toprettyxml_preserves_content_of_text_node @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_minidom.MinidomTest.test_toprettyxml_with_adjacent_text_nodes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_minidom.MinidomTest.test_toprettyxml_with_attributes_ordered @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

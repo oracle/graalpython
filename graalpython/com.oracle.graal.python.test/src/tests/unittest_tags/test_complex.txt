@@ -1,6 +1,6 @@
 test.test_complex.ComplexTest.test___complex__ @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_complex.ComplexTest.test_abs @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_complex.ComplexTest.test_abs_errno_handling @ linux-aarch64-github,linux-x86_64-github
+test.test_complex.ComplexTest.test_abs_errno_handling @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_complex.ComplexTest.test_add @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_complex.ComplexTest.test_boolcontext @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_complex.ComplexTest.test_conjugate @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -1,3 +1,5 @@
+test.test_venv.BasicTest.test_activate_bat_prefixes_prompt_by_default @ win32-AMD64-github
+test.test_venv.BasicTest.test_activate_bat_respects_disable_prompt @ win32-AMD64-github
 test.test_venv.BasicTest.test_activate_shell_script_has_no_dos_newlines @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_venv.BasicTest.test_cli_with_scm_ignore_files @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_venv.BasicTest.test_cli_without_scm_ignore_files @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

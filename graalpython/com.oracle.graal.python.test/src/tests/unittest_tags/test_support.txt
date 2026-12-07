@@ -1,10 +1,10 @@
-test.test_support.TestIsolated.test_skipped_without_subprocess_support @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestIsolated.test_subclass_bypassing_setupclass_is_reported @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestIsolated.test_timeout_reported_as_error @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestSubTests.test_async @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestSubTests.test_cannot_decorate_class @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestSubTests.test_multiple_parameters @ linux-aarch64-github,linux-x86_64-github
-test.test_support.TestSubTests.test_sync @ linux-aarch64-github,linux-x86_64-github
+test.test_support.TestIsolated.test_skipped_without_subprocess_support @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestIsolated.test_subclass_bypassing_setupclass_is_reported @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestIsolated.test_timeout_reported_as_error @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestSubTests.test_async @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestSubTests.test_cannot_decorate_class @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestSubTests.test_multiple_parameters @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_support.TestSubTests.test_sync @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_support.TestSupport.test_CleanImport @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_DirsOnSysPath @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_HOST @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -31,7 +31,7 @@ test.test_support.TestSupport.test_import_fresh_module @ darwin-arm64,linux-aarc
 test.test_support.TestSupport.test_import_module @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_linked_to_musl @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_make_bad_fd @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_support.TestSupport.test_optim_args_from_interpreter_flags @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
+test.test_support.TestSupport.test_optim_args_from_interpreter_flags @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_parse_memlimit @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_print_warning @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSupport.test_python_is_optimized @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

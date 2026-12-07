@@ -91,7 +91,7 @@ test.test_re.ReTests.test_keyword_parameters @ darwin-arm64,linux-aarch64,linux-
 test.test_re.ReTests.test_large_search @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_re.ReTests.test_large_subn @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_re.ReTests.test_locale_flag @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_re.ReTests.test_locale_ignorecase_negated_set @ linux-aarch64-github,linux-x86_64-github
+test.test_re.ReTests.test_locale_ignorecase_negated_set @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_re.ReTests.test_lookahead @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_re.ReTests.test_lookbehind @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_re.ReTests.test_match_getitem @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

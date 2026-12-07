@@ -42,7 +42,7 @@ test.test_htmlparser.HTMLParserTestCase.test_eof_in_title @ darwin-arm64,linux-a
 test.test_htmlparser.HTMLParserTestCase.test_eof_no_quadratic_complexity @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_htmlparser.HTMLParserTestCase.test_get_starttag_text @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_htmlparser.HTMLParserTestCase.test_illegal_declarations @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_htmlparser.HTMLParserTestCase.test_incremental_no_quadratic_complexity @ linux-aarch64-github,linux-x86_64-github
+test.test_htmlparser.HTMLParserTestCase.test_incremental_no_quadratic_complexity @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_htmlparser.HTMLParserTestCase.test_invalid_closing_tag @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_htmlparser.HTMLParserTestCase.test_invalid_end_tags @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_htmlparser.HTMLParserTestCase.test_invalid_nonascii_closing_tag @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -39,9 +39,9 @@ test.test_capi.test_bytes.CAPITest.test_checkexact @ darwin-arm64,linux-aarch64,
 test.test_capi.test_bytes.CAPITest.test_fromstring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_bytes.CAPITest.test_resize @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_bytes.CAPITest.test_size @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_capi.test_capsule.CapsuleImportTests.test_import @ linux-aarch64-github,linux-x86_64-github
-test.test_capi.test_capsule.CapsuleImportTests.test_non_ascii_module_name @ linux-aarch64-github,linux-x86_64-github
-test.test_capi.test_capsule.CapsuleImportTests.test_submodule @ linux-aarch64-github,linux-x86_64-github
+test.test_capi.test_capsule.CapsuleImportTests.test_import @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_capi.test_capsule.CapsuleImportTests.test_non_ascii_module_name @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_capi.test_capsule.CapsuleImportTests.test_submodule @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_capi.test_codecs.CAPITest.test_asasciistring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_codecs.CAPITest.test_asencodedstring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_codecs.CAPITest.test_aslatin1string @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -412,7 +412,7 @@ test.test_capi.test_number.CAPITest.test_misc_power @ darwin-arm64,linux-aarch64
 test.test_capi.test_number.CAPITest.test_rshift_print @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_number.CAPITest.test_unary_ops @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_object.GetConstantTest.test_get_constant @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_capi.test_object.GetConstantTest.test_get_constant_borrowed @ linux-aarch64-github,linux-x86_64-github
+test.test_capi.test_object.GetConstantTest.test_get_constant_borrowed @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_add_int @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_add_int16 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_add_int32 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -476,10 +476,10 @@ test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_load_store_uint64 @ darwi
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_load_store_uint8 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_load_store_uintptr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_pyatomic.PyAtomicTests.test_atomic_release_acquire @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_capi.test_slice.GetIndicesExMacroTest.test_getindicesex_seq @ linux-aarch64-github,linux-x86_64-github
-test.test_capi.test_slice.SliceTest.test_adjustindices @ linux-aarch64-github,linux-x86_64-github
-test.test_capi.test_slice.SliceTest.test_check @ linux-aarch64-github,linux-x86_64-github
-test.test_capi.test_slice.SliceTest.test_new @ linux-aarch64-github,linux-x86_64-github
+test.test_capi.test_slice.GetIndicesExMacroTest.test_getindicesex_seq @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_capi.test_slice.SliceTest.test_adjustindices @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_capi.test_slice.SliceTest.test_check @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
+test.test_capi.test_slice.SliceTest.test_new @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_capi.test_structmembers.ReadWriteTests_NewAPI.test_bad_assignments @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_structmembers.ReadWriteTests_NewAPI.test_bool @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_capi.test_structmembers.ReadWriteTests_NewAPI.test_inplace_string @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -528,9 +528,9 @@ test.test_email.test_contentmanager.TestRawDataManager.test_set_non_ascii_filena
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_11_lines_long_line_maximal_non_ascii_heuristics @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_11_lines_long_line_minimal_non_ascii_heuristics @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_11_lines_maximal_non_ascii_heuristics @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_email.test_contentmanager.TestRawDataManager.test_set_text_charset_euc_jp @ linux-aarch64-github,linux-x86_64-github
+test.test_email.test_contentmanager.TestRawDataManager.test_set_text_charset_euc_jp @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_charset_latin_1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_email.test_contentmanager.TestRawDataManager.test_set_text_charset_shift_jis @ linux-aarch64-github,linux-x86_64-github
+test.test_email.test_contentmanager.TestRawDataManager.test_set_text_charset_shift_jis @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_html @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_long_line_maximal_non_ascii_heuristics @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_contentmanager.TestRawDataManager.test_set_text_long_line_minimal_non_ascii_heuristics @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -1362,7 +1362,7 @@ test.test_email.test_headerregistry.TestDateHeader.test_datetime_read_only @ dar
 test.test_email.test_headerregistry.TestDateHeader.test_invalid_date_format @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_headerregistry.TestDateHeader.test_invalid_date_value @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_headerregistry.TestDateHeader.test_no_value_is_defect @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_email.test_headerregistry.TestDateHeader.test_out_of_range_date_value @ linux-aarch64-github,linux-x86_64-github
+test.test_email.test_headerregistry.TestDateHeader.test_out_of_range_date_value @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_email.test_headerregistry.TestDateHeader.test_parse_date @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_headerregistry.TestDateHeader.test_resent_date_header_properties @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_headerregistry.TestDateHeader.test_set_date_header_from_datetime @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -1779,7 +1779,7 @@ test.test_email.test_utils.DateTimeTests.test_aware_datetime @ darwin-arm64,linu
 test.test_email.test_utils.DateTimeTests.test_naive_datetime @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_utils.DateTimeTests.test_parsedate_to_datetime @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_utils.DateTimeTests.test_parsedate_to_datetime_naive @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_email.test_utils.DateTimeTests.test_parsedate_to_datetime_out_of_range_raises_valueerror @ linux-aarch64-github,linux-x86_64-github
+test.test_email.test_utils.DateTimeTests.test_parsedate_to_datetime_out_of_range_raises_valueerror @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_email.test_utils.DateTimeTests.test_parsedate_to_datetime_with_invalid_raises_valueerror @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_utils.DateTimeTests.test_usegmt @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_email.test_utils.DateTimeTests.test_usegmt_with_naive_datetime_raises @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

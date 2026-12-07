@@ -4,5 +4,5 @@ test.test_colorsys.ColorsysTest.test_hls_values @ darwin-arm64,linux-aarch64,lin
 test.test_colorsys.ColorsysTest.test_hsv_roundtrip @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_colorsys.ColorsysTest.test_hsv_values @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_colorsys.ColorsysTest.test_yiq_roundtrip @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_colorsys.ColorsysTest.test_yiq_to_rgb_clamping @ linux-aarch64-github,linux-x86_64-github
+test.test_colorsys.ColorsysTest.test_yiq_to_rgb_clamping @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_colorsys.ColorsysTest.test_yiq_values @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

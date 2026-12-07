@@ -5,7 +5,7 @@ test.test_struct.StructTest.test_bool @ darwin-arm64,linux-aarch64,linux-aarch64
 test.test_struct.StructTest.test_boundary_error_message @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_struct.StructTest.test_boundary_error_message_with_large_offset @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_struct.StructTest.test_boundary_error_message_with_negative_offset @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_struct.StructTest.test_cache_bytes_vs_str_bb @ linux-aarch64-github,linux-x86_64-github
+test.test_struct.StructTest.test_cache_bytes_vs_str_bb @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_struct.StructTest.test_calcsize @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_struct.StructTest.test_consistence @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_struct.StructTest.test_float_round_trip @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

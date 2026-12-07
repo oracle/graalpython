@@ -215,6 +215,7 @@ test.test_os.WalkTests.test_walk_many_open_files @ darwin-arm64,linux-aarch64,li
 test.test_os.WalkTests.test_walk_prune @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_os.WalkTests.test_walk_symlink @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_os.WalkTests.test_walk_topdown @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_os.Win32DeviceEncodingTests.test_not_a_console @ win32-AMD64-github
 test.test_os.Win32ErrorTests.test_chdir @ win32-AMD64,win32-AMD64-github
 test.test_os.Win32ErrorTests.test_mkdir @ win32-AMD64,win32-AMD64-github
 test.test_os.Win32ErrorTests.test_remove @ win32-AMD64,win32-AMD64-github
@@ -228,6 +229,7 @@ test.test_os.Win32ListdirTests.test_listdir_no_extended_path @ win32-AMD64,win32
 # Transiently gets different count of file handles
 !test.test_os.Win32NtTests.test_getfinalpathname_handles @ win32-AMD64,win32-AMD64-github
 test.test_os.Win32NtTests.test_stat_unlink_race @ win32-AMD64,win32-AMD64-github
+test.test_os.Win32StatExecutableTests.test_extended_path @ win32-AMD64-github
 test.test_os.Win32SymlinkTests.test_29248 @ win32-AMD64,win32-AMD64-github
 test.test_os.Win32SymlinkTests.test_buffer_overflow @ win32-AMD64,win32-AMD64-github
 test.test_os.Win32SymlinkTests.test_directory_link @ win32-AMD64

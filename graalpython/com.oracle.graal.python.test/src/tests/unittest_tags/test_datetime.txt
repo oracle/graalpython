@@ -55,7 +55,7 @@ test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_subclass @ darwin-arm
 test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestDateTimeTZ_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Fast.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Fast.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Fast.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -163,7 +163,7 @@ test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_subclass @ darwin-arm
 test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestDateTimeTZ_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Pure.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Pure.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTimeTZ_Pure.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -264,7 +264,7 @@ test.datetimetester.TestDateTime_Fast.test_fromisoformat_subclass @ darwin-arm64
 test.datetimetester.TestDateTime_Fast.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Fast.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Fast.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestDateTime_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestDateTime_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestDateTime_Fast.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Fast.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Fast.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -350,7 +350,7 @@ test.datetimetester.TestDateTime_Pure.test_fromisoformat_subclass @ darwin-arm64
 test.datetimetester.TestDateTime_Pure.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Pure.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Pure.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestDateTime_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestDateTime_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestDateTime_Pure.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Pure.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestDateTime_Pure.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -570,7 +570,7 @@ test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_subclass @ darw
 test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestSubclassDateTime_Fast.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Fast.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Fast.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Fast.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -655,7 +655,7 @@ test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_subclass @ darw
 test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_timespecs @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_timezone @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_utc @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github
+test.datetimetester.TestSubclassDateTime_Pure.test_fromisoformat_utc_subsecond_offset @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Pure.test_fromtimestamp @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Pure.test_fromtimestamp_keyword_arg @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.datetimetester.TestSubclassDateTime_Pure.test_fromtimestamp_limits @ darwin-arm64,darwin-x86_64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
