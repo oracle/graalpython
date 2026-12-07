@@ -194,12 +194,11 @@ public class ObjectHashMap extends HashingStorage {
     int size;
     // How many of the slots in the hashes/keysAndValues arrays are occupied either with real item
     // or dummy item. Note: we compact those arrays on deletion if there are too many dummy entries,
-    // but we do not compact the indices array to retain the collision sequences. On rehashing,
-    // triggered from insertion, we do remove dummy entries and rearrange the collision sequences
-    // (as a side effect of reinserting all the items again).
+    // and trim trailing slots when popping. The indices array retains its dummy buckets to
+    // preserve collision chains. Rehashing on insertion removes them and rebuilds the chains.
     int usedHashes;
-    // How many of the buckets in indices array are used. This may be larger by usedHashes if
-    // we compacted on deletion.
+    // How many buckets in the indices array are used, including dummy buckets whose entry
+    // slots were removed by compaction or popping.
     int usedIndices;
 
     public ObjectHashMap(int capacity) {
@@ -528,12 +527,12 @@ public class ObjectHashMap extends HashingStorage {
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
             int indicesOffset = getIndicesOffset(entryCapacity);
             int physicalCollisionMask = getPhysicalCollisionMaskForIndexByteSize(indexByteSize);
-            int usedHashes = map.usedHashes;
-            for (int i = usedHashes - 1; i >= 0; i--) {
+            while (map.usedHashes > 0) {
                 if (metadata != map.metadata) {
                     // restart, can happen after Truffle safepoint on backedge
                     throw RestartLookupException.INSTANCE;
                 }
+                int i = map.usedHashes - 1;
                 Object value = getValue(i, localKeysAndValues);
                 if (hasValueProfile.profile(inliningTarget, value != null)) {
                     // We can remove the item from the compact arrays
@@ -545,28 +544,32 @@ public class ObjectHashMap extends HashingStorage {
                     if (hasCollisionProfile.profile(inliningTarget, isIndex(index, i))) {
                         setIndex(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, DUMMY_INDEX);
                     } else {
-                        removeBucketWithIndex(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, indicesLen, hash, compactIndex, i);
+                        removeBucketWithIndex(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, indicesLen, hash, compactIndex, i, result);
                     }
                     // Only remove the slot now, removeBucketWithIndex can restart the search
                     map.setValue(i, null);
                     map.setKey(i, null);
+                    map.usedHashes = i;
                     map.size--;
                     return result;
                 }
+                // The sparse bucket is already a dummy. Trim this hole so the next pop skips it.
+                map.usedHashes = i;
             }
-            throw CompilerDirectives.shouldNotReachHere();
+            assert map.size == 0;
+            return null;
         }
 
         private static void removeBucketWithIndex(ObjectHashMap map, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int indicesLen, long hash,
-                        int initialCompactIndex,
-                        int indexToFind)
+                        int initialCompactIndex, int indexToFind, Object[] entry)
                         throws RestartLookupException {
             int searchLimit = indicesLen + PERTURB_SHIFTS_COUT;
             long perturb = hash;
             int compactIndex = initialCompactIndex;
             for (int i = 0; i < searchLimit; i++) {
-                if (metadata != map.metadata) {
-                    // guards against things happening in the safepoint on the backedge
+                // A safepoint can change the tail or replace this entry without reallocating.
+                if (metadata != map.metadata || map.usedHashes != indexToFind + 1 ||
+                                map.getKey(indexToFind) != entry[0] || map.getValue(indexToFind) != entry[1] || map.getHash(indexToFind) != hash) {
                     throw RestartLookupException.INSTANCE;
                 }
                 perturb >>>= PERTURB_SHIFT;

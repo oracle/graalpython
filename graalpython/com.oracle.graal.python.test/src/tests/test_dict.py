@@ -43,6 +43,27 @@ from collections import defaultdict
 graalpy_only = unittest.skipUnless(sys.implementation.name == "graalpy", "GraalPy-specific dict storage test")
 
 
+def test_popitem_with_colliding_keys_and_deleted_tail():
+    class Key:
+        def __hash__(self):
+            return 42
+
+    keys = [Key() for _ in range(128)]
+    mapping = {key: index for index, key in enumerate(keys)}
+    for index in (63, 126, 127):
+        del mapping[keys[index]]
+
+    assert mapping.popitem() == (keys[125], 125)
+    mapping[keys[127]] = 127
+    assert list(mapping) == keys[:63] + keys[64:125] + keys[127:]
+    copied = mapping.copy()
+    for key, value in reversed(mapping.items()):
+        assert copied.popitem() == (key, value)
+    assert not copied
+    assert mapping.popitem() == (keys[127], 127)
+    assert mapping[keys[64]] == 64
+
+
 def test_namespace_reinitialization_with_backing_dict():
     from types import SimpleNamespace
 
