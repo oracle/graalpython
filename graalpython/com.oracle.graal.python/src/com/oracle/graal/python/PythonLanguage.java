@@ -924,7 +924,9 @@ public final class PythonLanguage extends TruffleLanguage<PythonContext> {
                         // We override the contents of the source builder with the given source
                         // regardless.
                         if (src.length() == truffleFile.size() || src.getBytes().length == truffleFile.size()) {
-                            sourceBuilder = Source.newBuilder(ID, truffleFile);
+                            // Keep the path as it was given, like the filename of the code object:
+                            // it becomes SyntaxError.filename.
+                            sourceBuilder = Source.newBuilder(ID, truffleFile).canonicalizePath(false);
                             sourceBuilder.content(src);
                         }
                     }
