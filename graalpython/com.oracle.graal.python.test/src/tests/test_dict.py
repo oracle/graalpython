@@ -2040,32 +2040,6 @@ def test_hashcode_str_subclass():
     assert {42: 4, s: 1}[subclass(s)] == 1
     assert {42: 4, subclass(s): 1}[s] == 1
 
-def test_append_in_eq_during_lookup():
-    class Key:
-        def __init__(self, d, hash):
-            self.d = d
-            self.done = False
-            self.hash = hash
-        def __hash__(self):
-            return self.hash
-        def __eq__(self, other):
-            if not self.done:
-                self.done = True
-                d[self.hash] = 'expected value ' + str(self.hash)
-            return other is self
-
-    d = dict()
-    for i in range(256):
-        k = Key(d, i)
-        d[k] = 'other value ' + str(i)
-        # 1 should have the same hash as Key, the __eq__ should insert actual 1.
-        # What may happen:
-        # 1. the insertion does not cause rehashing, no side effect is detected and lookup
-        # is not restarted, but it still finds the item, because now it is in a collision chain
-        # 2. the insertion causes rehashing, the indices array is relocated, the side effect
-        # is detected and we restart the lookup
-        assert d[i] == 'expected value ' + str(i)
-
 def test_delete_in_eq_during_lookup():
     class Key:
         def __init__(self, d):

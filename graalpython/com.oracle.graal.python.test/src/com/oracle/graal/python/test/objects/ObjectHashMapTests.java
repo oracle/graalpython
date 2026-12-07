@@ -119,6 +119,79 @@ public class ObjectHashMapTests {
     }
 
     @Test
+    public void testRetiredGenerations() {
+        ObjectHashMap original = EconomicMapStorage.create(1);
+        original = PutNode.doPutWithRestartForTests(original, 0L, 0, "zero", new EqNodeStub());
+        ObjectHashMap grown = PutNode.doPutWithRestartForTests(original, 1L, 1, "one", new EqNodeStub());
+        Assert.assertNotSame(original, grown);
+        assertTrue(grown instanceof EconomicMapStorage);
+        assertEquals(1, original.size());
+        assertNull(ObjectHashMap.GetNode.doGetWithRestartForTests(original, 1L, 1, new EqNodeStub()));
+        ObjectHashMap reserved = grown.ensureCapacity(100);
+        Assert.assertNotSame(grown, reserved);
+        ObjectHashMap cleared = reserved.clear();
+        Assert.assertNotSame(reserved, cleared);
+        assertEquals(0, cleared.size());
+        assertEquals(2, reserved.size());
+        assertEquals("one", ObjectHashMap.GetNode.doGetWithRestartForTests(reserved, 1L, 1, new EqNodeStub()));
+    }
+
+    @Test
+    public void testDeletionDoesNotReuseEntrySlots() {
+        ObjectHashMap map = EconomicMapStorage.create(4);
+        for (long i = 0; i < 4; i++) {
+            map = PutNode.doPutWithRestartForTests(map, i, i, i, new EqNodeStub());
+        }
+        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 0L, 0, new EqNodeStub());
+        assertNull(map.getKey(0));
+        ObjectHashMap replacement = PutNode.doPutWithRestartForTests(map, 4L, 4, 4L, new EqNodeStub());
+        Assert.assertNotSame(map, replacement);
+        assertNull(map.getKey(0));
+        assertEquals(1L, map.getKey(1));
+        assertEquals(3, map.size());
+        assertEquals(4, replacement.size());
+    }
+
+    @Test
+    public void testPopDoesNotReuseEntrySlots() {
+        ObjectHashMap map = EconomicMapStorage.create(4);
+        map = PutNode.doPutWithRestartForTests(map, 0L, 0, "zero", new EqNodeStub());
+        map = PutNode.doPutWithRestartForTests(map, 1L, 1, "one", new EqNodeStub());
+        assertEquals(1L, PopNode.doPopWithRestartForTests(map)[0]);
+
+        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 2L, 2, "two", new EqNodeStub());
+        Assert.assertSame(map, result);
+        assertNull(result.getKey(1));
+        assertEquals(2L, result.getKey(2));
+    }
+
+    @Test
+    public void testInsertCompactsLargePoppedTail() {
+        ObjectHashMap map = EconomicMapStorage.create(128);
+        EqNodeStub eq = new EqNodeStub();
+        for (long i = 0; i < 64; i++) {
+            map = PutNode.doPutWithRestartForTests(map, i, i, i, eq);
+        }
+        for (long i = 63; i > 0; i--) {
+            assertEquals(i, PopNode.doPopWithRestartForTests(map)[0]);
+        }
+
+        // There is spare capacity, but appending in place would reopen the popped tail.
+        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 64L, 64, 64L, eq);
+        Assert.assertNotSame(map, result);
+        assertEquals(1, map.size());
+        assertNull(map.getKey(1));
+        assertEquals(2, result.size());
+        assertEquals(0L, result.getKey(0));
+        assertEquals(64L, result.getKey(1));
+        HashingStorageIterator iterator = HashingStorageGetIterator.executeUncached(result);
+        assertTrue(HashingStorageIteratorNext.executeUncached(result, iterator));
+        assertTrue(HashingStorageIteratorNext.executeUncached(result, iterator));
+        assertFalse(HashingStorageIteratorNext.executeUncached(result, iterator));
+        assertEquals(2, iterator.getState());
+    }
+
+    @Test
     public void testEnsureCapacity() {
         MapReference map = new MapReference();
         LinkedHashMap<Long, Object> expected = new LinkedHashMap<>();

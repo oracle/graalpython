@@ -523,11 +523,12 @@ public final class DynamicObjectStorage extends HashingStorage {
     @GenerateCached(false)
     public abstract static class DynamicObjectStorageSetStringKey extends SpecializedSetStringKey {
         @Specialization
-        static void doIt(Node inliningTarget, HashingStorage self, TruffleString key, Object value,
+        static HashingStorage doIt(Node inliningTarget, HashingStorage self, TruffleString key, Object value,
                         @Cached DynamicObject.PutNode putNode,
                         @Cached InlinedBranchProfile invalidateLengthProfile,
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
             ((DynamicObjectStorage) self).setStringKey(inliningTarget, key, value, putNode, invalidateLengthProfile, setShapeFlagsNode);
+            return self;
         }
     }
 }

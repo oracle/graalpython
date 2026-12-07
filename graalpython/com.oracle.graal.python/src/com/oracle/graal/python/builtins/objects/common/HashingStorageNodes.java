@@ -45,6 +45,7 @@ import static com.oracle.graal.python.nodes.ErrorMessages.FOREIGN_OBJ_ISNT_REVER
 
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.UpdateStringSubclassKey;
+import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage.EconomicMapSetStringKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.CachedHashingStorageGetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToOtherNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddKeywordsNodeGen;
@@ -272,7 +273,7 @@ public class HashingStorageNodes {
     }
 
     abstract static class SpecializedSetStringKey extends Node {
-        public abstract void execute(Node inliningTarget, HashingStorage self, TruffleString key, Object value);
+        public abstract HashingStorage execute(Node inliningTarget, HashingStorage self, TruffleString key, Object value);
     }
 
     static EconomicMapStorage dynamicObjectStorageToEconomicMap(Node inliningTarget, DynamicObjectStorage s,
@@ -354,12 +355,11 @@ public class HashingStorageNodes {
         @Specialization
         @InliningCutoff
         static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash, Object value,
-                        @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode,
-                        @Exclusive @Cached PutNode keywordPutNode) {
+                        @Cached EconomicMapSetStringKey specializedPutNode) {
             // TODO: do we want to try DynamicObjectStorage if the key is a string?
             EconomicMapStorage result = EconomicMapStorage.create(self.length());
-            result = self.addAllTo(inliningTarget, result, hashNode, keywordPutNode);
+            result = (EconomicMapStorage) self.addAllTo(inliningTarget, result, specializedPutNode);
             return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
         }
 
@@ -488,10 +488,10 @@ public class HashingStorageNodes {
         static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, Object value,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode,
-                        @Exclusive @Cached PutNode keywordPutNode) {
+                        @Cached EconomicMapSetStringKey specializedPutNode) {
             // TODO: do we want to try DynamicObjectStorage if the key is a string?
             EconomicMapStorage result = EconomicMapStorage.create(self.length());
-            result = self.addAllTo(inliningTarget, result, hashNode, keywordPutNode);
+            result = (EconomicMapStorage) self.addAllTo(inliningTarget, result, specializedPutNode);
             return economicMap(frame, inliningTarget, result, key, value, hashNode, putNode);
         }
 
@@ -648,9 +648,9 @@ public class HashingStorageNodes {
         static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, boolean needsValue, PHashingCollection toUpdate,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached ObjectHashMap.RemoveNode removeNode,
-                        @Cached PutNode keywordPutNode) {
+                        @Cached EconomicMapSetStringKey specializedPutNode) {
             EconomicMapStorage newStorage = EconomicMapStorage.create(self.length());
-            newStorage = self.addAllTo(inliningTarget, newStorage, hashNode, keywordPutNode);
+            newStorage = (EconomicMapStorage) self.addAllTo(inliningTarget, newStorage, specializedPutNode);
             toUpdate.setDictStorage(newStorage);
             Object result = removeNode.execute(frame, inliningTarget, newStorage, key, hashNode.execute(frame, inliningTarget, key));
             return needsValue ? result : result != null;
@@ -969,7 +969,7 @@ public class HashingStorageNodes {
         @Specialization
         static HashingStorageIterator economicMap(@SuppressWarnings("unused") EconomicMapStorage self) {
             HashingStorageIterator it = new HashingStorageIterator(true);
-            it.index = self.usedHashes;
+            it.index = self.entryEnd;
             return it;
         }
 
@@ -1027,7 +1027,7 @@ public class HashingStorageNodes {
         static boolean economicMap(EconomicMapStorage self, HashingStorageIterator it) {
             ObjectHashMap map = self;
             it.index++;
-            while (it.index < map.usedHashes) {
+            while (it.index < map.entryEnd) {
                 Object val = map.getValue(it.index);
                 if (val != null) {
                     it.currentValue = val;
@@ -1044,7 +1044,7 @@ public class HashingStorageNodes {
             ObjectHashMap map = self;
             it.index--;
             // A clear or compaction can leave the cursor past the end of the entries.
-            if (Integer.compareUnsigned(it.index, map.usedHashes) < 0) {
+            if (Integer.compareUnsigned(it.index, map.entryEnd) < 0) {
                 do {
                     Object val = map.getValue(it.index);
                     if (val != null) {

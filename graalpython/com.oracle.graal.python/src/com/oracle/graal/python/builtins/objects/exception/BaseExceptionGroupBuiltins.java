@@ -68,7 +68,6 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -140,7 +139,7 @@ public class BaseExceptionGroupBuiltins extends PythonBuiltins {
         Object typeBuiltin = builtins.getAttribute(T_TYPE);
         PTuple bases = PFactory.createTuple(language, new Object[]{PythonBuiltinClassType.PBaseExceptionGroup, PythonBuiltinClassType.Exception});
         EconomicMapStorage dictStorage = EconomicMapStorage.create(1);
-        dictStorage = (EconomicMapStorage) HashingStorageSetItem.executeUncached(dictStorage, T___MODULE__, T_BUILTINS);
+        dictStorage = dictStorage.putUncached(T___MODULE__, T_BUILTINS);
         PDict dict = PFactory.createDict(language, dictStorage);
         Object exceptionGroupType = CallNode.executeUncached(typeBuiltin, T_EXCEPTION_GROUP, bases, dict);
         builtins.setAttribute(T_EXCEPTION_GROUP, exceptionGroupType);

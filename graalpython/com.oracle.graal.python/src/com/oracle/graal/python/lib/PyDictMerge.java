@@ -138,7 +138,7 @@ public abstract class PyDictMerge extends PNodeWithContext {
                 HashingStorage newStorage = transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
                 updateStorageNode.execute(inliningTarget, target, targetStorage, newStorage);
                 targetStorage = newStorage;
-                if (initialSize != mappingLenNode.execute(inliningTarget, mappingStorage)) {
+                if (initialSize != mappingLenNode.execute(inliningTarget, mapping.getDictStorage())) {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
                 }
             }

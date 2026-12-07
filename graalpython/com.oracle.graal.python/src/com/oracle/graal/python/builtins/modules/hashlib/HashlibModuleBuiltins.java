@@ -183,7 +183,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         }
         EconomicMapStorage algos = EconomicMapStorage.create(digests.size());
         for (var digest : digests) {
-            algos = (EconomicMapStorage) HashingStorageNodes.HashingStorageSetItem.executeUncached(algos, toTruffleStringUncached(digest), PNone.NONE);
+            algos = algos.putUncached(digest, PNone.NONE);
         }
         self.setAttribute(tsLiteral("openssl_md_meth_names"), PFactory.createFrozenSet(language, algos));
         PDict constructors = PFactory.createDict(language, EconomicMapStorage.create());
