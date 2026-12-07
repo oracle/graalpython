@@ -37,7 +37,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from . import CPyExtTestCase, CPyExtFunction, CPyExtFunctionOutVars, unhandled_error_compare
+from . import CPyExtTestCase, CPyExtFunction, CPyExtFunctionOutVars, compile_module_from_string, unhandled_error_compare
 
 
 def _reference_get_item(args):
@@ -509,6 +509,98 @@ class TestPyDict(CPyExtTestCase):
         callfunction="wrap_PyDict_Next",
         cmpfunc=lambda x, y: type(x) == tuple and type(y) == tuple and len(x) == 3 and len(y) == 3 and (x[0] == 0 and y[0] == 0 or x == y)
     )
+
+    @staticmethod
+    def _compile_dict_next_module():
+        return compile_module_from_string("""
+            #include <Python.h>
+
+            static PyObject* advance(PyObject* self, PyObject* dict) {
+                Py_ssize_t pos = 0;
+                PyObject* key;
+                PyObject* value;
+                if (!PyDict_Next(dict, &pos, &key, &value)) {
+                    if (!PyErr_Occurred()) {
+                        PyErr_SetString(PyExc_AssertionError, "expected a dict entry");
+                    }
+                    return NULL;
+                }
+                Py_RETURN_NONE;
+            }
+
+            static PyObject* next_after_update(PyObject* self, PyObject* args) {
+                PyObject* dict;
+                PyObject* update;
+                if (!PyArg_UnpackTuple(args, "next_after_update", 2, 2, &dict, &update)) {
+                    return NULL;
+                }
+                Py_ssize_t pos = 0;
+                if (!PyDict_Next(dict, &pos, NULL, NULL)) {
+                    PyErr_SetString(PyExc_AssertionError, "expected a first dict entry");
+                    return NULL;
+                }
+                PyObject* result = PyObject_CallNoArgs(update);
+                if (result == NULL) {
+                    return NULL;
+                }
+                Py_DECREF(result);
+
+                PyObject* key;
+                PyObject* value;
+                if (!PyDict_Next(dict, &pos, &key, &value)) {
+                    PyErr_SetString(PyExc_AssertionError, "expected a second dict entry");
+                    return NULL;
+                }
+                return PyTuple_Pack(2, key, value);
+            }
+
+            static PyMethodDef methods[] = {
+                {"advance", advance, METH_O, NULL},
+                {"next_after_update", next_after_update, METH_VARARGS, NULL},
+                {NULL}
+            };
+            static struct PyModuleDef module = {
+                PyModuleDef_HEAD_INIT, "dict_next_during_update", NULL, -1, methods
+            };
+            PyMODINIT_FUNC PyInit_dict_next_during_update(void) {
+                return PyModule_Create(&module);
+            }
+        """, "dict_next_during_update")
+
+    def test_PyDict_Next_preserves_iterators(self):
+        module = self._compile_dict_next_module()
+        source = {key: "value" for key in range(8)}
+        del source[1]
+        del source[2]
+        forward = iter(source)
+        backward = reversed(source)
+        self.assertEqual([next(forward) for _ in range(2)], [0, 3])
+        self.assertEqual([next(backward) for _ in range(5)], [7, 6, 5, 4, 3])
+        module.advance(source)
+        self.assertEqual(list(forward), [4, 5, 6, 7])
+        self.assertEqual(list(backward), [0])
+
+    def test_PyDict_Next_promotes_updated_value(self):
+        module = self._compile_dict_next_module()
+        source = {0: None, 1: None, 2: "original"}
+        del source[1]
+
+        def update():
+            source[2] = "updated"
+
+        self.assertEqual(module.next_after_update(source, update), (2, "updated"))
+
+        class Owner:
+            pass
+
+        owner = Owner()
+        owner.first = None
+        owner.second = "original"
+
+        def update_attribute():
+            owner.second = "updated"
+
+        self.assertEqual(module.next_after_update(owner.__dict__, update_attribute), ("second", "updated"))
 
     # _PyDict_SetItem_KnownHash
     test__PyDict_SetItem_KnownHash = CPyExtFunction(

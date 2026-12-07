@@ -77,19 +77,20 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.ToNativeBorrowedNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.GcNativePtrToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
@@ -208,105 +209,70 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached CApiTransitions.PythonToNativeInternalNode toNativeNode,
-                        @Cached InlinedBranchProfile needsRewriteProfile,
-                        @Cached InlinedBranchProfile economicMapProfile,
+                        @Cached InlinedBranchProfile convertStorageProfile,
                         @Cached HashingStorageLen lenNode,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext itNext,
-                        @Cached HashingStorageIteratorKey itKey,
                         @Cached HashingStorageIteratorValue itValue,
                         @Cached HashingStorageIteratorKeyHash itKeyHash,
                         @Cached EnsurePythonObjectNode ensureKeyNode,
                         @Cached EnsurePythonObjectNode ensureValueNode,
-                        @Cached HashingStorageSetItem setItem,
+                        @Cached HashingStorageAddAllToOther copyEntries,
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
-            /*
-             * We need to promote primitive values and strings to object types for borrowing to work
-             * correctly. This is very hard to do mid-iteration, so we do all the promotion for the
-             * whole dict at once in the first call (which is required to start with position 0). In
-             * order to not violate the ordering, we construct a completely new storage.
-             */
             long pos = readLong(posPtr);
-            if (pos == 0) {
-                HashingStorage storage = dict.getDictStorage();
+            HashingStorage storage = dict.getDictStorage();
+            EconomicMapStorage map;
+            if (storage instanceof EconomicMapStorage economicMap) {
+                map = economicMap;
+            } else {
                 int len = lenNode.execute(inliningTarget, storage);
-                if (len > 0) {
-                    boolean needsRewrite = false;
-                    if (storage instanceof EconomicMapStorage) {
-                        economicMapProfile.enter(inliningTarget);
-                        HashingStorageIterator it = getIterator.execute(inliningTarget, storage);
-                        while (itNext.execute(inliningTarget, storage, it)) {
-                            Object key = itKey.execute(inliningTarget, storage, it);
-                            Object value = itValue.execute(inliningTarget, storage, it);
-                            if (ensureKeyNode.execute(context, key, false) != key ||
-                                            ensureValueNode.execute(context, value, false) != value) {
-                                needsRewrite = true;
-                                break;
-                            }
-                        }
-                        LoopNode.reportLoopCount(inliningTarget, len);
-                    } else {
-                        /*
-                         * Other storages always have string keys or have complex iterators, just
-                         * convert them to economic map
-                         */
-                        needsRewrite = true;
-                    }
-                    if (needsRewrite) {
-                        needsRewriteProfile.enter(inliningTarget);
-                        EconomicMapStorage newStorage = EconomicMapStorage.create(len);
-                        HashingStorageIterator it = getIterator.execute(inliningTarget, storage);
-                        while (itNext.execute(inliningTarget, storage, it)) {
-                            Object key = itKey.execute(inliningTarget, storage, it);
-                            Object value = itValue.execute(inliningTarget, storage, it);
-                            Object promotedKey = ensureKeyNode.execute(context, key, false);
-                            if (promotedKey != key) {
-                                key = promotedKey;
-                            }
-                            Object promotedValue = ensureValueNode.execute(context, value, false);
-                            if (promotedValue != value) {
-                                value = promotedValue;
-                            }
-                            // promoted key will never have side-effecting __hash__/__eq__
-                            setItem.execute(null, inliningTarget, newStorage, key, value);
-                        }
-                        LoopNode.reportLoopCount(inliningTarget, len);
-                        dict.setDictStorage(newStorage);
-                        if (storage instanceof DynamicObjectStorage dynamicStorage &&
-                                        dynamicStorage.getStore() instanceof PythonObject owner) {
-                            setShapeFlagsNode.executeAdd(owner, PythonObject.HAS_MATERIALIZED_DICT);
-                        }
-                    }
+                if (len == 0) {
+                    return 0;
+                }
+                convertStorageProfile.enter(inliningTarget);
+                map = (EconomicMapStorage) copyEntries.execute(null, inliningTarget, storage, EconomicMapStorage.create(len));
+                dict.setDictStorage(map);
+                if (storage instanceof DynamicObjectStorage dynamicStorage &&
+                                dynamicStorage.getStore() instanceof PythonObject owner) {
+                    setShapeFlagsNode.executeAdd(owner, PythonObject.HAS_MATERIALIZED_DICT);
                 }
             }
 
-            HashingStorage storage = dict.getDictStorage();
-            HashingStorageIterator it = getIterator.execute(inliningTarget, storage);
+            HashingStorageIterator it = getIterator.execute(inliningTarget, map);
             /*
              * The iterator index starts from -1, but pos starts from 0, so we subtract 1 here and
              * add it back later when computing new pos.
              */
             it.setState((int) pos - 1);
-            boolean hasNext = itNext.execute(inliningTarget, storage, it);
-            if (!hasNext) {
+            if (!itNext.execute(inliningTarget, map, it)) {
                 return 0;
             }
-            long newPos = it.getState() + 1;
-            writeLong(posPtr, newPos);
+            int slot = it.getState();
+            writeLong(posPtr, slot + 1L);
+            // Store the promoted value before native key conversion can run a destructor that
+            // updates the dict.
+            Object promotedValue = null;
+            if (valuePtr != NULLPTR) {
+                Object value = itValue.execute(inliningTarget, map, it);
+                promotedValue = ensureValueNode.execute(context, value, false);
+                if (promotedValue != value) {
+                    map.setValue(slot, promotedValue);
+                }
+            }
             if (keyPtr != NULLPTR) {
-                Object key = itKey.execute(inliningTarget, storage, it);
-                assert ensureKeyNode.execute(context, key, false) == key;
-                // Borrowed reference
-                NativeMemory.writePtr(keyPtr, toNativeNode.execute(inliningTarget, key));
+                Object key = map.getKey(slot);
+                Object promotedKey = ensureKeyNode.execute(context, key, false);
+                if (promotedKey != key) {
+                    // Promotion should preserve key hashes.
+                    map.setKey(slot, promotedKey);
+                }
+                NativeMemory.writePtr(keyPtr, toNativeNode.execute(inliningTarget, promotedKey));
             }
             if (valuePtr != NULLPTR) {
-                Object value = itValue.execute(inliningTarget, storage, it);
-                assert ensureValueNode.execute(context, value, false) == value;
-                // Borrowed reference
-                NativeMemory.writePtr(valuePtr, toNativeNode.execute(inliningTarget, value));
+                NativeMemory.writePtr(valuePtr, toNativeNode.execute(inliningTarget, promotedValue));
             }
             if (hashPtr != NULLPTR) {
-                long hash = itKeyHash.execute(null, inliningTarget, storage, it);
+                long hash = itKeyHash.execute(null, inliningTarget, map, it);
                 NativeMemory.writeLong(hashPtr, hash);
             }
             return 1;
