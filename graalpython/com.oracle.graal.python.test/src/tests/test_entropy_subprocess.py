@@ -111,6 +111,16 @@ class EntropySubprocessTests(unittest.TestCase):
                 source.truncate(byte_count - 1)
                 self.assert_initrandom_exhausted(self._run_with_init_device(source.name, code))
 
+    def assert_no_initrandom_after_setup(self, setup: str, code: str):
+        # JSSE's probe consumes a provider-dependent number of bytes during import.
+        with tempfile.NamedTemporaryFile() as source:
+            source.write(os.urandom(65536))
+            source.flush()
+            script = f"{setup}\nimport os\nos.truncate({source.name!r}, 0)\n{code}"
+            result = self._run_with_init_device(source.name, script)
+            self.assert_subprocess_ok(result)
+            self.assertEqual("ok", result.stdout.strip())
+
     def test_startup_does_not_use_initrandom(self):
         self.assert_initrandom_bytes_used(0, "print('ok')", "ok")
 
@@ -205,10 +215,9 @@ class EntropySubprocessTests(unittest.TestCase):
         )
 
     def test_imaplib_connect_does_not_use_additional_initrandom(self):
-        self.assert_initrandom_bytes_used(
-            self.RANDOM_MODULE_BYTES,
+        self.assert_no_initrandom_after_setup(
+            "import random, ssl",
             textwrap.dedent("""
-                import random
                 import imaplib
 
                 class Dummy(imaplib.IMAP4):
@@ -239,7 +248,6 @@ class EntropySubprocessTests(unittest.TestCase):
                 d._connect()
                 print('ok')
             """),
-            "ok",
         )
 
     def test_pyexpat_import_does_not_use_additional_initrandom(self):
@@ -274,15 +282,17 @@ class EntropySubprocessTests(unittest.TestCase):
             "16",
         )
 
+    def test_ssl_protocol_probe_uses_initrandom(self):
+        with tempfile.NamedTemporaryFile() as source:
+            self.assert_initrandom_exhausted(self._run_with_init_device(source.name, "import _ssl"))
+
     def test_ssl_load_cert_chain_does_not_use_initrandom(self):
         cert = os.path.join(self.SSL_DATA_DIR, "signed_cert.pem")
-        self.assert_initrandom_bytes_used(
-            0,
-            f"import ssl; "
+        self.assert_no_initrandom_after_setup(
+            "import ssl",
             f"ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); "
             f"ctx.load_cert_chain(r'{cert}'); "
             f"print('ok')",
-            "ok",
         )
 
     def test_uuid1_does_not_use_additional_initrandom(self):

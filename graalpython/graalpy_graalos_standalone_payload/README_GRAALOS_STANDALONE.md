@@ -227,10 +227,11 @@ bin/graalpy --experimental-options \
 ```
 
 By default, GraalPy uses Java's `SecureRandom` for initialization entropy.
-With the option above, GraalPy reads the native hash secret and the seed for
-`random.Random(None)` from `/dev/initurandom`. GraalOS supplies random bytes
-for these reads without setting the snapshot's `entropy` flag. Other consumers
-can still set the flag, including `os.urandom()` and SSL initialization.
+With the option above, GraalPy uses `/dev/initurandom` for the native hash
+secret, the seed for `random.Random(None)`, and the in-memory handshakes
+that `_ssl` uses to discover enabled TLS protocols. GraalOS supplies those
+bytes without setting the snapshot's `entropy` flag. Application TLS contexts
+and `os.urandom()` still use their ordinary randomness sources.
 
 Defer imports that load native Python extensions until after resume if each
 restored instance needs its own native hash secret. The first such import

@@ -55,8 +55,11 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.Serial;
 import java.security.KeyManagementException;
 import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.security.SecureRandomSpi;
 import java.security.cert.CRLException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
@@ -168,14 +171,55 @@ public final class SSLModuleBuiltins extends PythonBuiltins {
         return SSLModuleBuiltinsFactory.getFactories();
     }
 
+    /** Only for the in-memory handshakes used to discover enabled protocols. */
+    private static final class ProtocolProbeRandom extends SecureRandomSpi implements AutoCloseable {
+        @Serial private static final long serialVersionUID = 1L;
+        private transient PythonContext context;
+
+        ProtocolProbeRandom(PythonContext context) {
+            this.context = context;
+        }
+
+        SecureRandom asSecureRandom() {
+            return new SecureRandom(this, null) {
+                @Serial private static final long serialVersionUID = 1L;
+            };
+        }
+
+        @Override
+        protected synchronized void engineNextBytes(byte[] bytes) {
+            if (context == null) {
+                throw new IllegalStateException("TLS protocol probe has finished");
+            }
+            context.fillInitializationEntropyBytes(bytes);
+        }
+
+        @Override
+        protected byte[] engineGenerateSeed(int size) {
+            byte[] seed = new byte[size];
+            engineNextBytes(seed);
+            return seed;
+        }
+
+        @Override
+        protected void engineSetSeed(byte[] seed) {
+            // The configured initialization entropy source supplies the bytes directly.
+        }
+
+        @Override
+        public synchronized void close() {
+            context = null;
+        }
+    }
+
     private static synchronized void loadDefaults(PythonContext pythonContext) {
         if (pythonContext.getEnv().isPreInitialization()) {
             // The values are dependent on system properties, don't bake them into the image
             throw new AssertionError("SSL module initialized during pre-initialization");
         }
-        try {
+        try (ProtocolProbeRandom random = new ProtocolProbeRandom(pythonContext)) {
             SSLContext context = SSLContext.getInstance("TLS");
-            context.init(null, null, null);
+            context.init(null, null, random.asSecureRandom());
             List<SSLProtocol> protocols = new ArrayList<>(SSLProtocol.values().length);
             for (SSLProtocol protocol : SSLProtocol.values()) {
                 if (tryProtocolAvailability(context, protocol)) {
