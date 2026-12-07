@@ -50,5 +50,7 @@ test.test_hashlib.KDFTests.test_normalized_name @ darwin-arm64,linux-aarch64,lin
 test.test_hashlib.KDFTests.test_pbkdf2_hmac_c @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_hashlib.TestTSAN.test_HACL_md5_attributes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,win32-AMD64,win32-AMD64-github
 test.test_hashlib.TestTSAN.test_HACL_sha1_attributes @ darwin-arm64,linux-aarch64,linux-x86_64,win32-AMD64
-test.test_hashlib.TestTSAN.test_HACL_sha3_attributes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_hashlib.TestTSAN.test_HACL_shake_attributes @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+# The Java SHA-3 backend does not expose HACL's private SHA-3 attributes.
+!test.test_hashlib.TestTSAN.test_HACL_sha3_attributes
+# The Java SHA-3 backend does not expose HACL's private SHAKE attributes.
+!test.test_hashlib.TestTSAN.test_HACL_shake_attributes
