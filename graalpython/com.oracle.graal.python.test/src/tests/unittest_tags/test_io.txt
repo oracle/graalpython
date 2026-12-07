@@ -253,7 +253,7 @@ test.test_io.CTextIOWrapperTest.test_reconfigure_write @ darwin-arm64,linux-aarc
 test.test_io.CTextIOWrapperTest.test_reconfigure_write_fromascii @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_io.CTextIOWrapperTest.test_reconfigure_write_non_seekable @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_io.CTextIOWrapperTest.test_reconfigure_write_through @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_io.CTextIOWrapperTest.test_reentrant_seek_during_tell @ linux-x86_64-github
+test.test_io.CTextIOWrapperTest.test_reentrant_seek_during_tell @ linux-aarch64-github,linux-x86_64-github
 test.test_io.CTextIOWrapperTest.test_repr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_io.CTextIOWrapperTest.test_seek_and_tell @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_io.CTextIOWrapperTest.test_seeking @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -24,14 +24,14 @@ test.test_fstring.TestCase.test_custom_format_specifier @ darwin-arm64,linux-aar
 test.test_fstring.TestCase.test_debug_conversion @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_debug_expressions_are_raw_strings @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_debug_in_file @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_fstring.TestCase.test_debug_in_file_after_buffer_resize @ linux-x86_64-github
+test.test_fstring.TestCase.test_debug_in_file_after_buffer_resize @ linux-aarch64-github,linux-x86_64-github
 test.test_fstring.TestCase.test_dict @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_docstring @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_double_braces @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_empty_format_specifier @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_equal_equal @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_fstring.TestCase.test_expression_in_interactive_after_buffer_resize @ linux-x86_64-github
+test.test_fstring.TestCase.test_expression_in_interactive_after_buffer_resize @ linux-aarch64-github,linux-x86_64-github
 test.test_fstring.TestCase.test_expressions_with_triple_quoted_strings @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_filename_in_syntaxerror @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
 test.test_fstring.TestCase.test_format_specifier_expressions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -40,7 +40,7 @@ test.test_fstring.TestCase.test_fstring_backslash_before_double_bracket_warns_on
 test.test_fstring.TestCase.test_fstring_backslash_prefix_raw @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_fstring_format_spec_greedy_matching @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_fstring_nested_too_deeply @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_fstring.TestCase.test_gh129093 @ linux-x86_64-github
+test.test_fstring.TestCase.test_gh129093 @ linux-aarch64-github,linux-x86_64-github
 test.test_fstring.TestCase.test_gh139516 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_global @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_if_conditional @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -54,7 +54,7 @@ test.test_fstring.TestCase.test_literal_eval @ darwin-arm64,linux-aarch64,linux-
 test.test_fstring.TestCase.test_locals @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_loop @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_many_expressions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_fstring.TestCase.test_many_fstrings_in_module @ linux-x86_64-github
+test.test_fstring.TestCase.test_many_fstrings_in_module @ linux-aarch64-github,linux-x86_64-github
 test.test_fstring.TestCase.test_misformed_unicode_character_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_mismatched_braces @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_fstring.TestCase.test_mismatched_parens @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

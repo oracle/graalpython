@@ -32,7 +32,7 @@ test.test_itertools.TestBasicOps.test_filter @ darwin-arm64,linux-aarch64,linux-
 test.test_itertools.TestBasicOps.test_filterfalse @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_itertools.TestBasicOps.test_groupby @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_itertools.TestBasicOps.test_groupby_reentrant_eq_does_not_crash @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_itertools.TestBasicOps.test_grouper_reentrant_eq_does_not_crash @ darwin-arm64,linux-aarch64,linux-x86_64,linux-x86_64-github,win32-AMD64
+test.test_itertools.TestBasicOps.test_grouper_reentrant_eq_does_not_crash @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
 test.test_itertools.TestBasicOps.test_islice @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_itertools.TestBasicOps.test_map @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_itertools.TestBasicOps.test_pairwise @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -2,7 +2,7 @@ DocTestCase.test.test_getopt.test_libref_examples @ darwin-arm64,linux-aarch64,l
 test.test_getopt.GetoptTests.test_do_longs @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_getopt.GetoptTests.test_do_shorts @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_getopt.GetoptTests.test_getopt @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_getopt.GetoptTests.test_getopt_error_str @ linux-x86_64-github
+test.test_getopt.GetoptTests.test_getopt_error_str @ linux-aarch64-github,linux-x86_64-github
 test.test_getopt.GetoptTests.test_gnu_getopt @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_getopt.GetoptTests.test_issue4629 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_getopt.GetoptTests.test_long_has_args @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

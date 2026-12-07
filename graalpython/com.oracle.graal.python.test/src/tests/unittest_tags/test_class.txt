@@ -17,7 +17,7 @@ test.test_class.ClassTests.testSFBug532646 @ darwin-arm64,linux-aarch64,linux-aa
 test.test_class.ClassTests.testSetattrNonStringName @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_class.ClassTests.testSetattrWrapperNameIntern @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_class.ClassTests.testUnaryOps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_class.DefinitionOrderTests.test_definition_order @ linux-x86_64-github
-test.test_class.DefinitionOrderTests.test_definition_order_in_namespace @ linux-x86_64-github
-test.test_class.DefinitionOrderTests.test_definition_order_redefinition @ linux-x86_64-github
-test.test_class.DefinitionOrderTests.test_prepare_preserves_order @ linux-x86_64-github
+test.test_class.DefinitionOrderTests.test_definition_order @ linux-aarch64-github,linux-x86_64-github
+test.test_class.DefinitionOrderTests.test_definition_order_in_namespace @ linux-aarch64-github,linux-x86_64-github
+test.test_class.DefinitionOrderTests.test_definition_order_redefinition @ linux-aarch64-github,linux-x86_64-github
+test.test_class.DefinitionOrderTests.test_prepare_preserves_order @ linux-aarch64-github,linux-x86_64-github

@@ -40,7 +40,7 @@ test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_bad_keys @ d
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_fold_mutate @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoDatetimeSubclassTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -62,7 +62,7 @@ test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_bad_keys @ darwin-ar
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoSubclassTest.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -78,7 +78,7 @@ test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_bad_keys @ darwin-arm64,linu
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_fold_mutate @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -95,7 +95,7 @@ test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_bad_keys @ darwin-arm64,li
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.CZoneInfoV1Test.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -112,8 +112,8 @@ test.test_zoneinfo.test_zoneinfo.ExtensionBuiltTest.test_gc_tracked @ darwin-arm
 test.test_zoneinfo.test_zoneinfo.MiscTests.test_pydatetime @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.TZStrTest.test_extreme_tzstr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.TZStrTest.test_invalid_tzstr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.TZStrTest.test_invalid_tzstr_non_ascii_abbr @ linux-x86_64-github
-test.test_zoneinfo.test_zoneinfo.TZStrTest.test_invalid_tzstr_non_ascii_dst_date @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.TZStrTest.test_invalid_tzstr_non_ascii_abbr @ linux-aarch64-github,linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.TZStrTest.test_invalid_tzstr_non_ascii_dst_date @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.TZStrTest.test_tzstr_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.TZStrTest.test_tzstr_localized @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.TestModule.test_available_timezones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -152,7 +152,7 @@ test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_bad_keys @ da
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoDatetimeSubclassTest.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -172,7 +172,7 @@ test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_bad_keys @ darwin-arm
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoSubclassTest.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -188,7 +188,7 @@ test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_bad_keys @ darwin-arm64,linux
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoTest.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -203,7 +203,7 @@ test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_bad_keys @ darwin-arm64,lin
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_bad_keys_paths @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_bad_zones @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_cache_exception @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_datetime_subclass_negative_components @ linux-x86_64-github
+test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_datetime_subclass_negative_components @ linux-aarch64-github,linux-x86_64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_folds_and_gaps @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_folds_from_utc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zoneinfo.test_zoneinfo.ZoneInfoV1Test.test_fromutc_errors @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

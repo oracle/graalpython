@@ -18,11 +18,11 @@ test.test_zlib.CompressObjectTestCase.test_decompinc @ darwin-arm64,linux-aarch6
 test.test_zlib.CompressObjectTestCase.test_decompincflush @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zlib.CompressObjectTestCase.test_decompress_eof @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zlib.CompressObjectTestCase.test_decompress_eof_incomplete_stream @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zlib.CompressObjectTestCase.test_decompress_flush_corrupt_stream @ linux-x86_64-github
-test.test_zlib.CompressObjectTestCase.test_decompress_flush_twice @ linux-x86_64-github
+test.test_zlib.CompressObjectTestCase.test_decompress_flush_corrupt_stream @ linux-aarch64-github,linux-x86_64-github
+test.test_zlib.CompressObjectTestCase.test_decompress_flush_twice @ linux-aarch64-github,linux-x86_64-github
 test.test_zlib.CompressObjectTestCase.test_decompress_incomplete_stream @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zlib.CompressObjectTestCase.test_decompress_raw_with_dictionary @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_zlib.CompressObjectTestCase.test_decompress_unconsumed_tail_after_eof @ linux-x86_64-github
+test.test_zlib.CompressObjectTestCase.test_decompress_unconsumed_tail_after_eof @ linux-aarch64-github,linux-x86_64-github
 test.test_zlib.CompressObjectTestCase.test_decompress_unused_data @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zlib.CompressObjectTestCase.test_decompresscopy @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zlib.CompressObjectTestCase.test_decompressmaxlen @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

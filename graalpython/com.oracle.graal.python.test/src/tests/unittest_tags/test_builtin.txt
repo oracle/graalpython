@@ -61,7 +61,7 @@ test.test_builtin.BuiltinTest.test_singleton_attribute_access @ darwin-arm64,lin
 test.test_builtin.BuiltinTest.test_sum @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_builtin.BuiltinTest.test_type @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_builtin.BuiltinTest.test_vars @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_builtin.BuiltinTest.test_warning_notimplemented @ linux-x86_64-github
+test.test_builtin.BuiltinTest.test_warning_notimplemented @ linux-aarch64-github,linux-x86_64-github
 test.test_builtin.BuiltinTest.test_zip @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_builtin.BuiltinTest.test_zip_bad_iterable @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_builtin.BuiltinTest.test_zip_pickle @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

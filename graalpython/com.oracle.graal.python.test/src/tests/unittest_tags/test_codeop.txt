@@ -1,7 +1,7 @@
-test.test_codeop.CodeopTests.test_ast_return_value @ linux-x86_64-github
-test.test_codeop.CodeopTests.test_empty @ linux-x86_64-github
+test.test_codeop.CodeopTests.test_ast_return_value @ linux-aarch64-github,linux-x86_64-github
+test.test_codeop.CodeopTests.test_empty @ linux-aarch64-github,linux-x86_64-github
 test.test_codeop.CodeopTests.test_filename @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_codeop.CodeopTests.test_future_imports @ linux-x86_64-github
+test.test_codeop.CodeopTests.test_future_imports @ linux-aarch64-github,linux-x86_64-github
 test.test_codeop.CodeopTests.test_incomplete_warning @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_codeop.CodeopTests.test_invalid @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_codeop.CodeopTests.test_invalid_exec @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
