@@ -39,6 +39,7 @@
 
 import math
 import os
+import pickle
 import sys
 import types
 import unittest
@@ -1300,6 +1301,20 @@ class InteropTests(unittest.TestCase):
         assert 2 in s
         assert 2 in s
         assert 3 not in s
+
+    def test_java_map_iterators_reject_pickling_without_advancing(self):
+        from java.util import LinkedHashMap
+
+        h = LinkedHashMap()
+        for key, value in (("a", 1), ("b", 2), ("c", 3)):
+            h[key] = value
+        for view in (h, h.keys(), h.values(), h.items()):
+            expected = list(view)
+            iterator = iter(view)
+            self.assertEqual(next(iterator), expected[0])
+            with self.assertRaisesRegex(TypeError, "^cannot pickle an iterator over a foreign mapping$"):
+                pickle.dumps(iterator)
+            self.assertEqual(list(iterator), expected[1:])
 
     def test_java_map_as_keywords(self):
         from java.util import HashMap, LinkedHashMap

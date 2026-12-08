@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,6 +40,7 @@
  */
 package com.oracle.graal.python.builtins.objects.dict;
 
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
@@ -83,8 +84,12 @@ public abstract class PDictView extends PythonBuiltinObject {
 
     public abstract static class PBaseDictIterator extends PHashingStorageIterator {
 
-        public PBaseDictIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize) {
-            super(clazz, instanceShape, hashingStorage, iterator, initialSize);
+        public PBaseDictIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize, Object owner) {
+            super(clazz, instanceShape, hashingStorage, iterator, initialSize, owner);
+        }
+
+        protected PBaseDictIterator(PBaseDictIterator original, PythonLanguage language) {
+            super(original, language);
         }
     }
 
@@ -94,8 +99,12 @@ public abstract class PDictView extends PythonBuiltinObject {
     //
     // -----------------------------------------------------------------------------------------------------------------
     public static final class PDictKeyIterator extends PBaseDictIterator {
-        public PDictKeyIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize) {
-            super(clazz, instanceShape, iterator, hashingStorage, initialSize);
+        public PDictKeyIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize, Object owner) {
+            super(clazz, instanceShape, iterator, hashingStorage, initialSize, owner);
+        }
+
+        public PDictKeyIterator(PDictKeyIterator original, PythonLanguage language) {
+            super(original, language);
         }
     }
 
@@ -116,8 +125,12 @@ public abstract class PDictView extends PythonBuiltinObject {
     //
     // -----------------------------------------------------------------------------------------------------------------
     public static final class PDictValueIterator extends PBaseDictIterator {
-        public PDictValueIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize) {
-            super(clazz, instanceShape, iterator, hashingStorage, initialSize);
+        public PDictValueIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize, Object owner) {
+            super(clazz, instanceShape, iterator, hashingStorage, initialSize, owner);
+        }
+
+        public PDictValueIterator(PDictValueIterator original, PythonLanguage language) {
+            super(original, language);
         }
     }
 
@@ -138,8 +151,12 @@ public abstract class PDictView extends PythonBuiltinObject {
     //
     // -----------------------------------------------------------------------------------------------------------------
     public static final class PDictItemIterator extends PBaseDictIterator {
-        public PDictItemIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize) {
-            super(clazz, instanceShape, iterator, hashingStorage, initialSize);
+        public PDictItemIterator(Object clazz, Shape instanceShape, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize, Object owner) {
+            super(clazz, instanceShape, iterator, hashingStorage, initialSize, owner);
+        }
+
+        public PDictItemIterator(PDictItemIterator original, PythonLanguage language) {
+            super(original, language);
         }
     }
 

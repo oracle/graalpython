@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2022, Oracle and/or its affiliates.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates.
  * Copyright (c) 2013, Regents of the University of California
  *
  * All rights reserved.
@@ -25,21 +25,20 @@
  */
 package com.oracle.graal.python.builtins.objects.iterator;
 
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PHashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.set.PBaseSet;
 import com.oracle.truffle.api.object.Shape;
 
 public final class PBaseSetIterator extends PHashingStorageIterator {
-    private final PBaseSet set;
 
     public PBaseSetIterator(Object clazz, Shape instanceShape, PBaseSet set, HashingStorageNodes.HashingStorageIterator iterator, int initialSize) {
-        super(clazz, instanceShape, set.getDictStorage(), iterator, initialSize);
-        this.set = set;
+        super(clazz, instanceShape, set.getDictStorage(), iterator, initialSize, set);
     }
 
-    public PBaseSet getSet() {
-        return set;
+    public PBaseSetIterator(PBaseSetIterator original, PythonLanguage language) {
+        super(original, language);
     }
 
     public static boolean isInstance(PHashingStorageIterator it) {

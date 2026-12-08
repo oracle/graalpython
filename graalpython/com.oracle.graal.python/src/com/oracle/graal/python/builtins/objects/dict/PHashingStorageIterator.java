@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,36 +40,87 @@
  */
 package com.oracle.graal.python.builtins.objects.dict;
 
+import static com.oracle.truffle.api.CompilerDirectives.SLOWPATH_PROBABILITY;
+
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.iterator.PBuiltinIterator;
+import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 
 public abstract class PHashingStorageIterator extends PBuiltinIterator {
 
-    protected final int size;
-    private final HashingStorageNodes.HashingStorageIterator iterator;
-    private final HashingStorage storage;
+    private int size;
+    private HashingStorageNodes.HashingStorageIterator iterator;
+    /*
+     * The iterated object's storage may change during iteration. We need to detect the transition
+     * and may need to recompute the index to find the same place in the new storage.
+     * The owner field is the iterated object. The storage field is used as the last observed storage to detect
+     * storage transitions.
+     * For foreign iterators, owner is always null and storage is the actual used foreign storage.
+     */
+    private PHashingCollection owner;
+    private HashingStorage storage;
 
-    public PHashingStorageIterator(Object clazz, Shape instanceShape, HashingStorage storage, HashingStorageNodes.HashingStorageIterator iterator, int size) {
+    public PHashingStorageIterator(Object clazz, Shape instanceShape, HashingStorage storage, HashingStorageNodes.HashingStorageIterator iterator, int size, Object owner) {
         super(clazz, instanceShape);
         this.iterator = iterator;
         this.size = size;
+        this.owner = owner instanceof PHashingCollection collectionOwner ? collectionOwner : null;
         this.storage = storage;
+    }
+
+    protected PHashingStorageIterator(PHashingStorageIterator original, PythonLanguage language) {
+        super(original, language);
+        this.iterator = original.iterator != null ? original.iterator.copy() : null;
+        this.size = original.size;
+        this.owner = original.owner;
+        this.storage = original.storage;
     }
 
     public final HashingStorageNodes.HashingStorageIterator getIterator() {
         return iterator;
     }
 
-    public final HashingStorage getHashingStorage() {
+    public final HashingStorage getCurrentStorage() {
+        if (owner != null) {
+            return owner.getDictStorage();
+        }
         return storage;
     }
 
-    public final boolean checkSizeChanged(Node inliningTarget, HashingStorageLen lenNode) {
-        return lenNode.execute(inliningTarget, getHashingStorage()) != size;
+    public final void refreshStorage(Node inliningTarget, HashingStorage current, InlinedBranchProfile storageChanged) {
+        if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, current != storage)) {
+            storageChanged.enter(inliningTarget);
+            iterator.checkStorageTransition(storage, current);
+            storage = current;
+        }
+    }
+
+    public final int lengthHint(Node inliningTarget, HashingStorageLen lenNode) {
+        if (size < 0 || lenNode.execute(inliningTarget, getCurrentStorage()) != size || isExhausted()) {
+            return 0;
+        }
+        return Math.max(0, size - getIndex());
+    }
+
+    public final void markSizeChanged() {
+        // A size-change error stays in effect even if the collection returns to its original size.
+        size = -1;
+        storage = null;
+        iterator = null;
+    }
+
+    public final void exhaust() {
+        owner = null;
+        storage = null;
+        iterator = null;
+        setExhausted();
     }
 
     public final int getSize() {

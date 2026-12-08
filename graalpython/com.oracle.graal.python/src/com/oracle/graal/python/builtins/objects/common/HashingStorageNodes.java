@@ -79,6 +79,7 @@ import com.oracle.graal.python.nodes.object.IsForeignObjectNode;
 import com.oracle.graal.python.nodes.util.CastBuiltinStringToTruffleStringNode;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.CompilerDirectives.ValueType;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Bind;
@@ -738,8 +739,7 @@ public class HashingStorageNodes {
         @InliningCutoff
         static HashingStorage dom(Node inliningTarget, DynamicObjectStorage self,
                         @Cached DynamicObjectStorage.ClearNode clearNode) {
-            clearNode.execute(inliningTarget, self);
-            return self;
+            return clearNode.execute(inliningTarget, self);
         }
 
         @Specialization
@@ -812,7 +812,7 @@ public class HashingStorageNodes {
     public static final class HashingStorageIterator {
         int index = -1;
         Object currentValue;
-        final Object[] domKeys;
+        Object[] domKeys;
         final Object foreignHashEntriesIterator;
         final boolean isReverse;
 
@@ -839,9 +839,61 @@ public class HashingStorageNodes {
         }
 
         /**
-         * Captures internal state of the iterator such that it can be iterated and then restored
-         * back to that state and eventually iterated again.
+         * A dynamic-object cursor indexes the key array of a particular store, including hidden
+         * and deleted properties. Translate through the live-entry position when switching stores.
          */
+        public void checkStorageTransition(HashingStorage oldStorage, HashingStorage newStorage) {
+            if (oldStorage instanceof DynamicObjectStorage || newStorage instanceof DynamicObjectStorage) {
+                rebaseDynamicCursor(oldStorage, newStorage);
+            }
+        }
+
+        @TruffleBoundary
+        private void rebaseDynamicCursor(HashingStorage oldStorage, HashingStorage newStorage) {
+            int before = Math.max(0, isReverse ? index : index + 1);
+            if (oldStorage instanceof DynamicObjectStorage oldDom) {
+                int live = 0;
+                for (int i = 0; i < Math.min(before, domKeys.length); i++) {
+                    if (isLiveProperty(oldDom, domKeys[i])) {
+                        live++;
+                    }
+                }
+                before = live;
+            }
+
+            if (newStorage instanceof DynamicObjectStorage newDom) {
+                domKeys = DynamicObjectStorage.keyArray(newDom);
+                int live = 0;
+                for (int i = 0; i < domKeys.length; i++) {
+                    if (isLiveProperty(newDom, domKeys[i]) && live++ == before) {
+                        index = isReverse ? i : i - 1;
+                        return;
+                    }
+                }
+                index = isReverse ? domKeys.length : domKeys.length - 1;
+            } else {
+                domKeys = null;
+                index = isReverse ? before : before - 1;
+            }
+        }
+
+        private static boolean isLiveProperty(DynamicObjectStorage storage, Object key) {
+            return key instanceof TruffleString && DynamicObject.GetNode.getUncached().execute(storage.store, key, PNone.NO_VALUE) != PNone.NO_VALUE;
+        }
+
+        private HashingStorageIterator(HashingStorageIterator original) {
+            this.index = original.index;
+            this.domKeys = original.domKeys;
+            this.foreignHashEntriesIterator = null;
+            this.isReverse = original.isReverse;
+        }
+
+        public HashingStorageIterator copy() {
+            assert foreignHashEntriesIterator == null;
+            return new HashingStorageIterator(this);
+        }
+
+        /** Returns the current entry position for C-API traversal. */
         public int getState() {
             return index;
         }
@@ -1000,13 +1052,15 @@ public class HashingStorageNodes {
         static boolean economicMapReverse(EconomicMapStorage self, HashingStorageIterator it) {
             ObjectHashMap map = self;
             it.index--;
-            while (it.index >= 0) {
-                Object val = map.getValue(it.index);
-                if (val != null) {
-                    it.currentValue = val;
-                    return true;
-                }
-                it.index--;
+            // A clear or compaction can leave the cursor past the end of the entries.
+            if (Integer.compareUnsigned(it.index, map.usedHashes) < 0) {
+                do {
+                    Object val = map.getValue(it.index);
+                    if (val != null) {
+                        it.currentValue = val;
+                        return true;
+                    }
+                } while (--it.index >= 0);
             }
             assert (it.currentValue = null) == null;
             return false;
@@ -1073,8 +1127,7 @@ public class HashingStorageNodes {
                     return false;
                 }
 
-                var keyValue = interop.getIteratorNextElement(iterator);
-                it.currentValue = keyValue;
+                it.currentValue = interop.getIteratorNextElement(iterator);
                 return true;
             } catch (UnsupportedMessageException | StopIterationException e) {
                 throw CompilerDirectives.shouldNotReachHere(e);

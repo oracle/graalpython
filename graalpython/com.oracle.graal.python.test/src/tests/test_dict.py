@@ -37,8 +37,15 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-import unittest, sys
+import pickle
+import sys
+import unittest
+import weakref
 from collections import defaultdict
+from itertools import product
+from operator import length_hint
+
+from tests.util import gc_collect
 
 graalpy_only = unittest.skipUnless(sys.implementation.name == "graalpy", "GraalPy-specific dict storage test")
 
@@ -2214,3 +2221,179 @@ def test_reversed_iterator_types():
     assert_raises(TypeError, type(reversed(d.values())))
     assert_raises(TypeError, type(reversed(d.items())))
     assert list(reversed(d.items())) == [(2, 'b'), (1, 'a')]
+
+
+# Keep construction outside the tests so calls return an unmodified kwargs dictionary.
+def _iterator_kwargs_dict(**kwargs):
+    return kwargs
+
+
+def _iterator_attribute_dict():
+    class Instance:
+        pass
+
+    obj = Instance()
+    obj.a, obj.b, obj.c, obj.d = 1, 2, 3, 4
+    del obj.b
+    return obj.__dict__
+
+
+def _iterator_dict_view(mapping, kind):
+    return mapping if kind == "dict" else getattr(mapping, kind)()
+
+
+def test_iterators_follow_keyword_storage_updates():
+    for reverse in (False, True):
+        for kind in ("dict", "keys", "values", "items"):
+            for consumed, should_pickle in product(range(4), (False, True)):
+                d = _iterator_kwargs_dict(a=1, b=2, c=3)
+                view = _iterator_dict_view(d, kind)
+                iterator = reversed(view) if reverse else iter(view)
+                for _ in range(consumed):
+                    next(iterator)
+                d["b"] = 20
+                d["c"] = 30
+                expected = list(_iterator_dict_view(d, kind))
+                if reverse:
+                    expected.reverse()
+                # Pickling must preserve both the remaining values and the original cursor.
+                if should_pickle:
+                    id(iterator)
+                    for _ in range(2):
+                        assert list(pickle.loads(pickle.dumps(iterator))) == expected[consumed:]
+                        assert length_hint(iterator) == len(expected) - consumed
+                assert list(iterator) == expected[consumed:]
+
+
+def test_iterators_follow_attribute_storage_updates():
+    class EqualKey:
+        def __hash__(self):
+            return hash("c")
+
+        def __eq__(self, other):
+            return other == "c"
+
+    for reverse in (False, True):
+        for kind in ("dict", "keys", "values", "items"):
+            for consumed, should_pickle in product(range(4), (False, True)):
+                d = _iterator_attribute_dict()
+                view = _iterator_dict_view(d, kind)
+                iterator = reversed(view) if reverse else iter(view)
+                for _ in range(consumed):
+                    next(iterator)
+                # This converts storage while only overwriting a value. Hidden and deleted
+                # attributes must not affect the cursor in the new representation.
+                d[EqualKey()] = 30
+                d["d"] = 40
+                expected = list(_iterator_dict_view(d, kind))
+                if reverse:
+                    expected.reverse()
+                if should_pickle:
+                    for _ in range(2):
+                        assert list(pickle.loads(pickle.dumps(iterator))) == expected[consumed:]
+                        assert length_hint(iterator) == len(expected) - consumed
+                assert list(iterator) == expected[consumed:]
+
+
+def test_iterators_check_size_after_storage_updates():
+    factories = (lambda: _iterator_kwargs_dict(a=1, b=2, c=3), _iterator_attribute_dict, dict)
+    for make_dict in factories:
+        for reverse in (False, True):
+            for kind in ("dict", "keys", "values", "items"):
+                for mutation in ("insert", "delete", "clear"):
+                    d = make_dict()
+                    if not d and mutation != "insert":
+                        continue
+                    view = _iterator_dict_view(d, kind)
+                    iterator = reversed(view) if reverse else iter(view)
+                    if d:
+                        next(iterator)
+                    if mutation == "insert":
+                        d["new"] = 5
+                    elif mutation == "delete":
+                        del d[next(iter(d))]
+                    else:
+                        d.clear()
+                    assert length_hint(iterator) == 0
+                    assert_raises(RuntimeError, next, iterator)
+
+
+def test_iterators_follow_attribute_dict_after_clear_and_refill():
+    for copy_first, reverse, kind, consumed in product(
+        (False, True), (False, True), ("dict", "keys", "values", "items"), range(4)
+    ):
+        d = _iterator_attribute_dict()
+        if copy_first:
+            d = d.copy()
+        view = _iterator_dict_view(d, kind)
+        iterator = reversed(view) if reverse else iter(view)
+        for _ in range(consumed):
+            next(iterator)
+        d.clear()
+        d["x"], d["y"], d["z"] = 10, 20, 30
+        expected = list(_iterator_dict_view(d, kind))
+        if reverse:
+            expected.reverse()
+        assert list(iterator) == expected[consumed:]
+
+
+def test_exhausted_dict_iterators_release_owner():
+    class Dict(dict):
+        pass
+
+    for reverse, kind in product((False, True), ("dict", "keys", "values", "items")):
+        d = Dict(a=1)
+        ref = weakref.ref(d)
+        view = _iterator_dict_view(d, kind)
+        iterator = reversed(view) if reverse else iter(view)
+        del view, d
+        gc_collect()
+        assert ref() is not None
+        list(iterator)
+        gc_collect(lambda: ref() is not None)
+        assert ref() is None
+        assert length_hint(iterator) == 0
+        assert list(pickle.loads(pickle.dumps(iterator))) == []
+
+
+def test_dict_iterator_size_error_is_sticky():
+    for reverse, kind in product((False, True), ("dict", "keys", "values", "items")):
+        d = _iterator_kwargs_dict(a=1, b=2)
+        view = _iterator_dict_view(d, kind)
+        iterator = reversed(view) if reverse else iter(view)
+        d["c"] = 3
+        assert_raises(RuntimeError, next, iterator)
+        del d["c"]
+        assert length_hint(iterator) == 0
+        assert_raises(RuntimeError, next, iterator)
+        assert_raises(RuntimeError, pickle.dumps, iterator)
+
+
+def test_invalidated_dict_iterator_releases_cleared_values():
+    class Instance:
+        pass
+
+    def make_dict():
+        obj = Instance()
+        obj.payload = Instance()
+        return obj.__dict__.copy()
+
+    d = make_dict()
+    ref = weakref.ref(d["payload"])
+    iterator = iter(d)
+    d.clear()
+    assert_raises(RuntimeError, next, iterator)
+    gc_collect(lambda: ref() is not None)
+    assert ref() is None
+    assert_raises(RuntimeError, next, iterator)
+
+
+def test_reverse_dict_iterators_after_storage_shrinks():
+    d = {f"k{i}": i for i in range(1000)}
+    for i in range(1, 1000):
+        del d[f"k{i}"]
+    iterators = [reversed(_iterator_dict_view(d, kind)) for kind in ("dict", "keys", "values", "items")]
+    d.clear()
+    d["k0"] = 0
+    for iterator in iterators:
+        assert list(iterator) == []
