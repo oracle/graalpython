@@ -44,6 +44,7 @@ import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.nodes.ErrorMessages.FOREIGN_OBJ_ISNT_REVERSE_ITERABLE;
 
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.UpdateStringSubclassKey;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage.EconomicMapSetStringKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.CachedHashingStorageGetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToOtherNodeGen;
@@ -392,12 +393,16 @@ public class HashingStorageNodes {
 
             @Fallback
             static HashingStorage domTransition(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value, boolean transition,
+                            @Cached UpdateStringSubclassKey updateStringSubclassKey,
                             @Cached PyObjectHashNode hashNode,
                             @Cached ObjectHashMap.PutNode putUnsafeNode,
                             @Cached PutNode putNode,
                             @Shared("setShapeFlags") @Cached DynamicObject.SetShapeFlagsNode setShapeFlags,
                             @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
                             @Cached DynamicObject.GetNode getNode) {
+                if (updateStringSubclassKey.execute(inliningTarget, self, key, value)) {
+                    return self;
+                }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
                 putNode.execute(frame, inliningTarget, result, key, keyHash, value);
                 return result;
@@ -526,12 +531,16 @@ public class HashingStorageNodes {
 
             @Fallback
             static HashingStorage domTransition(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, Object value, boolean transition,
+                            @Cached UpdateStringSubclassKey updateStringSubclassKey,
                             @Cached PyObjectHashNode hashNode,
                             @Cached ObjectHashMap.PutNode putUnsafeNode,
                             @Cached PutNode putNode,
                             @Shared("setShapeFlags") @Cached DynamicObject.SetShapeFlagsNode setShapeFlags,
                             @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
                             @Cached DynamicObject.GetNode getNode) {
+                if (updateStringSubclassKey.execute(inliningTarget, self, key, value)) {
+                    return self;
+                }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
                 putNode.execute(frame, inliningTarget, result, key, hashNode.execute(frame, inliningTarget, key), value);
                 return result;
@@ -599,9 +608,8 @@ public class HashingStorageNodes {
 
         @Specialization
         @InliningCutoff
-        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, boolean needsValue, @SuppressWarnings("unused") Object toUpdate,
-                        @Cached PyUnicodeCheckExactNode isBuiltinString,
-                        @Cached CastBuiltinStringToTruffleStringNode castStr,
+        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, boolean needsValue, @SuppressWarnings("unused") PHashingCollection toUpdate,
+                        @Cached DynamicObjectStorage.NormalizeStringKeyNode normalizeStringKeyNode,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
@@ -609,17 +617,20 @@ public class HashingStorageNodes {
                         @Cached DynamicObject.PutNode putNode,
                         @Exclusive @Cached InlinedBranchProfile invalidateLengthProfile,
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
-            DynamicObject store = self.store;
+            Object match = keyObj instanceof TruffleString ? keyObj : normalizeStringKeyNode.execute(inliningTarget, keyObj);
+            if (match == PNone.NO_VALUE) {
+                return needsValue ? null : false;
+            }
             TruffleString key;
-            if (isBuiltinString.execute(inliningTarget, keyObj)) {
-                key = castStr.execute(inliningTarget, keyObj);
+            if (match instanceof TruffleString string) {
+                key = string;
             } else {
-                // Like DynamicObjectStorage.GetItemNoStringKeyNode: the key can be equal to one of
-                // the string keys
-                key = null;
                 long hash = hashNode.execute(frame, inliningTarget, keyObj);
+                DynamicObject store = self.store;
+                key = null;
                 for (Object currentKey : getKeyArrayNode.execute(store)) {
                     if (currentKey instanceof TruffleString currentString && hashNode.execute(frame, inliningTarget, currentString) == hash &&
+                                    getNode.execute(store, currentString, PNone.NO_VALUE) != PNone.NO_VALUE &&
                                     eqNode.executeEq(frame, inliningTarget, keyObj, currentString)) {
                         key = currentString;
                         break;
@@ -629,17 +640,12 @@ public class HashingStorageNodes {
                     return needsValue ? null : false;
                 }
             }
-            if (needsValue) {
-                Object val = getNode.execute(store, key, PNone.NO_VALUE);
-                if (val == PNone.NO_VALUE) {
-                    return null;
-                } else {
-                    self.setStringKey(inliningTarget, key, PNone.NO_VALUE, putNode, invalidateLengthProfile, setShapeFlagsNode);
-                    return val;
-                }
-            } else {
-                return self.setStringKeyIfPresent(inliningTarget, key, PNone.NO_VALUE, putNode, invalidateLengthProfile, setShapeFlagsNode);
+            Object value = getNode.execute(self.store, key, PNone.NO_VALUE);
+            if (value == PNone.NO_VALUE) {
+                return needsValue ? null : false;
             }
+            self.setStringKey(inliningTarget, key, PNone.NO_VALUE, putNode, invalidateLengthProfile, setShapeFlagsNode);
+            return needsValue ? value : true;
         }
 
         @Specialization

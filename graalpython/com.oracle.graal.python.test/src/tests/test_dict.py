@@ -1784,6 +1784,7 @@ def test_module_dict_del_non_str_key_equal_to_str_key():
     assert d.pop(Key("y"), None) is None
     del d[Key("x")]
     assert "x" not in d
+    assert_raises(KeyError, d.__delitem__, Key("x"))
     assert_raises(KeyError, d.__delitem__, Key("missing"))
 
     def f(w):
@@ -1791,6 +1792,125 @@ def test_module_dict_del_non_str_key_equal_to_str_key():
         del ns[Key("w")]
         return ns
     assert "w" not in f(1)
+
+
+def test_module_dict_non_str_key_skips_deleted_entries():
+    import types
+
+    class Key:
+        def __hash__(self):
+            return hash("deleted")
+
+        def __eq__(self, other):
+            raise AssertionError("compared against a deleted entry")
+
+    m = types.ModuleType("m")
+    m.deleted = 1
+    d = vars(m)
+    del d["deleted"]
+    assert_raises(KeyError, d.__delitem__, "deleted")
+    assert_raises(KeyError, d.__delitem__, Key())
+
+
+def test_module_dict_inherited_str_key_operations():
+    import types
+
+    class Key(str):
+        pass
+
+    m = types.ModuleType("m")
+    m.x = 1
+    d = vars(m)
+    key = Key("x")
+    items = iter(d.items())
+    assert d[key] == 1
+    assert d.setdefault(key, 0) == 1
+    assert d.pop(Key("missing"), None) is None
+    size = len(d)
+    d[key] = 2
+    assert len(d) == size
+    stored_key, stored_value = list(items)[-1]
+    assert type(stored_key) is str
+    assert stored_value == 2
+
+    keys = iter(d)
+    assert d.pop(key) == 2
+    assert_raises(RuntimeError, next, keys)
+    assert_raises(KeyError, d.__delitem__, key)
+
+    # Insertion into a deleted slot must preserve the identity of the new key.
+    d[key] = 3
+    assert next(k for k in d if k == "x") is key
+
+
+def test_module_dict_str_subclass_overrides():
+    import types
+
+    class Key(str):
+        pass
+
+    m = types.ModuleType("m")
+    m.x = 1
+    d = vars(m)
+    key = Key("x")
+    assert d[key] == 1
+
+    Key.__hash__ = None
+    assert_raises(TypeError, d.__getitem__, key)
+
+    Key.__hash__ = lambda self: 0 if hash(str(self)) != 0 else 1
+    assert_raises(KeyError, d.__getitem__, key)
+    del Key.__hash__
+    assert d[key] == 1
+
+    Key.__hash__ = lambda self: hash("x")
+    Key.__eq__ = lambda self, other: other == "x"
+    alias = Key("alias")
+    assert d[alias] == 1
+    assert d.get(alias) == 1
+    assert alias in d
+    assert d.setdefault(alias, 0) == 1
+
+    Key.__hash__ = str.__hash__
+    Key.__eq__ = lambda self, other: False
+    assert_raises(KeyError, d.__getitem__, key)
+    assert d.pop(key, None) is None
+    assert d["x"] == 1
+
+
+def test_module_dict_unhashable_bytearray_key():
+    import types
+
+    for operation in ("__getitem__", "__delitem__", "pop"):
+        d = vars(types.ModuleType("m"))
+        args = (bytearray(b"x"), None) if operation == "pop" else (bytearray(b"x"),)
+        assert_raises(TypeError, getattr(d, operation), *args)
+
+
+def test_module_dict_keys_that_cannot_equal_strings():
+    import types
+
+    class IdentityKey:
+        pass
+
+    class IntKey(int):
+        pass
+
+    class BytesKey(bytes):
+        pass
+
+    m = types.ModuleType("m")
+    m.x = 1
+    d = vars(m)
+    items = iter(d.items())
+    for key in (False, 42, 1 << 40, 42.0, 42j, b"x", None, IdentityKey(), IntKey(hash("x")), BytesKey(b"x")):
+        assert_raises(KeyError, d.__getitem__, key)
+        assert_raises(KeyError, d.__delitem__, key)
+        assert d.pop(key, None) is None
+
+    # Missing keys should leave the shape-backed storage in place.
+    m.x = 2
+    assert dict(items)["x"] == 2
 
 
 def test_hashcode_str_subclass():

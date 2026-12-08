@@ -46,14 +46,21 @@ import java.util.Iterator;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.bytes.PBytes;
+import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.SpecializedSetStringKey;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.str.PString;
+import com.oracle.graal.python.builtins.objects.str.StringBuiltins;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
+import com.oracle.graal.python.builtins.objects.type.TpSlots;
+import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.lib.PyObjectRichCompareBool;
-import com.oracle.graal.python.lib.PyUnicodeCheckExactNode;
+import com.oracle.graal.python.lib.PyUnicodeCheckNode;
 import com.oracle.graal.python.nodes.HiddenAttr;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromPythonObjectNode;
@@ -72,14 +79,14 @@ import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
-import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.ExplodeLoop.LoopExplosionKind;
+import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.DynamicObject;
 import com.oracle.truffle.api.object.Shape;
-import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedBranchProfile;
+import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
 /**
@@ -203,6 +210,97 @@ public final class DynamicObjectStorage extends HashingStorage {
         }
     }
 
+    /**
+     * Returns a {@link TruffleString} for direct lookup, {@link PNone#NO_VALUE} for a definite
+     * miss that can skip hashing, and {@code null} if Python hashing and equality are needed.
+     */
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    @ImportStatic(PGuards.class)
+    abstract static class NormalizeStringKeyNode extends Node {
+        abstract Object execute(Node inliningTarget, Object key);
+
+        @Specialization
+        static TruffleString doManaged(Node inliningTarget, PString key,
+                        @Exclusive @Cached GetObjectSlotsNode getSlots,
+                        @Exclusive @Cached CastToTruffleStringNode cast) {
+            if (PGuards.isBuiltinPString(key)) {
+                return cast.castKnownString(inliningTarget, key);
+            }
+            return getWithBuiltinSlots(inliningTarget, key, getSlots, cast);
+        }
+
+        @Specialization
+        static TruffleString doNative(Node inliningTarget, PythonAbstractNativeObject key,
+                        @Exclusive @Cached GetObjectSlotsNode getSlots,
+                        @Exclusive @Cached CastToTruffleStringNode cast) {
+            if (PyUnicodeCheckNode.doNative(key)) {
+                return getWithBuiltinSlots(inliningTarget, key, getSlots, cast);
+            }
+            return null;
+        }
+
+        private static TruffleString getWithBuiltinSlots(Node inliningTarget, Object key,
+                        GetObjectSlotsNode getSlots, CastToTruffleStringNode cast) {
+            TpSlots slots = getSlots.execute(inliningTarget, key);
+            if (slots.tp_hash() == StringBuiltins.SLOTS.tp_hash() && slots.tp_richcmp() == StringBuiltins.SLOTS.tp_richcmp()) {
+                return cast.castKnownString(inliningTarget, key);
+            }
+            return null;
+        }
+
+        @Specialization
+        static PNone doInt(@SuppressWarnings("unused") int key) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization
+        static PNone doLong(@SuppressWarnings("unused") long key) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization
+        static PNone doBoolean(@SuppressWarnings("unused") boolean key) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization
+        static PNone doDouble(@SuppressWarnings("unused") double key) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization
+        static PNone doNone(@SuppressWarnings("unused") PNone key) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization(guards = "isBuiltinPInt(obj)")
+        static Object doPInt(@SuppressWarnings("unused") PInt obj) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization(guards = "isBuiltinBytes(obj)")
+        static Object doBytes(@SuppressWarnings("unused") PBytes obj) {
+            return PNone.NO_VALUE;
+        }
+
+        @Specialization(guards = "!isString(obj)")
+        static Object doPythonObject(Node inliningTarget, PythonObject obj,
+                        @Exclusive @Cached GetObjectSlotsNode getSlots) {
+            TpSlots slots = getSlots.execute(inliningTarget, obj);
+            if (slots.tp_hash() == ObjectBuiltins.SLOTS.tp_hash() && slots.tp_richcmp() == ObjectBuiltins.SLOTS.tp_richcmp()) {
+                return PNone.NO_VALUE;
+            }
+            return null;
+        }
+
+        @Fallback
+        static Object doOther(@SuppressWarnings("unused") Object key) {
+            return null;
+        }
+    }
+
     @SuppressWarnings("unused")
     @ImportStatic({PGuards.class, DynamicObjectStorage.class})
     @GenerateUncached
@@ -210,8 +308,8 @@ public final class DynamicObjectStorage extends HashingStorage {
     @GenerateCached(false)
     public abstract static class GetItemNode extends Node {
         /**
-         * For builtin strings the {@code keyHash} value is ignored and can be garbage. If the
-         * {@code keyHash} is equal to {@code -1} it will be computed for non-string keys.
+         * Direct string lookup ignores {@code keyHash}. The generic lookup computes the hash
+         * if {@code keyHash} equals {@code -1}.
          */
         public abstract Object execute(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash);
 
@@ -221,26 +319,27 @@ public final class DynamicObjectStorage extends HashingStorage {
 
         @Specialization
         static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, @SuppressWarnings("unused") long keyHash,
-                        @Shared @Cached ReadAttributeFromPythonObjectNode readKey,
-                        @Shared @Cached InlinedConditionProfile noValueProfile) {
+                        @Exclusive @Cached ReadAttributeFromPythonObjectNode readKey,
+                        @Exclusive @Cached InlinedConditionProfile noValueProfile) {
             Object result = readKey.execute(inliningTarget, self.store, key, PNone.NO_VALUE);
             return noValueProfile.profile(inliningTarget, result == PNone.NO_VALUE) ? null : result;
         }
 
-        @Specialization(guards = "isBuiltinString.execute(inliningTarget, key)")
-        @InliningCutoff
-        static Object pstring(Node inliningTarget, DynamicObjectStorage self, PString key, @SuppressWarnings("unused") long keyHash,
-                        @SuppressWarnings("unused") @Shared @Cached PyUnicodeCheckExactNode isBuiltinString,
-                        @Cached(inline = false) CastToTruffleStringNode castStr,
-                        @Shared @Cached ReadAttributeFromPythonObjectNode readKey,
-                        @Shared @Cached InlinedConditionProfile noValueProfile) {
-            return string(inliningTarget, self, castStr.execute(inliningTarget, key), -1, readKey, noValueProfile);
-        }
-
         @Fallback
         @InliningCutoff
-        static Object nonStringKey(Frame frame, DynamicObjectStorage self, Object key, @SuppressWarnings("unused") long keyHash,
+        static Object otherKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash,
+                        @Cached NormalizeStringKeyNode normalizeStringKeyNode,
+                        @Exclusive @Cached ReadAttributeFromPythonObjectNode readKey,
+                        @Exclusive @Cached InlinedConditionProfile noValueProfile,
                         @Cached(inline = false) GetItemNoStringKeyNode getItemNoStringKeyNode) {
+            // Avoid an O(n) scan when the builtin slots determine how the key matches.
+            Object match = normalizeStringKeyNode.execute(inliningTarget, key);
+            if (match instanceof TruffleString string) {
+                return string(inliningTarget, self, string, -1, readKey, noValueProfile);
+            }
+            if (match == PNone.NO_VALUE) {
+                return null;
+            }
             return getItemNoStringKeyNode.execute(frame, self, key, keyHash);
         }
 
@@ -316,12 +415,6 @@ public final class DynamicObjectStorage extends HashingStorage {
         putNode.execute(store, key, assertNoJavaString(value));
     }
 
-    boolean setStringKeyIfPresent(Node inliningTarget, TruffleString key, Object value, DynamicObject.PutNode putNode,
-                    InlinedBranchProfile invalidateLengthProfile, DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
-        invalidateLength(inliningTarget, value, invalidateLengthProfile, setShapeFlagsNode);
-        return putNode.executeIfPresent(store, key, assertNoJavaString(value));
-    }
-
     private void invalidateLength(Node inliningTarget, InlinedBranchProfile invalidateLengthProfile) {
         if (cachedLength >= 0) {
             invalidateLengthProfile.enter(inliningTarget);
@@ -343,6 +436,37 @@ public final class DynamicObjectStorage extends HashingStorage {
         boolean notDunderDict = store instanceof Store;
         int propertyCount = store.getShape().getPropertyCount();
         return notDunderDict && propertyCount > SIZE_THRESHOLD;
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class UpdateStringSubclassKey extends Node {
+        abstract boolean execute(Node inliningTarget, DynamicObjectStorage self, Object key, Object value);
+
+        @Specialization
+        static boolean doIt(Node inliningTarget, DynamicObjectStorage self, Object key, Object value,
+                        @Cached NormalizeStringKeyNode normalizeStringKeyNode,
+                        @Cached DynamicObject.GetNode getNode,
+                        @Cached DynamicObject.PutNode putNode,
+                        @Cached InlinedBranchProfile invalidateLengthProfile,
+                        @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
+            if (!(key instanceof PString || key instanceof PythonAbstractNativeObject)) {
+                return false;
+            }
+            Object match = normalizeStringKeyNode.execute(inliningTarget, key);
+            // Only replace an existing exact string key. A new key must retain its identity.
+            if (match instanceof TruffleString string && !self.shouldTransitionOnPut() && getNode.execute(self.store, string, PNone.NO_VALUE) != PNone.NO_VALUE) {
+                if (value == PNone.NO_VALUE) {
+                    self.setStringKey(inliningTarget, string, value, putNode, invalidateLengthProfile, setShapeFlagsNode);
+                } else {
+                    // Replacing a live value preserves the cached length.
+                    putNode.execute(self.store, string, assertNoJavaString(value));
+                }
+                return true;
+            }
+            return false;
+        }
     }
 
     @ImportStatic(PGuards.class)
