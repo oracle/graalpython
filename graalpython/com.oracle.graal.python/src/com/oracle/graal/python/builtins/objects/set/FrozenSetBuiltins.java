@@ -48,7 +48,6 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIntersect;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
@@ -158,13 +157,13 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         static PBaseSet doCached(VirtualFrame frame, PFrozenSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode,
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            HashingStorage storage = self.getDictStorage();
+            HashingStorage result = args.length == 0 ? copyNode.execute(inliningTarget, storage) : storage;
             for (int i = 0; i < len; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
             }
             return PFactory.createFrozenSet(language, result);
         }
@@ -172,13 +171,13 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         @Specialization(replaces = "doCached")
         static PBaseSet doGeneric(VirtualFrame frame, PFrozenSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode,
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            HashingStorage storage = self.getDictStorage();
+            HashingStorage result = args.length == 0 ? copyNode.execute(inliningTarget, storage) : storage;
             for (int i = 0; i < args.length; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
             return PFactory.createFrozenSet(language, result);
@@ -189,12 +188,11 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isOther(other)")
-        static PFrozenSet doSet(@SuppressWarnings("unused") VirtualFrame frame, PFrozenSet self, Object other,
+        static PFrozenSet doSet(VirtualFrame frame, PFrozenSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
-                        @Shared @Cached HashingStorageIntersect intersectNode,
+                        @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = intersectNode.execute(frame, inliningTarget, self.getDictStorage(), getSetStorageNode.execute(frame, inliningTarget, other));
+            HashingStorage result = intersectNode.execute(frame, inliningTarget, self.getDictStorage(), other, false);
             return PFactory.createFrozenSet(language, result);
         }
     }

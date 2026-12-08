@@ -939,6 +939,28 @@ def test_dictview_set_operations_on_keys():
     assert k1 ^ k2 == {3}
     assert k1 ^ k3 == {1, 2, 4}
 
+def test_dictview_intersection_uses_smaller_operand_keys():
+    class Key:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, Key)
+
+    large_key, small_key, tied_key = Key(), Key(), Key()
+    large = {large_key: [], 1: [], 2: []}.keys()
+    small = {small_key: []}.keys()
+    small_set = {small_key}
+    tied_set = {tied_key}
+
+    for result in (large & small, small & large, large & small_set, small_set & large):
+        assert type(result) is set
+        assert next(iter(result)) is small_key
+    assert next(iter(small & tied_set)) is small_key
+    assert next(iter(tied_set & small)) is small_key
+    assert next(iter(small & {tied_key: []}.keys())) is tied_key
+
+
 def test_dictview_keys_operations():
     d1 = {'a': 1, 'b': 2}
 

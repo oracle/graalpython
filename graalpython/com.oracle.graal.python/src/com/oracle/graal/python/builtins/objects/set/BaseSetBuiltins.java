@@ -354,7 +354,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         static PBaseSet doPBaseSet(VirtualFrame frame, PBaseSet self, PBaseSet other,
                         @Bind Node inliningTarget,
                         @Cached HashingStorageNodes.HashingStorageLen lenNode,
-                        @Cached HashingStorageNodes.HashingStorageIntersect intersectNode,
+                        @Cached SetNodes.IntersectKeysNode intersectNode,
                         @Cached InlinedConditionProfile swapProfile,
                         @Cached CreateSetNode createSetNode) {
             HashingStorage storage1 = self.getDictStorage();
