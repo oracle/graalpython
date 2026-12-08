@@ -84,7 +84,6 @@ public class PGenerator extends PythonBuiltinObject {
     public Object[] prepareResume() {
         Object[] arguments = getGeneratorFrame().getArguments();
         PArguments.setException(arguments, null);
-        PArguments.setCallerFrameInfo(arguments, null);
         return arguments;
     }
 

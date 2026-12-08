@@ -139,7 +139,7 @@ public abstract class MaterializeFrameNode extends Node {
         // A root-level safepoint can run after the bytecode interpreter has returned. Expect the
         // explicit unavailable location in that case, but tolerate missing bytecode information
         // from other locations as well when assertions are disabled.
-        assert bytecodeNode != null || !(PArguments.getCurrentFrameInfo(frameToMaterialize).getRootNode() instanceof PBytecodeDSLRootNode) ||
+        assert bytecodeNode != null || !(PArguments.getFrameInfo(frameToMaterialize).getRootNode() instanceof PBytecodeDSLRootNode) ||
                         location == PythonLanguage.get(null).unavailableSafepointLocation : "Missing BytecodeNode when materializing a Python frame";
         return executeImpl(bytecodeNode, markAsEscaped, callerFlags, frameToMaterialize);
     }
@@ -150,7 +150,7 @@ public abstract class MaterializeFrameNode extends Node {
     static PFrame freshPFrameCachedFD(BytecodeNode bytecodeNode, boolean markAsEscaped, int callerFlags, Frame frameToMaterialize,
                     @Bind PythonLanguage language,
                     @Shared("syncValuesNode") @Cached SyncFrameValuesNode syncValuesNode) {
-        PFrame escapedFrame = PFactory.createPFrame(language, PArguments.getCurrentFrameInfo(frameToMaterialize), bytecodeNode, PArguments.getFunctionOrCodeObject(frameToMaterialize), null);
+        PFrame escapedFrame = PFactory.createPFrame(language, PArguments.getFrameInfo(frameToMaterialize), bytecodeNode, PArguments.getFunctionOrCodeObject(frameToMaterialize), null);
         return doEscapeFrame(frameToMaterialize, escapedFrame, markAsEscaped, callerFlags, bytecodeNode, syncValuesNode);
     }
 
@@ -159,7 +159,7 @@ public abstract class MaterializeFrameNode extends Node {
                     Frame frameToMaterialize,
                     @Bind PythonLanguage language) {
         Object customLocals = PArguments.getSpecialArgument(frameToMaterialize);
-        PFrame escapedFrame = PFactory.createPFrame(language, PArguments.getCurrentFrameInfo(frameToMaterialize), bytecodeNode, PArguments.getFunctionOrCodeObject(frameToMaterialize), customLocals);
+        PFrame escapedFrame = PFactory.createPFrame(language, PArguments.getFrameInfo(frameToMaterialize), bytecodeNode, PArguments.getFunctionOrCodeObject(frameToMaterialize), customLocals);
         return doEscapeFrame(frameToMaterialize, escapedFrame, markAsEscaped, callerFlags, bytecodeNode, null);
     }
 
@@ -167,7 +167,7 @@ public abstract class MaterializeFrameNode extends Node {
     static PFrame freshPFrameForGenerator(BytecodeNode bytecodeNode, boolean markAsEscaped, int callerFlags, Frame frameToMaterialize,
                     @Bind PythonLanguage language) {
         MaterializedFrame generatorFrame = PGenerator.getGeneratorFrame(frameToMaterialize);
-        PFrame.Reference frameRef = PArguments.getCurrentFrameInfo(frameToMaterialize);
+        PFrame.Reference frameRef = PArguments.getFrameInfo(frameToMaterialize);
         PFrame escapedFrame;
         if (bytecodeNode != null) {
             escapedFrame = materializeGeneratorFrame(bytecodeNode, generatorFrame, PArguments.getFunctionObject(frameToMaterialize), PArguments.getGlobals(frameToMaterialize), frameRef);
@@ -201,7 +201,7 @@ public abstract class MaterializeFrameNode extends Node {
 
     private static PFrame doEscapeFrame(Frame frameToMaterialize, PFrame escapedFrame, boolean markAsEscaped, int callerFlags,
                     BytecodeNode bytecodeNode, SyncFrameValuesNode syncValuesNode) {
-        PFrame.Reference topFrameRef = PArguments.getCurrentFrameInfo(frameToMaterialize);
+        PFrame.Reference topFrameRef = PArguments.getFrameInfo(frameToMaterialize);
         topFrameRef.setPyFrame(escapedFrame);
         escapedFrame.setGlobals(PArguments.getGlobals(frameToMaterialize));
         return processFrame(frameToMaterialize, escapedFrame, markAsEscaped, callerFlags, bytecodeNode, syncValuesNode, topFrameRef);
@@ -240,7 +240,7 @@ public abstract class MaterializeFrameNode extends Node {
     }
 
     protected static PFrame getPFrame(Frame frame) {
-        return PArguments.getCurrentFrameInfo(frame).getPyFrame();
+        return PArguments.getFrameInfo(frame).getPyFrame();
     }
 
     /**

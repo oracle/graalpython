@@ -157,7 +157,7 @@ public abstract class ReadFrameNode extends Node {
     }
 
     public final PFrame getCurrentPythonFrame(VirtualFrame frame, int callerFlags) {
-        return getFrameForReference(frame, frame != null ? PArguments.getCurrentFrameInfo(frame) : null, AllPythonFramesSelector.INSTANCE, 0, callerFlags);
+        return getFrameForReference(frame, frame != null ? PArguments.getFrameInfo(frame) : null, AllPythonFramesSelector.INSTANCE, 0, callerFlags);
     }
 
     public final PFrame refreshFrame(VirtualFrame frame, PFrame.Reference reference, int callerFlags) {
@@ -191,7 +191,7 @@ public abstract class ReadFrameNode extends Node {
                     @Cached MaterializeFrameNode materializeFrameNode,
                     @Cached InlinedBranchProfile stackWalkProfile1,
                     @Cached InlinedBranchProfile stackWalkProfile2) {
-        PFrame.Reference executingFrameInfo = frame != null ? PArguments.getCurrentFrameInfo(frame) : null;
+        PFrame.Reference executingFrameInfo = frame != null ? PArguments.getFrameInfo(frame) : null;
         if (startFrameInfo == null) {
             PythonContext context = PythonContext.get(this);
             startFrameInfo = context.peekTopFrameInfo(context.getLanguage(this));
@@ -305,13 +305,13 @@ public abstract class ReadFrameNode extends Node {
         }
         StackWalkResult result = ReadFrameNode.getFrame(location, startFrameInfo, frameAccess, selector, level, callerFlags);
         if (forceEscape && result != null) {
-            Reference info = PArguments.getCurrentFrameInfo(result.frame);
+            Reference info = PArguments.getFrameInfo(result.frame);
             info.markAsEscaped();
             Reference callerInfo = info.getCallerInfo();
             if (callerInfo == null) {
                 Frame callerFrame = getCallerFrame(info, FrameAccess.READ_ONLY, AllFramesSelector.INSTANCE, 1, CallerFlags.NEEDS_FRAME_REFERENCE);
                 if (callerFrame != null) {
-                    callerInfo = PArguments.getCurrentFrameInfo(callerFrame);
+                    callerInfo = PArguments.getFrameInfo(callerFrame);
                 } else {
                     callerInfo = Reference.EMPTY;
                 }
@@ -489,7 +489,7 @@ public abstract class ReadFrameNode extends Node {
                 if (i < 0 && startFrame != null) {
                     // We are still looking for the start frame
                     Frame roFrame = ReadFrameNode.getFrame(frameInstance, FrameInstance.FrameAccess.READ_ONLY);
-                    if (PArguments.getCurrentFrameInfo(roFrame) == startFrame) {
+                    if (PArguments.getFrameInfo(roFrame) == startFrame) {
                         i = 0;
                     }
                 }
@@ -499,13 +499,8 @@ public abstract class ReadFrameNode extends Node {
                     if (!selector.skip(pRootNode)) {
                         if (i == level) {
                             Frame frame = ReadFrameNode.getFrame(frameInstance, frameAccess);
-                            /*
-                             * It's possible that an async action interrupts a frame before the
-                             * callee context initialized the frame reference, skip it then
-                             */
-                            if (PArguments.getCurrentFrameInfo(frame) == null) {
-                                return null;
-                            }
+                            assert PArguments.assertIsPythonFrame(frame);
+                            assert PArguments.getFrameInfo(frame).getRootNode() == pRootNode;
                             IndirectCallData.setCallerFlagsOnIndirectCallData(callNode, callerFlags);
                             if (prevRootNode instanceof PRootNode prevPRootNode && prevPRootNode.setsUpCalleeContext()) {
                                 // Update the flags in the callee

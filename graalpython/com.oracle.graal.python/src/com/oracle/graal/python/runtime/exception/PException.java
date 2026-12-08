@@ -337,7 +337,7 @@ public final class PException extends AbstractTruffleException {
 
     public void markAsCaught(Frame frame, PBytecodeDSLRootNode catchLocation) {
         if (!isCaught()) {
-            this.frameInfo = PArguments.getCurrentFrameInfo(frame);
+            this.frameInfo = PArguments.getFrameInfo(frame);
             this.rootNode = catchLocation;
         }
     }
@@ -367,7 +367,7 @@ public final class PException extends AbstractTruffleException {
 
     private void markFrameEscaped(Frame frame) {
         if (frame != null) {
-            PFrame.Reference currentFrameInfo = PArguments.getCurrentFrameInfo(frame);
+            PFrame.Reference currentFrameInfo = PArguments.getFrameInfo(frame);
             if (currentFrameInfo != null) {
                 currentFrameInfo.markAsEscaped();
                 if (escapedFrameThread == null) {

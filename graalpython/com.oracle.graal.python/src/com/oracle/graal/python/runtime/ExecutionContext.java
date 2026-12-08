@@ -181,19 +181,21 @@ public abstract class ExecutionContext {
          * Prepare a call from a Python frame to a Python function.
          */
         public final void prepareCall(VirtualFrame frame, Node inliningTarget, Object[] callArguments, PRootNode calleeRootNode) {
-            executePrepareCall(frame, inliningTarget, callArguments, calleeRootNode.getCallerFlags());
+            Reference callerInfo = executePrepareCall(frame, inliningTarget, callArguments, calleeRootNode.getCallerFlags());
+            PArguments.setFrameInfo(callArguments, callerInfo);
         }
 
-        public abstract void executePrepareCall(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags);
+        public abstract Reference executePrepareCall(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags);
 
         @Specialization
-        protected static void prepareCall(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags,
+        protected static Reference prepareCall(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags,
                         @Cached PassCallerFrameNode passCallerFrame,
                         @Cached PassExceptionStateNode passExceptionState) {
             assert !PythonOptions.detailedAssertionsEnabled() || (inliningTarget == null ? PArguments.assertIsPythonFrame(frame)
                             : inliningTarget.getRootNode() instanceof TopLevelExceptionHandler || PArguments.assertIsPythonFrame(frame)) : "calling from non-Python or non-top-level frame";
-            passCallerFrame.execute(frame, inliningTarget, callArguments, callerFlags);
+            Reference callerInfo = passCallerFrame.execute(frame, inliningTarget, callerFlags);
             passExceptionState.execute(frame, inliningTarget, callArguments, CallerFlags.needsExceptionState(callerFlags));
+            return callerInfo;
         }
 
         /**
@@ -206,17 +208,18 @@ public abstract class ExecutionContext {
         @GenerateInline
         @ImportStatic({PArguments.class, CallerFlags.class})
         protected abstract static class PassCallerFrameNode extends Node {
-            protected abstract void execute(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags);
+            protected abstract Reference execute(VirtualFrame frame, Node inliningTarget, int callerFlags);
 
             @Specialization(guards = "!needsFrameReference(callerFlags)")
-            protected static void dontPassCallerFrame(Object[] callArguments, int callerFlags) {
+            protected static Reference dontPassCallerFrame(int callerFlags) {
+                return null;
             }
 
             @Specialization(guards = {"needsFrameReference(callerFlags)", "isPythonFrame(frame)"})
             @InliningCutoff
-            protected static void passCallerFrame(VirtualFrame frame, Object[] callArguments, int callerFlags,
+            protected static Reference passCallerFrame(VirtualFrame frame, int callerFlags,
                             @Cached(inline = false) MaterializeFrameNode materialize) {
-                PFrame.Reference thisInfo = PArguments.getCurrentFrameInfo(frame);
+                PFrame.Reference thisInfo = PArguments.getFrameInfo(frame);
                 if (CallerFlags.needsPFrame(callerFlags)) {
                     // We are handing the PFrame of the current frame to the caller, i.e., it does
                     // not 'escape' since it is still on the stack. Also, force synchronization of
@@ -231,12 +234,12 @@ public abstract class ExecutionContext {
                 } else if (thisInfo.getPyFrame() != null) {
                     thisInfo.getPyFrame().setLastCallerFlags(callerFlags);
                 }
-                PArguments.setCallerFrameInfo(callArguments, thisInfo);
+                return thisInfo;
             }
 
             @Specialization(guards = {"needsFrameReference(callerFlags)", "!isPythonFrame(frame)"})
-            protected static void passEmptyCallerFrame(VirtualFrame frame, Object[] callArguments, int callerFlags) {
-                PArguments.setCallerFrameInfo(callArguments, PFrame.Reference.EMPTY);
+            protected static Reference passEmptyCallerFrame(VirtualFrame frame, int callerFlags) {
+                return PFrame.Reference.EMPTY;
             }
 
             @DenyReplace
@@ -245,9 +248,9 @@ public abstract class ExecutionContext {
                 private static final Uncached INSTANCE = new Uncached();
 
                 @Override
-                protected void execute(VirtualFrame frame, Node inliningTarget, Object[] callArguments, int callerFlags) {
+                protected Reference execute(VirtualFrame frame, Node inliningTarget, int callerFlags) {
                     // Always pass the reference when uncached
-                    passCallerFrame(frame, callArguments, callerFlags, MaterializeFrameNode.getUncached());
+                    return passCallerFrame(frame, callerFlags, MaterializeFrameNode.getUncached());
                 }
             }
 
@@ -426,8 +429,9 @@ public abstract class ExecutionContext {
             // PythonContext.dumpStackOnAssertionHelper("callee w/o GIL");
             // tfel: Create our frame reference here and store it so that
             // there's no reference to it from the caller side.
-            PFrame.Reference thisFrameRef = new PFrame.Reference(rootNode, PArguments.getCallerFrameInfo(frame));
-            PArguments.setCurrentFrameInfo(frame, thisFrameRef);
+            Object[] arguments = frame.getArguments();
+            PFrame.Reference thisFrameRef = new PFrame.Reference(rootNode, PArguments.getFrameInfo(arguments));
+            PArguments.setFrameInfo(arguments, thisFrameRef);
         }
 
         public void exit(VirtualFrame frame, PRootNode node) {
@@ -446,7 +450,7 @@ public abstract class ExecutionContext {
              * their code is handled automatically by the Truffle lazy exceptions, so here we only
              * deal with explicitly escaped frames.
              */
-            PFrame.Reference info = PArguments.getCurrentFrameInfo(frame);
+            PFrame.Reference info = PArguments.getFrameInfo(frame);
             CompilerAsserts.partialEvaluationConstant(node);
             if (node.getFrameEscapedProfile().profile(info.isEscaped())) {
                 exitEscaped(frame, location, info);
@@ -471,7 +475,7 @@ public abstract class ExecutionContext {
                 Frame callerFrame = ReadFrameNode.getCallerFrame(info, FrameInstance.FrameAccess.READ_ONLY, ReadFrameNode.AllFramesSelector.INSTANCE, 1,
                                 CallerFlags.NEEDS_FRAME_REFERENCE);
                 if (callerFrame != null) {
-                    callerInfo = PArguments.getCurrentFrameInfo(callerFrame);
+                    callerInfo = PArguments.getFrameInfo(callerFrame);
                 } else {
                     callerInfo = Reference.EMPTY;
                 }
@@ -723,7 +727,7 @@ public abstract class ExecutionContext {
                 PFrame.Reference prev = pythonThreadState.popTopFrameInfo();
                 assert prev == null : "trying to call from Python to a foreign function, but we didn't clear the topframeref. " +
                                 "This indicates that a call into Python code happened without a proper enter through IndirectCalleeContext";
-                info = PArguments.getCurrentFrameInfo(frame);
+                info = PArguments.getFrameInfo(frame);
                 pythonThreadState.setTopFrameInfo(info);
                 if (CallerFlags.needsPFrame(callerFlags)) {
                     callData.getMaterializeFrameNode().executeOnStack(false, callerFlags, frame);
@@ -791,11 +795,20 @@ public abstract class ExecutionContext {
          * Prepare a call from a foreign frame to a Python function.
          */
         public static Object enter(PythonThreadState threadState, Object[] pArguments) {
+            return enter(threadState, pArguments, null);
+        }
+
+        /** A generator resume supplies its existing frame reference. */
+        public static Object enter(PythonThreadState threadState, Object[] pArguments, Reference generatorFrameInfo) {
             // We decided on if and how to materialize PFrame.Reference/PFrame itself at the point
             // of transition from code with access to virtual frame to the code without access to it
             // (e.g., TruffleBoundary code) in IndirectCallContext
             Reference popTopFrameInfo = threadState.popTopFrameInfo();
-            PArguments.setCallerFrameInfo(pArguments, popTopFrameInfo);
+            if (generatorFrameInfo == null) {
+                PArguments.setFrameInfo(pArguments, popTopFrameInfo);
+            } else {
+                generatorFrameInfo.setCallerInfo(popTopFrameInfo);
+            }
 
             // If someone set the exception in the arguments explicitly, we do not override it. This
             // is used in top level code, async handlers, etc., where we want to avoid pointless

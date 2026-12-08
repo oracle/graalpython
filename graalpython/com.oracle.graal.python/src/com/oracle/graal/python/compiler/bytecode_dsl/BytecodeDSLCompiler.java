@@ -70,9 +70,9 @@ public class BytecodeDSLCompiler {
     /*
      * Bump this with every Truffle import change because serialized GraalPy bytecode effectively
      * depends on Truffle bytecode internals. Also bump any time the serialized code unit format
-     * changes.
+     * changes or when an argument layout change invalidates serialized LoadArgument indices.
      */
-    public static final int BYTECODE_VERSION = 44;
+    public static final int BYTECODE_VERSION = 45;
 
     public static final record BytecodeDSLCompilerResult(PBytecodeDSLRootNode rootNode, BytecodeDSLCodeUnit codeUnit) {
     }

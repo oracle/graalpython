@@ -47,6 +47,7 @@ import java.util.Comparator;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.frame.PFrame;
 import com.oracle.graal.python.builtins.objects.function.PArguments;
 import com.oracle.graal.python.builtins.objects.function.Signature;
 import com.oracle.graal.python.builtins.objects.str.StringUtils;
@@ -349,13 +350,9 @@ public abstract class SortNodes {
 
         @TruffleBoundary
         private static void callSortWithoutKey(Object[] array, int len, RootCallTarget callTarget, Object[] arguments) {
+            PFrame.Reference callerInfo = PArguments.getFrameInfo(arguments);
             try {
-                Arrays.sort(array, 0, len, (a, b) -> {
-                    PArguments.setArgument(arguments, 0, a);
-                    PArguments.setArgument(arguments, 1, b);
-                    ObjectComparatorRootNode.Result result = (ObjectComparatorRootNode.Result) callTarget.call(arguments);
-                    return result.value;
-                });
+                Arrays.sort(array, 0, len, (a, b) -> compare(callTarget, arguments, callerInfo, a, b));
             } catch (IllegalArgumentException e) {
                 /*
                  * This happens when the __lt__ implementation violates its contract. CPython
@@ -464,13 +461,9 @@ public abstract class SortNodes {
 
         @TruffleBoundary
         private static void callSortWithKey(SortingPair[] array, int len, RootCallTarget callTarget, Object[] arguments) {
+            PFrame.Reference callerInfo = PArguments.getFrameInfo(arguments);
             try {
-                Arrays.sort(array, 0, len, (a, b) -> {
-                    PArguments.setArgument(arguments, 0, a.key);
-                    PArguments.setArgument(arguments, 1, b.key);
-                    ObjectComparatorRootNode.Result result = (ObjectComparatorRootNode.Result) callTarget.call(arguments);
-                    return result.value;
-                });
+                Arrays.sort(array, 0, len, (a, b) -> compare(callTarget, arguments, callerInfo, a.key, b.key));
             } catch (IllegalArgumentException e) {
                 /*
                  * This happens when the __lt__ implementation violates its contract. CPython
@@ -479,6 +472,15 @@ public abstract class SortNodes {
                  * original
                  */
             }
+        }
+
+        private static int compare(RootCallTarget callTarget, Object[] arguments, PFrame.Reference callerInfo, Object a, Object b) {
+            // Callee entry overwrites the frame slot in the reused argument array.
+            PArguments.setFrameInfo(arguments, callerInfo);
+            PArguments.setArgument(arguments, 0, a);
+            PArguments.setArgument(arguments, 1, b);
+            ObjectComparatorRootNode.Result result = (ObjectComparatorRootNode.Result) callTarget.call(arguments);
+            return result.value;
         }
 
         @TruffleBoundary

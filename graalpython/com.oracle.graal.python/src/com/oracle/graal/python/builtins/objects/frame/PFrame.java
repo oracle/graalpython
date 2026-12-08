@@ -263,7 +263,7 @@ public final class PFrame extends PythonBuiltinObject {
             return true;
         }
         if ((CallerFlags.needsLocals(callerFlags) && syncsLocals()) || CallerFlags.needsLasti(callerFlags)) {
-            if (frame != null && PArguments.getCurrentFrameInfo(frame) == getRef()) {
+            if (frame != null && PArguments.getFrameInfo(frame) == getRef()) {
                 return true;
             }
             // Frames from other threads need to go through slow path
