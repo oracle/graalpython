@@ -25,9 +25,7 @@
  */
 package com.oracle.graal.python.builtins.objects.module;
 
-import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___CACHED__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___DOC__;
-import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___FILE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___LOADER__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___NAME__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___PACKAGE__;
@@ -65,8 +63,6 @@ public final class PythonModule extends PythonObject {
         setAttribute(T___PACKAGE__, PNone.NO_VALUE);
         setAttribute(T___LOADER__, PNone.NO_VALUE);
         setAttribute(T___SPEC__, PNone.NO_VALUE);
-        setAttribute(T___CACHED__, PNone.NO_VALUE);
-        setAttribute(T___FILE__, PNone.NO_VALUE);
         GetOrCreateDictNode.ensureModuleDict(this);
     }
 
@@ -82,8 +78,6 @@ public final class PythonModule extends PythonObject {
         setAttribute(T___PACKAGE__, PNone.NONE);
         setAttribute(T___LOADER__, PNone.NONE);
         setAttribute(T___SPEC__, PNone.NONE);
-        setAttribute(T___CACHED__, PNone.NO_VALUE);
-        setAttribute(T___FILE__, PNone.NO_VALUE);
         GetOrCreateDictNode.ensureModuleDict(lang, this);
     }
 

@@ -1793,6 +1793,22 @@ def test_module_dict_del_non_str_key_equal_to_str_key():
     assert "w" not in f(1)
 
 
+def test_module_dict_file_and_cached_keep_insertion_order():
+    ModuleType = type(sys)
+    m = ModuleType("m")
+    m.a = 1
+    m.__file__ = "m.py"
+    m.__cached__ = "m.pyc"
+    m.b = 2
+    assert list(vars(m)) == ["__name__", "__doc__", "__package__", "__loader__", "__spec__",
+                             "a", "__file__", "__cached__", "b"], list(vars(m))
+
+    m = ModuleType("m")
+    m.__cached__ = "m.pyc"
+    m.__file__ = "m.py"
+    assert list(vars(m))[-2:] == ["__cached__", "__file__"], list(vars(m))
+
+
 def test_hashcode_str_subclass():
     class subclass(str):
         pass
