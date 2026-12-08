@@ -1,5 +1,17 @@
+test.test_support.TestIsolated.test_bigmemtest_isolates_a_real_run @ linux-x86_64
+test.test_support.TestIsolated.test_class_outcomes @ linux-x86_64
+test.test_support.TestIsolated.test_class_subprocess_dying_after_the_tests_is_reported @ linux-x86_64
+test.test_support.TestIsolated.test_durations_forwarded_for_class @ linux-x86_64
+test.test_support.TestIsolated.test_env_passed_to_subprocess @ linux-x86_64
+test.test_support.TestIsolated.test_method_outcomes @ linux-x86_64
+test.test_support.TestIsolated.test_skip_reason_propagated @ linux-x86_64
 test.test_support.TestIsolated.test_skipped_without_subprocess_support @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestIsolated.test_subclass_bypassing_setupclass_is_reported @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_support.TestIsolated.test_subclass_of_isolated_class @ linux-x86_64
+test.test_support.TestIsolated.test_subprocess_dying_after_the_test_is_reported @ linux-x86_64
+test.test_support.TestIsolated.test_subprocess_dying_does_not_hide_the_failure @ linux-x86_64
+test.test_support.TestIsolated.test_subprocess_traceback_is_cause @ linux-x86_64
+test.test_support.TestIsolated.test_subtests_reported_individually @ linux-x86_64
 test.test_support.TestIsolated.test_timeout_reported_as_error @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSubTests.test_async @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_support.TestSubTests.test_cannot_decorate_class @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

@@ -846,7 +846,8 @@ suite = {
             "type": "dir",
             "prefix": "",
             "ignorePatterns": [
-                "[/\\\\]test[/\\\\](?!support[/\\\\])",
+                # The isolation runner imports this fixture in a fresh standalone process.
+                "[/\\\\]test[/\\\\](?!support[/\\\\]|_isolated_sample\\.py\\Z)",
                 "[/\\\\]tests[/\\\\]",
                 "[/\\\\]idle_test[/\\\\]",
             ],
