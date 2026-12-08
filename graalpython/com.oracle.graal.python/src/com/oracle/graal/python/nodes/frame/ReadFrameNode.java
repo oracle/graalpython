@@ -456,11 +456,20 @@ public abstract class ReadFrameNode extends Node {
     @TruffleBoundary
     public static StackWalkResult getFrame(Node requestingNode, PFrame.Reference startFrame, FrameInstance.FrameAccess frameAccess, FrameSelector selector, int level, int callerFlags) {
         PythonContext.setWasStackWalk();
-        return Truffle.getRuntime().iterateFrames(new FrameInstanceVisitor<>() {
+        class StackWalker implements FrameInstanceVisitor<StackWalkResult> {
             int i = startFrame != null ? -1 : 0;
             boolean first = true;
             RootNode prevRootNode;
 
+            // Delay both the startFrame match and depth counting until the reference is confirmed.
+            // Otherwise a recursive callee can match startFrame using its caller's reference and
+            // shift the result by one frame.
+            Reference pendingRef;
+            int pendingDepth;
+            StackWalkResult pendingResult;
+            RootNode pendingCalleeRoot;
+
+            @Override
             public StackWalkResult visitFrame(FrameInstance frameInstance) {
                 RootNode rootNode = ReadFrameNode.getRootNode(frameInstance);
                 Node callNode = frameInstance.getCallNode();
@@ -486,39 +495,69 @@ public abstract class ReadFrameNode extends Node {
                     prevRootNode = rootNode;
                     return null;
                 }
-                if (i < 0 && startFrame != null) {
-                    // We are still looking for the start frame
-                    Frame roFrame = ReadFrameNode.getFrame(frameInstance, FrameInstance.FrameAccess.READ_ONLY);
-                    if (PArguments.getFrameInfo(roFrame) == startFrame) {
-                        i = 0;
-                    }
-                }
-                if (i >= 0) {
-                    // We found the start frame already, or we are supposed to return the start
-                    // frame (startFrame argument was null)
-                    if (!selector.skip(pRootNode)) {
-                        if (i == level) {
-                            Frame frame = ReadFrameNode.getFrame(frameInstance, frameAccess);
-                            assert PArguments.assertIsPythonFrame(frame);
-                            assert PArguments.getFrameInfo(frame).getRootNode() == pRootNode;
-                            IndirectCallData.setCallerFlagsOnIndirectCallData(callNode, callerFlags);
-                            if (prevRootNode instanceof PRootNode prevPRootNode && prevPRootNode.setsUpCalleeContext()) {
-                                // Update the flags in the callee
-                                prevPRootNode.updateCallerFlags(callerFlags);
-                            }
-                            return new StackWalkResult(pRootNode, callNode, frame);
+                Frame readOnlyFrame = ReadFrameNode.getFrame(frameInstance, FrameAccess.READ_ONLY);
+                Reference ref = PArguments.getFrameInfo(readOnlyFrame);
+                // A RootTag listener can trigger a walk before the prolog replaces the incoming
+                // caller reference. In a recursive call, the caller and callee share a root, so
+                // the root check also accepts the incoming reference.
+                if (ref != null && ref.getRootNode() == pRootNode) {
+                    // The walk visits the callee first. If the next eligible Python frame holds
+                    // the same reference, the older frame owns it and the younger one is skipped.
+                    if (ref == pendingRef) {
+                        if (pendingResult != null) {
+                            requestFrameReference(pendingResult.rootNode(), pendingResult.callNode());
+                            pendingResult = null;
                         }
-                        i += 1;
+                    } else if (pendingRef != null) {
+                        if (pendingResult != null) {
+                            return finish();
+                        }
+                        i = pendingDepth;
+                    }
+
+                    pendingRef = ref;
+                    pendingDepth = i < 0 && ref == startFrame ? 0 : i;
+                    if (pendingDepth >= 0 && !selector.skip(pRootNode)) {
+                        if (pendingDepth == level) {
+                            // Capture the Frame while its FrameInstance is available. Lookahead
+                            // keeps the requested access mode and relies on the current runtime
+                            // keeping a read-only Frame usable across visitor callbacks.
+                            Frame frame = frameAccess == FrameAccess.READ_ONLY ? readOnlyFrame : ReadFrameNode.getFrame(frameInstance, frameAccess);
+                            assert PArguments.assertIsPythonFrame(frame);
+                            assert PArguments.getFrameInfo(frame) == ref;
+                            pendingResult = new StackWalkResult(pRootNode, callNode, frame);
+                            pendingCalleeRoot = prevRootNode;
+                            prevRootNode = pRootNode;
+                            return null;
+                        }
+                        pendingDepth++;
                     }
                 }
-                // For any Python root node we traverse we need the PFrame.Reference to be passed in
-                // call arguments next time.
-                IndirectCallData.setCallerFlagsOnIndirectCallData(callNode, CallerFlags.NEEDS_FRAME_REFERENCE);
-                pRootNode.updateCallerFlags(CallerFlags.NEEDS_FRAME_REFERENCE);
+                requestFrameReference(pRootNode, callNode);
                 prevRootNode = pRootNode;
-                return null; // if 'null' continue iterating
+                return null;
             }
-        });
+
+            StackWalkResult finish() {
+                if (pendingResult != null) {
+                    IndirectCallData.setCallerFlagsOnIndirectCallData(pendingResult.callNode(), callerFlags);
+                    if (pendingCalleeRoot instanceof PRootNode calleeRoot && calleeRoot.setsUpCalleeContext()) {
+                        calleeRoot.updateCallerFlags(callerFlags);
+                    }
+                }
+                return pendingResult;
+            }
+        }
+        StackWalker walker = new StackWalker();
+        StackWalkResult result = Truffle.getRuntime().iterateFrames(walker);
+        // The oldest candidate can reach the end of the stack without a frame to compare against.
+        return result != null ? result : walker.finish();
+    }
+
+    private static void requestFrameReference(PRootNode rootNode, Node callNode) {
+        // Request the PFrame.Reference in call arguments on subsequent calls.
+        IndirectCallData.setCallerFlagsOnIndirectCallData(callNode, CallerFlags.NEEDS_FRAME_REFERENCE);
+        rootNode.updateCallerFlags(CallerFlags.NEEDS_FRAME_REFERENCE);
     }
 
     private static RootNode getRootNode(FrameInstance frameInstance) {
