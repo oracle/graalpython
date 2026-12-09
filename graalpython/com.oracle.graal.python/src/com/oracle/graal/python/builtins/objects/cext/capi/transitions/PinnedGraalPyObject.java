@@ -46,7 +46,6 @@ import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.Nat
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.allocateLongArray;
 import static com.oracle.graal.python.builtins.objects.cext.capi.transitions.NativeImagePinningSupport.addressOfPinnedArray;
 
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.util.function.ToLongFunction;
 import java.util.logging.Level;
@@ -69,6 +68,7 @@ import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleLogger;
+import com.oracle.truffle.api.utilities.TruffleWeakReference;
 
 public class PinnedGraalPyObject implements CApiNativeStub {
 
@@ -466,7 +466,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     }
 
     Object getReferent() {
-        return managedObject instanceof WeakReference<?> weakReference ? weakReference.get() : managedObject;
+        return managedObject instanceof TruffleWeakReference<?> weakReference ? weakReference.get() : managedObject;
     }
 
     void clearReferent() {
@@ -489,7 +489,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
 
     void makeStrongReferent() {
         assert USE_PINNED_NATIVE_COMPANIONS;
-        if (managedObject instanceof WeakReference<?> weakReference) {
+        if (managedObject instanceof TruffleWeakReference<?> weakReference) {
             managedObject = weakReference.get();
         }
     }
@@ -497,7 +497,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
     void makeWeakReferent() {
         assert USE_PINNED_NATIVE_COMPANIONS;
         assert managedObject instanceof PythonAbstractObject;
-        managedObject = new WeakReference<>(managedObject);
+        managedObject = new TruffleWeakReference<>(managedObject);
     }
 
     long toTaggedPointer(CApiContext context) {
@@ -524,8 +524,8 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, wrapper instanceof PythonAbstractObject)) {
             return (PythonAbstractObject) wrapper;
         }
-        assert wrapper instanceof WeakReference<?>;
-        return (PythonAbstractObject) ((WeakReference<?>) wrapper).get();
+        assert wrapper instanceof TruffleWeakReference<?>;
+        return (PythonAbstractObject) ((TruffleWeakReference<?>) wrapper).get();
     }
 
     @TruffleBoundary
