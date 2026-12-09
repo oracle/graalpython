@@ -2461,7 +2461,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         rewriteOn = {UnexpectedResultException.class, InvalidAssumptionException.class}, limit = "3")
         static int doTypeInt(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached(value = "getManagedClassOrNull(receiver)", weak = true) PythonManagedClass cachedReceiver,
                         @Cached("cachedReceiver.getShape()") Shape cachedShape,
                         @Cached("loadCacheableTypeAttr(cachedReceiver, key)") Object result,
                         @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws UnexpectedResultException, InvalidAssumptionException {
@@ -2481,7 +2481,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         rewriteOn = InvalidAssumptionException.class, replaces = "doTypeInt", limit = "3")
         static Object doType(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached(value = "getManagedClassOrNull(receiver)", weak = true) PythonManagedClass cachedReceiver,
                         @Cached("cachedReceiver.getShape()") Shape cachedShape,
                         @Cached("loadCacheableTypeAttr(cachedReceiver, key)") Object result,
                         @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws InvalidAssumptionException {
@@ -2526,7 +2526,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         limit = "3", excludeForUncached = true, rewriteOn = InvalidAssumptionException.class)
         static Object doTypeMutableNonDescriptor(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
-                        @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
+                        @Cached(value = "getManagedClassOrNull(receiver)", weak = true) PythonManagedClass cachedReceiver,
                         @Cached("cachedReceiver.getShape()") Shape cachedShape,
                         @Cached("loadCacheableTypeAttr(cachedReceiver, key, true)") Object result,
                         @Cached(value = "getValueClass(result)", weak = true) Object valueClass,
