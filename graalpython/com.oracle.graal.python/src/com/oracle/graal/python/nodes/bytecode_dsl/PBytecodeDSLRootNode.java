@@ -2388,7 +2388,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return loadCacheableTypeAttr(object, key, false);
         }
 
-        // Load type attribute that is not a descriptor, and it is guaranteed that it won't become one, because it is immutable.
+        // Mutable value classes are accepted only by the specialization that checks their identity and stability.
         static Object loadCacheableTypeAttr(PythonManagedClass object, TruffleString key, boolean allowMutableValueClass) {
             assert object.checkDictFlags();
             // Dunder attributes may be descriptors on the metaclass, which take precedence over the type dictionary.
@@ -2409,18 +2409,24 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                 return PNone.NO_VALUE;
             }
             Object valueKlass = GetClassNode.executeUncached(value);
-            if (valueKlass instanceof PythonBuiltinClassType valueType) {
-                // Note: this covers primitives and TruffleString
-                if (valueType.getSlots().tp_descr_get() == null) {
-                    return value;
-                }
+            if (isImmutableNonDescriptor(valueKlass)) {
+                return value;
             }
-            if (allowMutableValueClass && valueKlass instanceof PythonClass pyClass) {
-                if (pyClass.getTpSlots().tp_descr_get() == null) {
-                    return value;
-                }
+            if (allowMutableValueClass && isMutableNonDescriptor(valueKlass)) {
+                return value;
             }
             return PNone.NO_VALUE;
+        }
+
+        static boolean isImmutableNonDescriptor(Object klass) {
+            // An exact module can change its class even though its builtin type is immutable.
+            return klass instanceof PythonBuiltinClassType type &&
+                            type != PythonBuiltinClassType.PythonModule && type.getSlots().tp_descr_get() == null;
+        }
+
+        static boolean isMutableNonDescriptor(Object klass) {
+            return klass == PythonBuiltinClassType.PythonModule ||
+                            klass instanceof PythonClass pyClass && pyClass.getTpSlots().tp_descr_get() == null;
         }
 
         @Idempotent
@@ -2499,29 +2505,35 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return result;
         }
 
-        public static Assumption getTypeStableAssumptionForValue(Object descrValue) {
-            Object klass = GetClassNode.executeUncached(descrValue);
-            if (klass instanceof PythonBuiltinClassType) {
-                return null;
-            } else if (klass instanceof PythonClass pyClass) {
-                return pyClass.getTypeStableAssumption();
-            }
-            throw CompilerDirectives.shouldNotReachHere();
+        static Object getValueClass(Object value) {
+            return GetClassNode.executeUncached(value);
+        }
+
+        @NonIdempotent
+        static boolean isSameValueClass(Object currentValueClass, Object cachedValueClass) {
+            return currentValueClass == cachedValueClass;
+        }
+
+        static Assumption getValueTypeStableAssumption(Object klass) {
+            return klass instanceof PythonClass pyClass ? pyClass.getTypeStableAssumption() : null;
         }
 
         @ForceQuickening
         @Specialization(guards = {
                         "isSingleContext()", "cachedReceiver != null", "!isNoValue(result)", //
                         "!hasMaterializedDict(cachedShape)", "isBuiltinTypeType(cachedShape)", //
-                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)"}, //
+                        /* dynamic checks: */ "isSameObject(receiver, cachedReceiver)", "isSameValueClass(currentValueClass, valueClass)"}, //
                         limit = "3", excludeForUncached = true, rewriteOn = InvalidAssumptionException.class)
         static Object doTypeMutableNonDescriptor(@SuppressWarnings("unused") VirtualFrame frame, TruffleString key, Object receiver,
                         @Bind Node inliningTarget,
                         @Cached("getManagedClassOrNull(receiver)") PythonManagedClass cachedReceiver,
                         @Cached("cachedReceiver.getShape()") Shape cachedShape,
                         @Cached("loadCacheableTypeAttr(cachedReceiver, key, true)") Object result,
-                        @Cached("getTypeStableAssumptionForValue(result)") Assumption valueTypeStableAssumption,
-                        @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption) throws InvalidAssumptionException {
+                        @Cached(value = "getValueClass(result)", weak = true) Object valueClass,
+                        @Cached("getValueTypeStableAssumption(valueClass)") Assumption valueTypeStableAssumption,
+                        @Cached("getTypeStableAssumptionForReceiver(cachedReceiver)") Assumption typeStableAssumption,
+                        @SuppressWarnings("unused") @Cached GetClassNode getClassNode,
+                        @Bind("getClassNode.execute(inliningTarget, result)") Object currentValueClass) throws InvalidAssumptionException {
             assert !shouldInternConstant(key) || isInterned(key);
             checkAssumption(typeStableAssumption);
             checkAssumption(valueTypeStableAssumption);

@@ -165,6 +165,10 @@ if sys.implementation.name == "graalpy" and not __graalpython__.is_forced_uncach
         class Value:
             pass
 
+        class Descriptor(Value):
+            def __get__(self, instance, owner):
+                return owner
+
         value = Value()
 
         class Q:
@@ -176,6 +180,31 @@ if sys.implementation.name == "graalpy" and not __graalpython__.is_forced_uncach
         for i in range(5):
             assert tester(Q) is value
         assert_contains_bytecode(tester, "GetAttribute$TypeMutableNonDescriptor")
+
+        value.__class__ = Descriptor
+        assert tester(Q) is Q
+
+
+    @skipUnlessSingleContext
+    def test_get_attr_quickening_module_after_class_assignment():
+        class DescriptorModule(types.ModuleType):
+            def __get__(self, instance, owner):
+                return owner
+
+        module = types.ModuleType("payload")
+
+        class K:
+            attr = module
+
+        def read(cls):
+            return cls.attr
+
+        for _ in range(5):
+            assert read(K) is module
+        assert_contains_bytecode(read, "GetAttribute$TypeMutableNonDescriptor")
+
+        module.__class__ = DescriptorModule
+        assert read(K) is K
 
 
     def test_get_method_str_quickening():
