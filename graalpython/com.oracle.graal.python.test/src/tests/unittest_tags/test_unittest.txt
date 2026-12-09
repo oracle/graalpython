@@ -198,6 +198,7 @@ test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromModule__no_Test
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromModule__no_TestCase_tests @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromModule__not_a_module @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromModule__pattern @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromModule__skip_abc_TestCase @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromName__callable__TestCase_instance @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromName__callable__TestCase_instance_ProperSuiteClass @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromName__callable__TestSuite @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -236,6 +237,7 @@ test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__relative
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__relative_malformed_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__relative_not_a_module @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__relative_testmethod @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__testmethod_in_abc_TestCase @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__unknown_attr_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__unknown_module_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromNames__unknown_name_relative_1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -245,6 +247,7 @@ test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__TestS
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__default_method_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__from_FunctionTestCase @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__from_TestCase @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__from_abc_TestCase @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_loadTestsFromTestCase__no_matches @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_partial_functions @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.test_loader.Test_TestLoader.test_sortTestMethodsUsing__None @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -772,6 +775,7 @@ test.test_unittest.testmock.testmock.MockTest.test_mock_does_not_raise_on_repeat
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_after_eof @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_alter_readline @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_dunder_iter_issue @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_unittest.testmock.testmock.MockTest.test_mock_open_exit_with_contextlib_exit_stack @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_next_with_readline_with_return_value @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_reuse_issue_21750 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_unittest.testmock.testmock.MockTest.test_mock_open_using_next @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

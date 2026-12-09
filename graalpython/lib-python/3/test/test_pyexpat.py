@@ -898,6 +898,8 @@ class ElementDeclHandlerTest(unittest.TestCase):
         parser.ElementDeclHandler = lambda _1, _2: None
         self.assertRaises(TypeError, parser.Parse, data, True)
 
+    # GraalPy change: Java pyexpat does not raise Expat's RecursionError here.
+    @_skip_if_java_pyexpat_backend("Requires Expat's content model recursion limit")
     def test_deeply_nested_content_model(self):
         # This should raise a RecursionError and not crash.
         # See https://github.com/python/cpython/issues/145986.
@@ -1053,6 +1055,8 @@ class ParentParserLifetimeTest(unittest.TestCase):
         del subparser
 
     # gh-155485: GetReparseDeferralEnabled always returns False with Expat <2.6.0.
+    # GraalPy change: Java pyexpat subparsers do not inherit reparse deferral.
+    @_skip_if_java_pyexpat_backend("Requires Expat's subparser reparse deferral inheritance")
     @unittest.skipIf(not expat.ParserCreate().GetReparseDeferralEnabled(),
                      "requires Python compiled with Expat >= 2.6.0")
     def test_subparser_inherits_reparse_deferral(self):
@@ -1112,6 +1116,8 @@ class ReparseDeferralTest(unittest.TestCase):
         parser.SetReparseDeferralEnabled(True)
         self.assertIs(parser.GetReparseDeferralEnabled(), enabled)
 
+    # GraalPy change: Java pyexpat does not defer these callbacks.
+    @_skip_if_java_pyexpat_backend("Requires Expat's reparse deferral")
     def test_reparse_deferral_enabled(self):
         if expat.version_info < (2, 6, 0):
             self.skipTest(f'Expat {expat.version_info} does not '

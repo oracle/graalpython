@@ -133,6 +133,11 @@ SOFTWARE.
         <version>${graalvm.version}</version>
       </dependency>
       <dependency>
+        <groupId>org.graalvm.sdk</groupId>
+        <artifactId>word</artifactId>
+        <version>${graalvm.version}</version>
+      </dependency>
+      <dependency>
         <groupId>org.graalvm.shadowed</groupId>
         <artifactId>xz</artifactId>
         <version>${graalvm.version}</version>

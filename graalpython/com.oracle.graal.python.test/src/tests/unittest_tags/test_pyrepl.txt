@@ -21,6 +21,7 @@ test.test_pyrepl.test_input.KeymapTranslatorTests.test_push_multiple_keys @ win3
 test.test_pyrepl.test_input.KeymapTranslatorTests.test_push_single_key @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_input.KeymapTranslatorTests.test_push_transition_key @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_input.KeymapTranslatorTests.test_push_transition_key_interrupted @ win32-AMD64,win32-AMD64-github
+test.test_pyrepl.test_interact.TestMoreLines.test_compile_error_single_line @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestMoreLines.test_empty_line @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestMoreLines.test_incomplete_statement @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestMoreLines.test_invalid_syntax_single_line @ win32-AMD64,win32-AMD64-github
@@ -38,6 +39,7 @@ test.test_pyrepl.test_interact.TestSimpleInteract.test_multiple_statements @ win
 test.test_pyrepl.test_interact.TestSimpleInteract.test_multiple_statements_fail_early @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestSimpleInteract.test_multiple_statements_output @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestSimpleInteract.test_no_active_future @ win32-AMD64,win32-AMD64-github
+test.test_pyrepl.test_interact.TestSimpleInteract.test_runsource_compile_error @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestSimpleInteract.test_runsource_compiles_and_runs_code @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestSimpleInteract.test_runsource_returns_false_for_failed_compilation @ win32-AMD64,win32-AMD64-github
 test.test_pyrepl.test_interact.TestSimpleInteract.test_runsource_returns_false_for_successful_compilation @ win32-AMD64,win32-AMD64-github

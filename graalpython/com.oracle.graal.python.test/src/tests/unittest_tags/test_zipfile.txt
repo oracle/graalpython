@@ -57,6 +57,7 @@ test.test_zipfile._path.test_path.TestPath.test_traverse_truediv @ darwin-arm64,
 test.test_zipfile._path.test_path.TestPath.test_unsupported_names @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.Bzip2BadCrcTests.test_read_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.Bzip2BadCrcTests.test_testzip_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_zipfile.test_core.Bzip2BoundedDecompressTests.test_read1_output_is_bounded @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.Bzip2TestZip64InSmallFiles.test_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.Bzip2TestZip64InSmallFiles.test_too_many_files @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.Bzip2TestZip64InSmallFiles.test_too_many_files_append @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -99,6 +100,7 @@ test.test_zipfile.test_core.DecryptionTests.test_seek_tell @ darwin-arm64,linux-
 test.test_zipfile.test_core.DecryptionTests.test_unicode_password @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.DeflateBadCrcTests.test_read_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.DeflateBadCrcTests.test_testzip_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_zipfile.test_core.DeflateBoundedDecompressTests.test_read1_output_is_bounded @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.DeflateTestZip64InSmallFiles.test_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.DeflateTestZip64InSmallFiles.test_too_many_files @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.DeflateTestZip64InSmallFiles.test_too_many_files_append @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -151,6 +153,7 @@ test.test_zipfile.test_core.ExtractTests.test_extract_with_target_pathlike @ dar
 test.test_zipfile.test_core.ExtractTests.test_sanitize_windows_name @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.LzmaBadCrcTests.test_read_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaBadCrcTests.test_testzip_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_zipfile.test_core.LzmaBoundedDecompressTests.test_read1_output_is_bounded @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaTestZip64InSmallFiles.test_basic @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaTestZip64InSmallFiles.test_too_many_files @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaTestZip64InSmallFiles.test_too_many_files_append @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
@@ -181,6 +184,7 @@ test.test_zipfile.test_core.LzmaWriterTests.test_close_after_close @ darwin-arm6
 test.test_zipfile.test_core.LzmaWriterTests.test_issue44439 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaWriterTests.test_write_after_close @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_zipfile.test_core.LzmaWriterTests.test_zipwritefile_attrs @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_zipfile.test_core.MonkeypatchedDecompressorTests.test_roundtrip_monkeypatched_decompressor @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.OtherTests.test_bad_compression_mode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.OtherTests.test_bad_constructor_mode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.OtherTests.test_bad_open_mode @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -256,6 +260,7 @@ test.test_zipfile.test_core.PyZipFileTests.test_write_python_package @ darwin-ar
 test.test_zipfile.test_core.PyZipFileTests.test_write_with_optimization @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.StoredBadCrcTests.test_read_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.StoredBadCrcTests.test_testzip_with_bad_crc @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
+test.test_zipfile.test_core.StoredBoundedDecompressTests.test_read1_output_is_bounded @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.StoredTestZip64InSmallFiles.test_absolute_arcnames @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.StoredTestZip64InSmallFiles.test_append @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_zipfile.test_core.StoredTestZip64InSmallFiles.test_bad_zip64_end_of_central_dir @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github

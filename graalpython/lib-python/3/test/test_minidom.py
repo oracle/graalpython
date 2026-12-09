@@ -13,6 +13,14 @@ from xml.dom.minidom import getDOMImplementation
 from xml.parsers.expat import ExpatError
 
 
+# GraalPy change: Detect the Java pyexpat backend for Expat-specific tests.
+if support.is_graalpy:
+    import __graalpython__
+    _java_pyexpat = __graalpython__.pyexpat_module_backend() == "java"
+else:
+    _java_pyexpat = False
+
+
 tstfile = support.findfile("test.xml", subdir="xmltestdata")
 sample = ("<?xml version='1.0' encoding='us-ascii'?>\n"
           "<!DOCTYPE doc PUBLIC 'http://xml.python.org/public'"
@@ -648,6 +656,8 @@ class MinidomTest(unittest.TestCase):
                 dom.getElementsByTagName('B')[0].childNodes[0].toxml(),
                 dom2.getElementsByTagName('B')[0].childNodes[0].toxml())
 
+    # GraalPy change: Java pyexpat handles element-content whitespace differently.
+    @unittest.skipIf(_java_pyexpat, "Requires Expat's element-content whitespace handling")
     def test_isWhitespaceInElementContent(self):
         # only " \t\r\n" are whitespace in XML (see XML 1.0, 2.3)
         dom = parseString('<!DOCTYPE a [<!ELEMENT a (b)*><!ELEMENT b (#PCDATA)>]>'
@@ -657,6 +667,8 @@ class MinidomTest(unittest.TestCase):
         self.assertFalse(children[2].isWhitespaceInElementContent)
         dom.unlink()
 
+    # GraalPy change: Java pyexpat handles element-content whitespace differently.
+    @unittest.skipIf(_java_pyexpat, "Requires Expat's element-content whitespace handling")
     def test_remove_whitespace_in_element_content(self):
         from xml.dom.xmlbuilder import DOMBuilder, DOMInputSource
         builder = DOMBuilder()

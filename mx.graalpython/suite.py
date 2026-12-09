@@ -53,7 +53,7 @@ suite = {
             },
             {
                 "name": "tools",
-                "version": "8cf8255d4ce035d4665dd9528a6dc59aea70902b",
+                "version": "18e65fb8eeb1348d180a9f7638c3c6e45c9557f4",
                 "subdir": True,
                 "urls": [
                     {"url": "https://github.com/oracle/graal", "kind": "git"},
@@ -61,7 +61,7 @@ suite = {
             },
             {
                 "name": "regex",
-                "version": "8cf8255d4ce035d4665dd9528a6dc59aea70902b",
+                "version": "18e65fb8eeb1348d180a9f7638c3c6e45c9557f4",
                 "subdir": True,
                 "urls": [
                     {"url": "https://github.com/oracle/graal", "kind": "git"},
@@ -846,7 +846,8 @@ suite = {
             "type": "dir",
             "prefix": "",
             "ignorePatterns": [
-                "[/\\\\]test[/\\\\](?!support[/\\\\])",
+                # The isolation runner imports this fixture in a fresh standalone process.
+                "[/\\\\]test[/\\\\](?!support[/\\\\]|_isolated_sample\\.py\\Z)",
                 "[/\\\\]tests[/\\\\]",
                 "[/\\\\]idle_test[/\\\\]",
             ],

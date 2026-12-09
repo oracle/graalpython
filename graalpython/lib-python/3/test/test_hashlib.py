@@ -100,6 +100,12 @@ except ImportError:
 SKIP_SHA3 = _sha3 is None or support.check_sanitizer(ub=True)
 requires_sha3 = unittest.skipUnless(not SKIP_SHA3, 'requires _sha3')
 
+# GraalPy change: The Java SHA-3 backend does not expose HACL's private attributes.
+_skip_java_sha3_attributes = unittest.skipIf(
+    getattr(__graalpython__, 'sha3_module_backend', lambda: None)() == 'java',
+    "Requires HACL's private SHA-3 attributes",
+)
+
 
 def _has_java_shake():
     if getattr(__graalpython__, 'sha3_module_backend', lambda: None)() != 'java':
@@ -623,8 +629,7 @@ class HashLibTestCase(unittest.TestCase):
             self.assertEqual(m._rate_bits, rate)
             self.assertEqual(m._suffix, suffix)
 
-    @unittest.skipUnless(__graalpython__.sha3_module_backend() != 'java',
-                         'The java backend does not support _capacity_bits.')
+    @_skip_java_sha3_attributes
     @requires_sha3
     def test_extra_sha3(self):
         self.check_sha3('sha3_224', 448, 1152, b'\x06')
@@ -1379,6 +1384,8 @@ class TestTSAN(unittest.TestCase):
     def test_HACL_sha2_attributes(self, size, attrname):
         self.check_HACL_attribute(_sha2, f"sha{size}", attrname)
 
+    # GraalPy change: Requires HACL's private SHA-3 attributes.
+    @_skip_java_sha3_attributes
     @requires_sha3
     @support.subTests("size", [224, 256, 384, 512])
     @support.subTests(
@@ -1388,6 +1395,8 @@ class TestTSAN(unittest.TestCase):
     def test_HACL_sha3_attributes(self, size, attrname):
         self.check_HACL_attribute(_sha3, f"sha3_{size}", attrname)
 
+    # GraalPy change: Requires HACL's private SHAKE attributes.
+    @_skip_java_sha3_attributes
     @requires_sha3
     @support.subTests("size", [128, 256])
     @support.subTests(

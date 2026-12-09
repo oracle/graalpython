@@ -33,9 +33,9 @@ Main implementation tree: Java (Truffle interpreter), C (CPython C-API compatibi
             - Executed with `mx graalpytest test_file_name`
             - New test should normally be added here, unless they need to be in Java
     - CPython tests, also called tagged tests
-        - Tests copied from upstream CPython in `lib-python/3/tests`. Should not be modified unless specifically
-          requested. If modified, modifications should be marked with a `# GraalPy change` comment above the changed
-          part.
+        - Tests copied from upstream CPython in `lib-python/3/test/`
+        - Limit edits to specifically requested changes and targeted skips for confirmed Java-backend limitations
+        - Mark edits with a `# GraalPy change` comment above the changed part
         - Executed with `mx graalpytest --tagged test_file_name`
         - Uses a "tagging" system where only a subset of tests specified in tag files is normally executed. The `--all`
           flag makes it ignore the tags and execute all tests.

@@ -32,6 +32,11 @@ mx python-update-import --rota
 
 5. Let that skill handle Graal Bot tasks, start or verify gates, watch gates, and fix or report failures.
 
+## Java-backend failures in tagged CPython tests
+- Identify the Java module backend involved in the failure and verify that the affected test passes with the corresponding native backend.
+- For a confirmed Java-backend limitation, add a backend-conditional `unittest` skip in the vendored CPython test source. Reuse an existing backend check where possible and skip only the affected methods or parameter cases. Follow the [CPython test conventions](../../../graalpython/AGENTS.md#testing).
+- Keep the generated test tags and leave `!test.name` exclusions out of the tag files for these failures so native runs retain coverage.
+
 ## Guardrails
 - Use `mx python-update-import --rota`; do not manually reconstruct the standard ROTA sequence unless the command fails and the failure requires targeted recovery.
 - Preserve the automated commit structure unless there is a concrete reason to amend it.
