@@ -54,6 +54,7 @@ import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.util.ArrayBuilder;
 import com.oracle.truffle.api.bytecode.OperationProxy;
+import com.oracle.truffle.api.bytecode.StoreBytecodeIndex;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Shared;
@@ -77,13 +78,14 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
  * will reside in the outermost "final" exception group.
  */
 @ImportStatic(PGuards.class)
-@OperationProxy.Proxyable(storeBytecodeIndex = true)
+@OperationProxy.Proxyable(storeBytecodeIndex = false)
 @GenerateInline(false)
 public abstract class HandleExceptionsInHandlerNode extends Node {
     public abstract Object execute(Frame frame, Object exception, Object exceptionsAcc, Object context, Object clause);
 
     public static final TruffleString T_DERIVE = tsLiteral("derive");
 
+    @StoreBytecodeIndex
     @Specialization
     public static Object addToAcc(
                     VirtualFrame frame,
@@ -196,6 +198,7 @@ public abstract class HandleExceptionsInHandlerNode extends Node {
         return PNone.NONE;
     }
 
+    @StoreBytecodeIndex
     @Specialization(guards = {"isNone(exceptionsAcc)", "!containsPBaseExceptionGroup(exception)"})
     public static Object makePythonSingle(VirtualFrame frame,
                     PException exception,

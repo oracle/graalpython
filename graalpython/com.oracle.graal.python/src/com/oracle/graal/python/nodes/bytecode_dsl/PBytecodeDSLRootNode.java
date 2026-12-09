@@ -283,6 +283,7 @@ import com.oracle.graal.python.runtime.sequence.storage.BoolSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.DoubleSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.IntSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.LongSequenceStorage;
+import com.oracle.graal.python.runtime.sequence.storage.NativeObjectSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.ObjectSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
 import com.oracle.graal.python.util.ArrayBuilder;
@@ -367,6 +368,8 @@ import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
                 enableTagInstrumentation = true, //
                 boxingEliminationTypes = {int.class}, //
                 tagTreeNodeLibrary = PTagTreeNodeExports.class, //
+                // Exception dispatch stores the throwing BCI before invoking exception hooks.
+                // Operations only need an eager store if their live location can be observed.
                 storeBytecodeIndexInFrame = true, //
                 defaultUncachedThreshold = "4", //
                 enableUncachedInterpreter = true, //
@@ -1130,7 +1133,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Instrumentation(storeBytecodeIndex = true)
+    @Instrumentation(storeBytecodeIndex = false)
     public static final class InstrumentCallable {
         @Specialization
         public static Object perform(VirtualFrame frame, Object callable,
@@ -1472,7 +1475,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         return assumption;
     }
 
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     public static final class ArrayIndex {
         @Specialization
@@ -1481,10 +1484,20 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation
+    private static void storeBciForNativeException(PException exception, VirtualFrame frame, BytecodeNode bytecode, int bci) {
+        // Exposing or reraising a native exception can materialize its traceback immediately.
+        if (!(exception.getUnreifiedException() instanceof PBaseException)) {
+            bytecode.setBytecodeIndex(frame, bci);
+        }
+    }
+
+    @Operation(storeBytecodeIndex = false)
     public static final class UnwrapException {
         @Specialization
-        public static Object doPException(PException ex) {
+        public static Object doPException(VirtualFrame frame, PException ex,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci) {
+            storeBciForNativeException(ex, frame, bytecode, bci);
             return ex.getEscapedException();
         }
 
@@ -1592,7 +1605,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * fixed-length sequence of elements to these operands (e.g., to instantiate a constant tuple)
      * we need to first collect the values into an Object[].
      */
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class CollectToObjectArray {
         @Specialization
         public static Object[] perform(@Variadic Object[] values) {
@@ -1839,7 +1852,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = TruffleString.class, name = "name")
     @ConstantOperand(type = TruffleString.class, name = "qualifiedName")
     @ConstantOperand(type = int.class)
@@ -2075,7 +2088,8 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
              * on the ordinary super constructor path. The fast path only accepts cases that can be
              * validated without executing Python code.
              */
-            if (type == null || object == null || object instanceof PNone || isForeignObjectNode.execute(inliningTarget, object) || !isTypeNode.execute(inliningTarget, type)) {
+            if (type == null || object == null || object instanceof PNone || PGuards.isNativeObject(type) || PGuards.isNativeObject(object) ||
+                            isForeignObjectNode.execute(inliningTarget, object) || !isTypeNode.execute(inliningTarget, type)) {
                 throw FastPathBailoutException.INSTANCE;
             }
             if (!isTypeNode.execute(inliningTarget, object) || !isSubtypeNode.execute(object, type)) {
@@ -2400,6 +2414,9 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (value instanceof PBuiltinFunction || value instanceof PFunction) {
                 assert !PythonOptions.detailedAssertionsEnabled() || CallSlotDescrGet.executeUncached(GetObjectSlotsNode.executeUncached(value).tp_descr_get(), value, PNone.NO_VALUE, object) == value;
                 return value;
+            }
+            if (PGuards.isNativeObject(value) || PGuards.isForeignObject(value)) {
+                return PNone.NO_VALUE;
             }
             Object valueKlass = GetClassNode.executeUncached(value);
             if (valueKlass instanceof PythonBuiltinClassType valueType) {
@@ -2794,11 +2811,12 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         @ForceQuickening
-        @StoreBytecodeIndex
         @Specialization(guards = {"getter != null", "receiver.getShape() == cachedShape"}, //
                         rewriteOn = InvalidAssumptionException.class, limit = "3", excludeForUncached = true)
-        static Object doTupleGetter(TruffleString key, PTuple receiver,
+        static Object doTupleGetter(VirtualFrame localFrame, TruffleString key, PTuple receiver,
                         @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached("receiver.getShape()") Shape cachedShape,
                         @Cached("getTupleGetter(cachedShape, key)") PTupleGetter getter,
                         @Cached("getter.getIndex()") int index,
@@ -2806,7 +2824,9 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         @Cached SequenceStorageSqItemNode sqItemNode) throws InvalidAssumptionException {
             assert !shouldInternConstant(key) || isInterned(key);
             checkAssumption(typeStableAssumption);
-            return sqItemNode.execute(inliningTarget, receiver.getSequenceStorage(), index, ErrorMessages.TUPLE_OUT_OF_BOUNDS);
+            SequenceStorage storage = receiver.getSequenceStorage();
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
+            return sqItemNode.execute(inliningTarget, storage, index, ErrorMessages.TUPLE_OUT_OF_BOUNDS);
         }
 
         static Object getCachedObjectOrModuleAttribute(Shape shape, TruffleString key) {
@@ -2917,7 +2937,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = TruffleString.class)
     @ImportStatic({PGuards.class, GetAttribute.class})
     public static final class SetAttribute {
@@ -2953,6 +2973,9 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             // that's not writeable (e.g., instance attribute and a method of the same name). This is only
             // valid, because we invalidate the type-stable assumption on any write and not just write of a new
             // attribute and the `descr` has builtin type, whose slots cannot be modified to gain tp_descr_set
+            if (PGuards.isNativeObject(descr) || PGuards.isForeignObject(descr)) {
+                return false;
+            }
             Object descrClass = GetClassNode.executeUncached(descr);
             return descrClass instanceof PythonBuiltinClassType descrType && descrType.getSlots().tp_descr_set() == null;
         }
@@ -2978,6 +3001,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             putNode.execute(receiver, key, value);
         }
 
+        @StoreBytecodeIndex
         @Specialization(replaces = "doInstanceValue")
         public static void doIt(VirtualFrame frame,
                         TruffleString key,
@@ -3290,7 +3314,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = false)
+    @Operation(storeBytecodeIndex = true)
     public static final class MappingToKeywords {
         @Specialization
         public static PKeyword[] perform(Object sourceCollection,
@@ -3360,7 +3384,14 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    private static void storeBciForNativeObjectRead(SequenceStorage storage, VirtualFrame frame, BytecodeNode bytecode, int bci) {
+        // Wrapping a native object can drain the reference queue and run a native finalizer.
+        if (storage instanceof NativeObjectSequenceStorage) {
+            bytecode.setBytecodeIndex(frame, bci);
+        }
+    }
+
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = LocalAccessor.class)
     @ConstantOperand(type = LocalAccessor.class)
     @ImportStatic({PGuards.class})
@@ -3400,6 +3431,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         public static void doUnpackSequence(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PSequence sequence,
                         @Bind Node inliningTarget,
                         @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
@@ -3408,12 +3440,14 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (len != 2) {
                 throw UnpackToLocals.raiseError(inliningTarget, raiseNode, len, 2);
             }
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
             Object value1 = getItemNode.execute(inliningTarget, storage, 0);
             Object value2 = getItemNode.execute(inliningTarget, storage, 1);
             target1.setObject(bytecode, localFrame, value1);
             target2.setObject(bytecode, localFrame, value2);
         }
 
+        @StoreBytecodeIndex
         @Specialization
         @InliningCutoff
         public static void doUnpackIterable(VirtualFrame virtualFrame, LocalAccessor target1, LocalAccessor target2, Object collection,
@@ -3515,7 +3549,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * This operation is used to implement destructing assignment where the rhs should be fully
      * evaluated and unpacked into temporary variables and then assigned to the targets.
      */
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = LocalRangeAccessor.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackToLocals {
@@ -3566,6 +3600,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         public static void doUnpackSequence(VirtualFrame localFrame, LocalRangeAccessor results, PSequence sequence,
                         @Bind Node inliningTarget,
                         @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
@@ -3577,6 +3612,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (len != count) {
                 throw raiseError(inliningTarget, raiseNode, len, count);
             }
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
 
             for (int i = 0; i < count; i++) {
                 results.setObject(bytecode, localFrame, i, getItemNode.execute(inliningTarget, storage, i));
@@ -3592,6 +3628,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             }
         }
 
+        @StoreBytecodeIndex
         @Specialization
         @InliningCutoff
         public static void doUnpackIterable(VirtualFrame virtualFrame, LocalRangeAccessor results, Object collection,
@@ -3661,7 +3698,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     @ConstantOperand(type = LocalRangeAccessor.class)
     @ImportStatic({PGuards.class})
@@ -3676,6 +3713,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         @Exclusive @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode,
                         @Bind PBytecodeDSLRootNode rootNode,
                         @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             int resultsLength = results.getLength();
@@ -3689,6 +3727,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (starLen < 0) {
                 throw raiseNode.raise(inliningTarget, ValueError, ErrorMessages.NOT_ENOUGH_VALUES_TO_UNPACK_EX, countBefore + countAfter, len);
             }
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
 
             copyToLocalsFromSequence(storage, 0, 0, countBefore, results, localFrame, inliningTarget, bytecode, getItemNode);
             PList starList = PFactory.createList(rootNode.getLanguage(), getItemSliceNode.execute(storage, countBefore, countBefore + starLen, 1, starLen));
@@ -3696,6 +3735,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             copyToLocalsFromSequence(storage, starIndex + 1, len - countAfter, countAfter, results, localFrame, inliningTarget, bytecode, getItemNode);
         }
 
+        @StoreBytecodeIndex
         @Specialization
         @InliningCutoff
         public static void doUnpackIterable(VirtualFrame frame,
@@ -4107,12 +4147,14 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     public static final class Reraise {
         @Specialization
-        public static void doPException(PException ex,
+        public static void doPException(VirtualFrame frame, PException ex,
                         @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Bind PBytecodeDSLRootNode root) {
+            storeBciForNativeException(ex, frame, bytecode, bci);
             PException pe = ex.getExceptionForReraise(bytecode, !root.isInternal());
             pe.dontTraceOnReraise();
             throw pe;
@@ -4128,7 +4170,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * Throw is used internally for our try-catch-finally implementation when we need to throw an
      * exception and catch it elsewhere. We don't need to do any of the work done by RaiseNode.
      */
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class Throw {
         @Specialization
         public static void doAbstractTruffleException(AbstractTruffleException ex) {
@@ -4136,7 +4178,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class GetCurrentException {
         @Specialization
         public static AbstractTruffleException doPException(VirtualFrame frame) {
@@ -4144,7 +4186,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class SetCurrentException {
         @Specialization
         public static void doPException(VirtualFrame frame, Object ex) {
@@ -4181,7 +4223,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     public static final class AssertFailed {
         @Specialization
         @InliningCutoff
@@ -4195,7 +4237,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     public static final class LoadCell {
         @Specialization
@@ -4259,7 +4301,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class LoadSpecialArgument {
         @Specialization
         public static Object doLoadCell(VirtualFrame frame) {
@@ -4267,7 +4309,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class StoreCell {
         @Specialization
         public static void doStoreCell(PCell cell, Object value) {
@@ -4289,7 +4331,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     public static final class ClearCell {
         @Specialization
@@ -4351,7 +4393,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @Variadic
     @ImportStatic({PGuards.class})
     public static final class UnpackStarredVariadic {
@@ -4360,12 +4402,16 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         @Specialization(guards = "isListOrTuple(seq, inliningTarget, isListProfile)", limit = "1")
-        static Object[] fromListOrTuple(PSequence seq,
+        static Object[] fromListOrTuple(VirtualFrame localFrame, PSequence seq,
                         @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @SuppressWarnings("unused") @Cached InlinedConditionProfile isListProfile,
                         @Exclusive @Cached SequenceNodes.GetPSequenceStorageNode getStorage,
                         @Exclusive @Cached SequenceStorageNodes.ToArrayNode toArrayNode) {
-            return toArrayNode.execute(inliningTarget, getStorage.execute(inliningTarget, seq));
+            SequenceStorage storage = getStorage.execute(inliningTarget, seq);
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
+            return toArrayNode.execute(inliningTarget, storage);
         }
 
         @Specialization(guards = "isNoValue(none)")
@@ -4373,6 +4419,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return PythonUtils.EMPTY_OBJECT_ARRAY;
         }
 
+        @StoreBytecodeIndex
         @Fallback
         @InliningCutoff
         public static Object[] doUnpackIterable(VirtualFrame virtualFrame, Object collection,
@@ -4402,13 +4449,15 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackSequence {
         @Specialization(guards = "isBuiltinSequence(sequence)")
         public static Object[] doUnpackSequence(VirtualFrame localFrame, int count, PSequence sequence,
                         @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
@@ -4418,6 +4467,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (len != count) {
                 throw raiseError(inliningTarget, raiseNode, len, count);
             }
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
             Object[] result = new Object[len];
             for (int i = 0; i < count; i++) {
                 result[i] = getItemNode.execute(inliningTarget, storage, i);
@@ -4434,6 +4484,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             }
         }
 
+        @StoreBytecodeIndex
         @Specialization
         @InliningCutoff
         public static Object[] doUnpackIterable(VirtualFrame virtualFrame,
@@ -4471,7 +4522,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     @ConstantOperand(type = int.class)
     @ImportStatic({PGuards.class})
@@ -4482,6 +4533,8 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         int countAfter,
                         PSequence sequence,
                         @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @SuppressWarnings("unused") @Cached GetPythonObjectClassNode getClassNode,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Exclusive @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
@@ -4493,6 +4546,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (starLen < 0) {
                 throw raiseNode.raise(inliningTarget, ValueError, ErrorMessages.NOT_ENOUGH_VALUES_TO_UNPACK_EX, countBefore + countAfter, len);
             }
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
 
             Object[] result = new Object[countBefore + 1 + countAfter];
             copyItemsToArray(inliningTarget, storage, 0, result, 0, countBefore, getItemNode);
@@ -4501,6 +4555,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return result;
         }
 
+        @StoreBytecodeIndex
         @Specialization
         @InliningCutoff
         public static Object[] doUnpackIterable(VirtualFrame virtualFrame,
@@ -4835,13 +4890,18 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     @ConstantOperand(type = long.class)
     public static final class CheckTypeFlags {
         @Specialization
-        public static boolean doObject(long typeFlags, Object value,
+        public static boolean doObject(VirtualFrame frame, long typeFlags, Object value,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached GetTPFlagsNode getTPFlagsNode) {
+            if (PGuards.isNativeObject(value) || PGuards.isForeignObject(value)) {
+                bytecode.setBytecodeIndex(frame, bci);
+            }
             return (getTPFlagsNode.execute(value) & typeFlags) != 0;
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ImportStatic(PGuards.class)
     public static final class BinarySubscript {
         static boolean isBuiltinListOrTuple(PTupleListBase s) {
@@ -4877,16 +4937,20 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         @Specialization(replaces = {"doIntStorage", "doDoubleStorage"}, guards = "isBuiltinListOrTuple(list)")
-        public static Object doGenericStorage(PTupleListBase list, int index,
+        public static Object doGenericStorage(VirtualFrame localFrame, PTupleListBase list, int index,
                         @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Exclusive @Cached InlinedConditionProfile negativeIndexProfile,
                         @Exclusive @Cached PRaiseNode raiseNode,
                         @Cached GetItemScalarNode getItemScalarNode) {
             SequenceStorage storage = list.getSequenceStorage();
             int normalizedIndex = NormalizeIndexWithBoundsCheckNode.normalizeIntIndex(inliningTarget, index, storage.length(), list, negativeIndexProfile, raiseNode);
+            storeBciForNativeObjectRead(storage, localFrame, bytecode, bci);
             return getItemScalarNode.execute(inliningTarget, storage, normalizedIndex);
         }
 
+        @StoreBytecodeIndex
         @Fallback
         @InliningCutoff
         public static Object doOther(VirtualFrame frame, Object receiver, Object key,
@@ -4957,7 +5021,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     /**
      * Resumes execution after yield.
      */
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     public static final class ResumeYield {
         @Specialization
         public static Object doObject(Object sendValue,
@@ -5168,7 +5232,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * If given exception is {@link PythonBuiltinClassType#StopAsyncIteration} do nothing, otherwise
      * rethrow the exception. Used to implement the termination condition of {@code async for}.
      */
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ImportStatic(PGuards.class)
     public static final class ExpectStopAsyncIteration {
         @Specialization
@@ -5176,10 +5240,12 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
 
         @Specialization
-        static void doPException(PException exception,
+        static void doPException(VirtualFrame frame, PException exception,
                         @Bind Node inliningTarget,
                         @Bind BytecodeNode bytecodeNode,
+                        @Bind("$bytecodeIndex") int bci,
                         @Cached IsBuiltinObjectProfile isStopAsyncIteration) {
+            storeBciForNativeException(exception, frame, bytecodeNode, bci);
             if (!isStopAsyncIteration.profileException(inliningTarget, exception, PythonBuiltinClassType.StopAsyncIteration)) {
                 reraiseException(exception, bytecodeNode);
             }
@@ -5219,7 +5285,6 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             accessor.clear(bytecodeNode, frame);
         }
 
-        @StoreBytecodeIndex
         @Fallback
         public static void doFallback(VirtualFrame frame, LocalAccessor accessor, int index,
                         @Bind BytecodeNode bytecodeNode) {
@@ -5238,7 +5303,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * (defined in {@link MakeTypeParamKind}) which and whether it will need to pop bound or
      * constraints for a TypeVar.
      */
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = int.class)
     public static final class MakeTypeParam {
         @Specialization
@@ -5272,7 +5337,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * Creates a TypeAliasType object. Arguments: name, type parameters (tuple or null), and the
      * value of the type alias.
      */
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     public static final class MakeTypeAliasType {
         @Specialization
         public static PTypeAliasType doObject(TruffleString name, Object typeParams, Object computeValue,
@@ -5341,7 +5406,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
      * Returns true, if the exception is reraise of the matched exception group or it was raised
      * excplicitly. Returns false for new exceptions.
      */
-    @Operation
+    @Operation(storeBytecodeIndex = false)
     public static final class IsExceptionGroup {
         @Specialization
         static boolean checkException(VirtualFrame frame, PException exception, PException exceptionOrig) {
@@ -5378,7 +5443,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         }
     }
 
-    @Operation(storeBytecodeIndex = true)
+    @Operation(storeBytecodeIndex = false)
     public static final class GetCaughtException {
         @Specialization
         static Object execute(VirtualFrame frame,
@@ -5389,7 +5454,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     }
 
     @ImportStatic(PGuards.class)
-    @Operation(storeBytecodeIndex = true, forceCached = true)
+    @Operation(storeBytecodeIndex = false, forceCached = true)
     @GenerateInline(false)
     @ConstantOperand(type = LocalAccessor.class)
     @ConstantOperand(type = LocalAccessor.class)
@@ -5435,6 +5500,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return false;
         }
 
+        @StoreBytecodeIndex
         @Specialization(guards = "containsPBaseExceptionGroup(exceptionGroup)")
         public static boolean makePythonGroup(VirtualFrame frame,
                         LocalAccessor matchedGroup, LocalAccessor unmatchedGroup,
@@ -5498,6 +5564,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return false;
         }
 
+        @StoreBytecodeIndex
         @Specialization(guards = "!containsPBaseExceptionGroup(exception)")
         public static boolean makePythonSingle(VirtualFrame frame,
                         LocalAccessor matchedGroup, LocalAccessor unmatchedGroup,

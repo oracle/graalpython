@@ -44,6 +44,7 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.type.MroShape;
 import com.oracle.graal.python.builtins.objects.type.MroShape.MroShapeLookupResult;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
@@ -556,14 +557,20 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
     }
 
     /**
-     * The same as {@link #lookupSlowPath(Object, SlowPath)} except that it does not probe dictionaries
-     * that may have side effects, if such dictionary is encountered, returns {@code null}.
+     * Returns null if lookup would require initializing an MRO, resolving a native base's
+     * dictionary, or comparing dictionary keys that might execute Python code.
      */
     public static Object lookupSlowPathNoSideEffects(Object klass, TruffleString key) {
         CompilerAsserts.neverPartOfCompilation();
+        if (!(klass instanceof PythonClass pythonClass) || !pythonClass.isMROInitialized()) {
+            return null;
+        }
         MroSequenceStorage mro = GetMroStorageNode.executeUncached(klass);
         for (int i = 0; i < mro.length(); i++) {
             Object kls = mro.getPythonClassItemNormalized(i);
+            if (kls instanceof PythonAbstractNativeObject) {
+                return null;
+            }
             Object value = ReadAttributeFromObjectNoSideEffects.executeUncached(kls, key);
             if (value == null) {
                 return null;

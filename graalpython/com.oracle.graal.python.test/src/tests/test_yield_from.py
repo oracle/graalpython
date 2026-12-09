@@ -1,4 +1,4 @@
-# Copyright (c) 2018, 2025, Oracle and/or its affiliates.
+# Copyright (c) 2018, 2026, Oracle and/or its affiliates.
 # Copyright (C) 1996-2017 Python Software Foundation
 #
 # Licensed under the PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
@@ -18,6 +18,18 @@ class TestPEP380Operation(unittest.TestCase):
     """
     Test semantics.
     """
+
+    def test_iter_sees_delegating_frame_line(self):
+        class Iterable:
+            def __iter__(self):
+                return iter((sys._getframe(1).f_lineno,))
+
+        def delegate(iterable):
+            yield None
+            yield from iterable
+
+        for _ in range(10):
+            self.assertEqual(list(delegate(Iterable())), [None, delegate.__code__.co_firstlineno + 2])
 
     def test_delegation_of_initial_next_to_subgenerator(self):
         """

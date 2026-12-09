@@ -205,7 +205,6 @@ public abstract class IsNode extends Node implements BinaryOp {
     // native objects
     @Specialization
     @InliningCutoff
-    @StoreBytecodeIndex
     public static boolean doNative(PythonAbstractNativeObject left, PythonAbstractNativeObject right,
                     @Exclusive @CachedLibrary(limit = "1") InteropLibrary interop) {
         // Assumption: not perf critical, instead of refactoring
