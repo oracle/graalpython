@@ -119,6 +119,7 @@ import com.oracle.graal.python.builtins.objects.iterator.PLongSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PObjectSequenceIterator;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.method.PBuiltinMethod;
+import com.oracle.graal.python.builtins.objects.method.PDecoratedMethod;
 import com.oracle.graal.python.builtins.objects.method.PMethod;
 import com.oracle.graal.python.builtins.objects.module.ModuleBuiltins;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
@@ -2305,7 +2306,27 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return PNone.NO_VALUE;
         }
 
-        @Specialization(replaces = {"doStringFastPath", "doFastPath", "doFastPathBuiltin", "doModuleFastPath"})
+        static PDecoratedMethod getStaticMethod(Shape shape, TruffleString name) {
+            Object value = GetAttribute.getUnshadowedTypeAttribute(shape, name);
+            return value instanceof PDecoratedMethod method && GetClassNode.executeUncached(method) == PythonBuiltinClassType.PStaticmethod ? method : null;
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"method != null", "cachedShape.check(obj)"}, assumptions = "typeStableAssumption", rewriteOn = FastPathBailoutException.class, limit = "3", excludeForUncached = true)
+        static Object doStaticMethod(TruffleString name, PythonObject obj,
+                        @Cached("obj.getShape()") Shape cachedShape,
+                        @Cached(value = "getStaticMethod(cachedShape, name)", weak = true) PDecoratedMethod method,
+                        @Cached("getShapeTypeStableAssumption(cachedShape)") Assumption typeStableAssumption) throws FastPathBailoutException {
+            assert !shouldInternConstant(name) || isInterned(name);
+            assert obj.checkDictFlags();
+            Object callable = method.getCallable();
+            if (callable == null) {
+                throw FastPathBailoutException.INSTANCE;
+            }
+            return new BoundDescriptor(callable);
+        }
+
+        @Specialization(replaces = {"doStringFastPath", "doFastPath", "doFastPathBuiltin", "doModuleFastPath", "doStaticMethod"})
         @ForceQuickening
         @StoreBytecodeIndex
         public static Object doIt(VirtualFrame frame,
@@ -2395,8 +2416,8 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (canBeSpecialMethod(key)) {
                 return PNone.NO_VALUE;
             }
-            Object value = DynamicObject.GetNode.getUncached().execute(object, key, PNone.NO_VALUE);
-            if (value == PNone.NO_VALUE) {
+            Object value = LookupAttributeInMRONode.lookupSlowPathNoSideEffects(object, key);
+            if (value == null || value == PNone.NO_VALUE) {
                 return PNone.NO_VALUE;
             }
             // Some types with known tp_descr_get implementation that just return itself when
@@ -2575,26 +2596,19 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             throw CompilerDirectives.shouldNotReachHere();
         }
 
-        static Object getTypeAttribute(Shape cachedShape, TruffleString key) {
-            Object type = cachedShape.getDynamicType();
-            if (type instanceof PythonBuiltinClass pbc) {
-                type = pbc.getType();
+        static Object getTypeAttribute(Shape shape, TruffleString key) {
+            return getTypeGetAttro(shape) != null ? lookupTypeAttribute(shape, key) : null;
+        }
+
+        private static Object lookupTypeAttribute(Shape shape, TruffleString key) {
+            Object type = shape.getDynamicType();
+            if (type instanceof PythonBuiltinClass builtinClass) {
+                type = builtinClass.getType();
             }
-            Object value;
-            if (type instanceof PythonBuiltinClassType pbct) {
-                if (!hasObjectOrModuleGetattro(pbct.getSlots())) {
-                    return null;
-                }
-                value = LookupAttributeInMRONode.findAttr(pbct, key);
-            } else if (type instanceof PythonClass klass) {
-                if (!hasObjectOrModuleGetattro(klass.getTpSlots())) {
-                    return null;
-                }
-                value = LookupAttributeInMRONode.lookupSlowPathNoSideEffects(klass, key);
-            } else {
-                return null;
+            if (type instanceof PythonBuiltinClassType builtinType) {
+                return LookupAttributeInMRONode.findAttr(builtinType, key);
             }
-            return value;
+            return LookupAttributeInMRONode.lookupSlowPathNoSideEffects(type, key);
         }
 
         static PProperty getProperty(Shape cachedShape, TruffleString key) {
@@ -2751,7 +2765,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             if (!isSingleContext() || getTypeGetAttro(shape) == null) {
                 return null;
             }
-            return getTypeAttribute(shape, key);
+            return lookupTypeAttribute(shape, key);
         }
 
         static GetSetDescriptor getGetSetDescriptor(Shape shape, TruffleString key) {
@@ -2822,11 +2836,53 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             return sqItemNode.execute(inliningTarget, receiver.getSequenceStorage(), index, ErrorMessages.TUPLE_OUT_OF_BOUNDS);
         }
 
+        static Object getUnshadowedTypeAttribute(Shape shape, TruffleString key) {
+            // A materialized dictionary can shadow the class attribute without changing the shape.
+            if (PGuards.hasMaterializedDict(shape) || shape.getProperty(key) != null) {
+                return null;
+            }
+            return getCacheableDescriptorAttribute(shape, key);
+        }
+
+        static Object getClassValue(Shape shape, TruffleString key) {
+            Object value = getUnshadowedTypeAttribute(shape, key);
+            return PythonLanguage.canCache(value) && value != PNone.NO_VALUE && isImmutableNonDescriptor(GetClassNode.executeUncached(value)) ? value : null;
+        }
+
+        @Specialization(guards = {"value != null",
+                        "cachedShape.check(receiver)"}, assumptions = "typeStableAssumption", rewriteOn = UnexpectedResultException.class, limit = "5", excludeForUncached = true)
+        static int doClassValueInt(TruffleString key, PythonObject receiver,
+                        @Cached("receiver.getShape()") Shape cachedShape,
+                        @Cached("getClassValue(cachedShape, key)") Object value,
+                        @Cached("getShapeTypeStableAssumption(cachedShape)") Assumption typeStableAssumption) throws UnexpectedResultException {
+            assert !shouldInternConstant(key) || isInterned(key);
+            assert receiver.checkDictFlags();
+            if (value instanceof Integer integer) {
+                return integer;
+            }
+            throw new UnexpectedResultException(value);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"value != null", "cachedShape.check(receiver)"}, assumptions = "typeStableAssumption", replaces = "doClassValueInt", limit = "5", excludeForUncached = true)
+        static Object doClassValue(TruffleString key, PythonObject receiver,
+                        @Cached("receiver.getShape()") Shape cachedShape,
+                        @Cached("getClassValue(cachedShape, key)") Object value,
+                        @Cached("getShapeTypeStableAssumption(cachedShape)") Assumption typeStableAssumption) {
+            assert !shouldInternConstant(key) || isInterned(key);
+            assert receiver.checkDictFlags();
+            return value;
+        }
+
+        static Assumption getShapeTypeStableAssumption(Shape shape) {
+            return getTypeStableAssumption(GetClassNode.getPythonClassOrNull(shape));
+        }
+
         static Object getCachedObjectOrModuleAttribute(Shape shape, TruffleString key) {
             if (getTypeGetAttro(shape) == null) {
                 return null;
             }
-            Object descr = getTypeAttribute(shape, key);
+            Object descr = lookupTypeAttribute(shape, key);
             // Builtin instance shapes can be shared across contexts, but their descriptors cannot.
             // Any non-PythonObject objects are not Python descriptors anyway
             if (descr == PNone.NO_VALUE || (isSingleContext() && descr instanceof PythonObject)) {
@@ -2851,7 +2907,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @StoreBytecodeIndex
         @Specialization(guards = {"descr != null", "!hasMaterializedDict(cachedShape)", "receiver.getShape() == cachedShape"}, //
                         replaces = {"doModule", "doInstanceValue", "doType", "doTypeMutableNonDescriptor", "doProperty",
-                                        "doIndexedSlotDescriptor", "doGetSetDescriptor", "doTupleGetter"}, //
+                                        "doIndexedSlotDescriptor", "doGetSetDescriptor", "doTupleGetter", "doClassValue"}, //
                         rewriteOn = {InvalidAssumptionException.class, FastPathBailoutException.class}, limit = "5", excludeForUncached = true)
         static Object doCachedObjectOrModule(VirtualFrame frame, TruffleString key, PythonObject receiver,
                         @Bind Node inliningTarget,
