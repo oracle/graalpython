@@ -135,6 +135,7 @@ MICRO_BENCHMARKS = {
     'builtin-len-tuple-sized': ITER_100 + ['1_000_000_000'],
     'builtin-len': ITER_10 + [],
     'call-method-polymorphic': ITER_10 + ['1000'],
+    'call-static-method': ITER_10 + ['1_000_000'],
     'class-creation': ITER_10 + ['4_000'],
     'for-range': ITER_15 + ['50000'],
     'function-call-sized': ITER_10 + ['2_000_000_000'],
@@ -210,14 +211,29 @@ MICRO_BENCHMARKS_EXTENDED = {
     'dict-popitem': ITER_10 + ['32_768'],
     'str_split_join': ITER_10,
     'str_split_whitespace': ITER_10,
+    'class-value-int': ITER_10 + ['1_000_000'],
+    'class-value-object': ITER_10 + ['1_000_000'],
+    'inherited-type-value-int': ITER_10 + ['1_000_000'],
+    'inherited-type-value-object': ITER_10 + ['1_000_000'],
     'stringio-universal-newlines': ITER_10 + ['32_768'],
     'small-intersections': ITER_10 + ['32768', '256'],
     'virtualize-in-try-catch-oom': ITER_10,
 }
 
+# Interpreter-sized inputs for the focused benchmarks run weekly in CI.
+MICRO_BENCHMARKS_EXTENDED_SMALL = {
+    'dict-popitem': ITER_6 + WARMUP_2 + ['4_000_000'],
+    'class-value-int': ITER_6 + WARMUP_2 + ['30_000_000'],
+    'class-value-object': ITER_6 + WARMUP_2 + ['36_000_000'],
+    'inherited-type-value-int': ITER_6 + WARMUP_2 + ['25_000_000'],
+    'inherited-type-value-object': ITER_6 + WARMUP_2 + ['30_000_000'],
+    'stringio-universal-newlines': ITER_6 + WARMUP_2 + ['3_000_000'],
+}
+
 # For benchmarking the interpreter with --engine.Compilation=false
 MICRO_BENCHMARKS_SMALL = {
     'call-binary': ITER_10 + WARMUP_2,
+    'call-static-method': ITER_6 + WARMUP_2 + ['3_500_000'],
     'empty-loop': ITER_10 + WARMUP_2,
     'posix-operations': ITER_6 + WARMUP_2 + ['2000'],
     'posix-read': ITER_6 + WARMUP_2 + ['16384'],
@@ -493,6 +509,7 @@ BENCHMARKS = {
     "common-patterns": [PATH_COMMON_PATTERNS, COMMON_PATTERNS_BENCHMARKS],
     "micro": [PATH_MICRO, MICRO_BENCHMARKS],
     "micro-extended": [PATH_MICRO_EXTENDED, MICRO_BENCHMARKS_EXTENDED],
+    "micro-extended-small": [PATH_MICRO_EXTENDED, MICRO_BENCHMARKS_EXTENDED_SMALL],
     "micro-native": [PATH_MICRO, MICRO_NATIVE_BENCHMARKS],
     "meso": [PATH_MESO, MESO_BENCHMARKS],
     "macro": [PATH_MACRO, MACRO_BENCHMARKS],
