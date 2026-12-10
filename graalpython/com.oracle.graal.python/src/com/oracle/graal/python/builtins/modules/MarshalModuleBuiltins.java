@@ -65,6 +65,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
+import org.graalvm.polyglot.SandboxPolicy;
+
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.ArgumentClinic;
 import com.oracle.graal.python.annotations.ArgumentClinic.ClinicConversion;
@@ -1577,7 +1579,8 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
             try {
                 PBytecodeDSLDeserializer deserializer = new PBytecodeDSLDeserializer(language, sourceReference);
                 Function<BytecodeConfig, DataInput> executionBytecodeInput = (config) -> {
-                    if (config.matches(INITIAL_BYTECODE_CONFIG)) {
+                    // Execution bytecodes bypass builder validation and must not be used for untrusted code.
+                    if (!language.getSandboxPolicy().isStricterThan(SandboxPolicy.ISOLATED) && config.matches(INITIAL_BYTECODE_CONFIG)) {
                         return SerializationUtils.createByteBufferDataInput(ByteBuffer.wrap(getExecutionBytecode()));
                     }
                     return null;
