@@ -843,13 +843,8 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
     }
 
     public BytecodeLocal beginTemporaryLocalOrGetLocal(ExprTy target, Builder b) {
-        if (target instanceof ExprTy.Name nameExpr) {
-            BytecodeLocal l = getFastLocal(nameExpr.id);
-            if (l != null) {
-                return l;
-            }
-        }
-        return beginTemporaryLocal(b);
+        BytecodeLocal local = getFastLocal(target);
+        return local != null ? local : beginTemporaryLocal(b);
     }
 
     public boolean isTemporaryLocal(BytecodeLocal local) {
@@ -1869,6 +1864,10 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
             }
         }
         emitNameSlowOperation(mangled, op, b);
+    }
+
+    private BytecodeLocal getFastLocal(ExprTy target) {
+        return target instanceof ExprTy.Name name ? getFastLocal(name.id) : null;
     }
 
     private BytecodeLocal getFastLocal(String name) {
@@ -3786,21 +3785,12 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
             private void visitIterableAssign(ExprTy[] nodes) {
                 b.beginBlock();
 
-                if (nodes.length == 2 && containsNoStarred(nodes)) {
-                    BytecodeLocal target1 = allowFastLocalLookup ? getFastLocal(nodes[0]) : null;
-                    BytecodeLocal target2 = allowFastLocalLookup ? getFastLocal(nodes[1]) : null;
-                    if (target1 == null || target2 == null) {
-                        // A mixed target can read a local before a later target rebinds it.
-                        target1 = beginTemporaryLocal();
-                        target2 = beginTemporaryLocal();
+                if ((nodes.length == 2 || nodes.length == 3) && containsNoStarred(nodes)) {
+                    if (nodes.length == 2) {
+                        emitFixedArityUnpack(nodes, (builder, targets) -> builder.beginUnpackToLocals2(targets[0], targets[1]), Builder::endUnpackToLocals2);
+                    } else {
+                        emitFixedArityUnpack(nodes, (builder, targets) -> builder.beginUnpackToLocals3(targets[0], targets[1], targets[2]), Builder::endUnpackToLocals3);
                     }
-                    b.beginUnpackToLocals2(target1, target2);
-                    generateValue.run();
-                    b.endUnpackToLocals2();
-                    storeTemporaryLocalToTarget(target1, nodes[0], b, allowFastLocalLookup);
-                    storeTemporaryLocalToTarget(target2, nodes[1], b, allowFastLocalLookup);
-                    endTemporaryLocal(target1);
-                    endTemporaryLocal(target2);
                     b.endBlock();
                     return;
                 }
@@ -3857,6 +3847,41 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
                 }
 
                 b.endBlock();
+            }
+
+            private void emitFixedArityUnpack(ExprTy[] nodes, BiConsumer<Builder, BytecodeLocal[]> beginUnpack, Consumer<Builder> endUnpack) {
+                BytecodeLocal[] targets = new BytecodeLocal[nodes.length];
+                boolean direct = resolveFastUnpackTargets(nodes, targets);
+                if (!direct) {
+                    // A mixed target can read a local before a later target rebinds it.
+                    for (int i = 0; i < targets.length; i++) {
+                        targets[i] = beginTemporaryLocal();
+                    }
+                }
+
+                beginUnpack.accept(b, targets);
+                generateValue.run();
+                endUnpack.accept(b);
+
+                if (!direct) {
+                    for (int i = 0; i < targets.length; i++) {
+                        storeTemporaryLocalToTarget(targets[i], nodes[i], b, allowFastLocalLookup);
+                        endTemporaryLocal(targets[i]);
+                    }
+                }
+            }
+
+            private boolean resolveFastUnpackTargets(ExprTy[] nodes, BytecodeLocal[] targets) {
+                if (!allowFastLocalLookup) {
+                    return false;
+                }
+                for (int i = 0; i < nodes.length; i++) {
+                    targets[i] = getFastLocal(nodes[i]);
+                    if (targets[i] == null) {
+                        return false;
+                    }
+                }
+                return true;
             }
 
             @Override
