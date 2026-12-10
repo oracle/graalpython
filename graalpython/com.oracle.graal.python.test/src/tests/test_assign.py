@@ -1,4 +1,4 @@
-# Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+# Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
 # DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
 #
 # The Universal Permissive License (UPL), Version 1.0
@@ -83,7 +83,7 @@ def test_destructuring():
 
     a, b, c = "\u0430\u0431\u0432"
     assert a == 'а' and b == 'б' and c == 'в'
-    
+
     a, b, c = "\U0001d49c\U0001d49e\U0001d4b5"
     assert a == '𝒜' and b == '𝒞' and c == '𝒵'
 
@@ -103,6 +103,18 @@ def test_destructuring():
     b = -1
     *s, c, d = tuple(range(10))
     assert a == -1 and b == -1 and s == [0, 1, 2, 3, 4, 5, 6, 7] and c == 8 and d == 9
+
+
+def test_destructuring_store_order():
+    a = old = [0]
+    pair = (1, [2])
+    a[0], a = pair
+    assert old == [1] and a == [2]
+
+    a = old = [0]
+    triple = (1, [2], 3)
+    a[0], a, b = triple
+    assert old == [1] and a == [2] and b == 3
 
 
 def test_augassign_evaluation_subsc():

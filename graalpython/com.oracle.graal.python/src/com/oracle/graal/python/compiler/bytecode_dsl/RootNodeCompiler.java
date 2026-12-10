@@ -3787,8 +3787,13 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
                 b.beginBlock();
 
                 if (nodes.length == 2 && containsNoStarred(nodes)) {
-                    BytecodeLocal target1 = allowFastLocalLookup ? beginTemporaryLocalOrGetLocal(nodes[0], b) : beginTemporaryLocal();
-                    BytecodeLocal target2 = allowFastLocalLookup ? beginTemporaryLocalOrGetLocal(nodes[1], b) : beginTemporaryLocal();
+                    BytecodeLocal target1 = allowFastLocalLookup ? getFastLocal(nodes[0]) : null;
+                    BytecodeLocal target2 = allowFastLocalLookup ? getFastLocal(nodes[1]) : null;
+                    if (target1 == null || target2 == null) {
+                        // A mixed target can read a local before a later target rebinds it.
+                        target1 = beginTemporaryLocal();
+                        target2 = beginTemporaryLocal();
+                    }
                     b.beginUnpackToLocals2(target1, target2);
                     generateValue.run();
                     b.endUnpackToLocals2();
