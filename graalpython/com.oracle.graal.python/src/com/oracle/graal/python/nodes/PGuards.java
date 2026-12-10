@@ -190,7 +190,11 @@ public abstract class PGuards {
     }
 
     public static boolean isIntStorage(PSequence sequence) {
-        return sequence.getSequenceStorage() instanceof IntSequenceStorage;
+        return isIntStorage(sequence.getSequenceStorage());
+    }
+
+    public static boolean isIntStorage(SequenceStorage storage) {
+        return storage instanceof IntSequenceStorage;
     }
 
     public static boolean isByteStorage(PSequence array) {
@@ -202,11 +206,19 @@ public abstract class PGuards {
     }
 
     public static boolean isDoubleStorage(PSequence sequence) {
-        return sequence.getSequenceStorage() instanceof DoubleSequenceStorage;
+        return isDoubleStorage(sequence.getSequenceStorage());
+    }
+
+    public static boolean isDoubleStorage(SequenceStorage storage) {
+        return storage instanceof DoubleSequenceStorage;
     }
 
     public static boolean isObjectStorage(PSequence list) {
-        return list.getSequenceStorage() instanceof ObjectSequenceStorage;
+        return isObjectStorage(list.getSequenceStorage());
+    }
+
+    public static boolean isObjectStorage(SequenceStorage storage) {
+        return storage instanceof ObjectSequenceStorage;
     }
 
     public static boolean isForeignSequenceStorage(SequenceStorage sequenceStorage) {

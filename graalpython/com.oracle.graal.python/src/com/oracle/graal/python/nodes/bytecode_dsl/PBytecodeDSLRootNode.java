@@ -3417,6 +3417,48 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     @ConstantOperand(type = LocalRangeAccessor.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackToLocals {
+        @ForceQuickening
+        @ExplodeLoop
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isIntStorage(storage)", "storage.length() == count"})
+        public static void doIntStorage(VirtualFrame localFrame, LocalRangeAccessor results, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage,
+                        @Bind("results.getLength()") int count) {
+            CompilerAsserts.partialEvaluationConstant(count);
+            int[] values = ((IntSequenceStorage) storage).getInternalIntArray();
+            for (int i = 0; i < count; i++) {
+                results.setInt(bytecode, localFrame, i, values[i]);
+            }
+        }
+
+        @ForceQuickening
+        @ExplodeLoop
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isObjectStorage(storage)", "storage.length() == count"})
+        public static void doObjectStorage(VirtualFrame localFrame, LocalRangeAccessor results, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage,
+                        @Bind("results.getLength()") int count) {
+            CompilerAsserts.partialEvaluationConstant(count);
+            Object[] values = ((ObjectSequenceStorage) storage).getInternalObjectArray();
+            for (int i = 0; i < count; i++) {
+                results.setObject(bytecode, localFrame, i, values[i]);
+            }
+        }
+
+        @ForceQuickening
+        @ExplodeLoop
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isDoubleStorage(storage)", "storage.length() == count"})
+        public static void doDoubleStorage(VirtualFrame localFrame, LocalRangeAccessor results, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage,
+                        @Bind("results.getLength()") int count) {
+            CompilerAsserts.partialEvaluationConstant(count);
+            double[] values = ((DoubleSequenceStorage) storage).getInternalDoubleArray();
+            for (int i = 0; i < count; i++) {
+                results.setDouble(bytecode, localFrame, i, values[i]);
+            }
+        }
+
         @ExplodeLoop
         @Specialization(guards = "isBuiltinSequence(sequence)")
         public static void doUnpackSequence(VirtualFrame localFrame, LocalRangeAccessor results, PSequence sequence,
