@@ -113,6 +113,17 @@ class CmdLineTest(unittest.TestCase):
         result = subprocess.run([sys.executable], input=code, text=True)
         self.assertEqual(42, result.returncode)
 
+    def test_exit_with_message_ends_with_newline(self):
+        for code, expected in (
+            ('import sys; sys.exit("error message")', 'error message\n'),
+            ('raise SystemExit("bye")', 'bye\n'),
+            ('import sys; sys.exit(["a", 1])', "['a', 1]\n"),
+        ):
+            with self.subTest(code=code):
+                result = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True)
+                self.assertEqual(1, result.returncode, result)
+                self.assertEqual(expected, result.stderr)
+
     @unittest.skipUnless(IS_GRAALPY, "GraalPy-specific test")
     def test_jit_mode_presets(self):
         for mode in ('0', '1', '2'):
