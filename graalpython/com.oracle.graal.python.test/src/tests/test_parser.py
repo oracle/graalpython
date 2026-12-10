@@ -87,6 +87,23 @@ def test_compile_invalid_optimize_is_value_error():
     assert_raises(ValueError, compile, "1", "<input>", "exec", optimize=-2)
 
 
+def test_compile_syntax_error_keeps_given_filename():
+    import os, tempfile
+    src = "x = (\n"
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "mod1.py")
+        with open(path, "w") as f:
+            f.write(src)
+        # a relative name and an absolute one, neither of them canonical
+        for name in (os.path.relpath(path), path):
+            try:
+                compile(src, name, "exec")
+            except SyntaxError as e:
+                assert e.filename == name, (e.filename, name)
+            else:
+                assert False, "SyntaxError was not raised"
+
+
 def test_dont_imply_dedent():
     flags = 0x4000 | 0x200  # PyCF_ALLOW_INCOMPLETE_INPUT | PyCF_DONT_IMPLY_DEDENT
     source = "def foo():\n    return 42"
