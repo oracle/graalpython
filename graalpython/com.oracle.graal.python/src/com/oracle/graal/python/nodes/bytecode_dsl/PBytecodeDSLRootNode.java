@@ -3353,6 +3353,36 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     @ConstantOperand(type = LocalAccessor.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackToLocals2 {
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isIntStorage(storage)", "storage.length() == 2"})
+        public static void doIntStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            int[] values = ((IntSequenceStorage) storage).getInternalIntArray();
+            target1.setInt(bytecode, localFrame, values[0]);
+            target2.setInt(bytecode, localFrame, values[1]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isObjectStorage(storage)", "storage.length() == 2"})
+        public static void doObjectStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            Object[] values = ((ObjectSequenceStorage) storage).getInternalObjectArray();
+            target1.setObject(bytecode, localFrame, values[0]);
+            target2.setObject(bytecode, localFrame, values[1]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isDoubleStorage(storage)", "storage.length() == 2"})
+        public static void doDoubleStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            double[] values = ((DoubleSequenceStorage) storage).getInternalDoubleArray();
+            target1.setDouble(bytecode, localFrame, values[0]);
+            target2.setDouble(bytecode, localFrame, values[1]);
+        }
+
         @ExplodeLoop
         @Specialization(guards = "isBuiltinSequence(sequence)")
         public static void doUnpackSequence(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PSequence sequence,
@@ -3396,6 +3426,39 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     @ConstantOperand(type = LocalAccessor.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackToLocals3 {
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isIntStorage(storage)", "storage.length() == 3"})
+        public static void doIntStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            int[] values = ((IntSequenceStorage) storage).getInternalIntArray();
+            target1.setInt(bytecode, localFrame, values[0]);
+            target2.setInt(bytecode, localFrame, values[1]);
+            target3.setInt(bytecode, localFrame, values[2]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isObjectStorage(storage)", "storage.length() == 3"})
+        public static void doObjectStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            Object[] values = ((ObjectSequenceStorage) storage).getInternalObjectArray();
+            target1.setObject(bytecode, localFrame, values[0]);
+            target2.setObject(bytecode, localFrame, values[1]);
+            target3.setObject(bytecode, localFrame, values[2]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isDoubleStorage(storage)", "storage.length() == 3"})
+        public static void doDoubleStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            double[] values = ((DoubleSequenceStorage) storage).getInternalDoubleArray();
+            target1.setDouble(bytecode, localFrame, values[0]);
+            target2.setDouble(bytecode, localFrame, values[1]);
+            target3.setDouble(bytecode, localFrame, values[2]);
+        }
+
         @Specialization(guards = "isBuiltinSequence(sequence)")
         public static void doUnpackSequence(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PSequence sequence,
                         @Bind Node inliningTarget,
