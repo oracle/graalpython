@@ -7,7 +7,6 @@ language runtime. The main focus is on user-observable behavior of the engine.
 * Update Python standard library to version 3.13.18
 * `platform.machine()` and `os.uname().machine` now report `arm64` instead of `aarch64` on macOS with the Java POSIX backend, matching CPython and macOS wheel platform tags.
 * Update pip’s default `--extra-index-url` to https://pypi.graal.cloud/public-release/. The new index will offer a growing selection of prebuilt GraalPy wheels, so users can install more packages without building them from source.
-* Speed up removing small batches from a large set with `set.difference_update()` or `-=`.
 
 ## Version 25.6
 * Add support for PyREPL and make it the default. It can be turned off by setting `PYTHON_BASIC_REPL=1` environment variable
