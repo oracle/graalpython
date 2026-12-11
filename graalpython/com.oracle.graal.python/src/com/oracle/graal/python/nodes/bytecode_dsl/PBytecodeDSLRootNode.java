@@ -3353,6 +3353,36 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
     @ConstantOperand(type = LocalAccessor.class)
     @ImportStatic({PGuards.class})
     public static final class UnpackToLocals2 {
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isIntStorage(storage)", "storage.length() == 2"})
+        public static void doIntStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            int[] values = ((IntSequenceStorage) storage).getInternalIntArray();
+            target1.setInt(bytecode, localFrame, values[0]);
+            target2.setInt(bytecode, localFrame, values[1]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isObjectStorage(storage)", "storage.length() == 2"})
+        public static void doObjectStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            Object[] values = ((ObjectSequenceStorage) storage).getInternalObjectArray();
+            target1.setObject(bytecode, localFrame, values[0]);
+            target2.setObject(bytecode, localFrame, values[1]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isDoubleStorage(storage)", "storage.length() == 2"})
+        public static void doDoubleStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            double[] values = ((DoubleSequenceStorage) storage).getInternalDoubleArray();
+            target1.setDouble(bytecode, localFrame, values[0]);
+            target2.setDouble(bytecode, localFrame, values[1]);
+        }
+
         @ExplodeLoop
         @Specialization(guards = "isBuiltinSequence(sequence)")
         public static void doUnpackSequence(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, PSequence sequence,
@@ -3381,31 +3411,91 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         @Cached PyIterNextNode getNextNode,
                         @Cached IsBuiltinObjectProfile notIterableProfile,
                         @Exclusive @Cached PRaiseNode raiseNode) {
-            Object iterator;
-            try {
-                iterator = getIter.execute(virtualFrame, inliningTarget, collection);
-            } catch (PException e) {
-                e.expectTypeError(inliningTarget, notIterableProfile);
-                throw UnpackToLocals.raiseNotIterableError(collection, inliningTarget, raiseNode);
-            }
-            Object value1 = extractItem(virtualFrame, inliningTarget, 0, iterator, getNextNode, raiseNode);
-            Object value2 = extractItem(virtualFrame, inliningTarget, 1, iterator, getNextNode, raiseNode);
-            try {
-                getNextNode.execute(virtualFrame, inliningTarget, iterator);
-            } catch (IteratorExhausted e) {
-                target1.setObject(bytecode, virtualFrame, value1);
-                target2.setObject(bytecode, virtualFrame, value2);
-                return;
-            }
-            throw UnpackToLocals.raiseTooManyValues(inliningTarget, raiseNode, 2);
+            Object iterator = UnpackToLocals.getIterator(virtualFrame, collection, inliningTarget, getIter, notIterableProfile, raiseNode);
+            Object value1 = UnpackToLocals.extractItem(virtualFrame, inliningTarget, 2, 0, iterator, getNextNode, raiseNode);
+            Object value2 = UnpackToLocals.extractItem(virtualFrame, inliningTarget, 2, 1, iterator, getNextNode, raiseNode);
+            UnpackToLocals.verifyIteratorExhausted(virtualFrame, inliningTarget, 2, iterator, getNextNode, raiseNode);
+            target1.setObject(bytecode, virtualFrame, value1);
+            target2.setObject(bytecode, virtualFrame, value2);
+        }
+    }
+
+    @Operation(storeBytecodeIndex = true)
+    @ConstantOperand(type = LocalAccessor.class)
+    @ConstantOperand(type = LocalAccessor.class)
+    @ConstantOperand(type = LocalAccessor.class)
+    @ImportStatic({PGuards.class})
+    public static final class UnpackToLocals3 {
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isIntStorage(storage)", "storage.length() == 3"})
+        public static void doIntStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            int[] values = ((IntSequenceStorage) storage).getInternalIntArray();
+            target1.setInt(bytecode, localFrame, values[0]);
+            target2.setInt(bytecode, localFrame, values[1]);
+            target3.setInt(bytecode, localFrame, values[2]);
         }
 
-        private static Object extractItem(VirtualFrame virtualFrame, Node inliningTarget, int index, Object iterator, PyIterNextNode getNextNode, PRaiseNode raiseNode) {
-            try {
-                return getNextNode.execute(virtualFrame, inliningTarget, iterator);
-            } catch (IteratorExhausted e) {
-                throw UnpackToLocals.raiseNotEnoughValues(inliningTarget, raiseNode, 2, index);
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isObjectStorage(storage)", "storage.length() == 3"})
+        public static void doObjectStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            Object[] values = ((ObjectSequenceStorage) storage).getInternalObjectArray();
+            target1.setObject(bytecode, localFrame, values[0]);
+            target2.setObject(bytecode, localFrame, values[1]);
+            target3.setObject(bytecode, localFrame, values[2]);
+        }
+
+        @ForceQuickening
+        @Specialization(guards = {"isBuiltinSequence(sequence)", "isDoubleStorage(storage)", "storage.length() == 3"})
+        public static void doDoubleStorage(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PTupleListBase sequence,
+                        @Bind BytecodeNode bytecode,
+                        @Bind("sequence.getSequenceStorage()") SequenceStorage storage) {
+            double[] values = ((DoubleSequenceStorage) storage).getInternalDoubleArray();
+            target1.setDouble(bytecode, localFrame, values[0]);
+            target2.setDouble(bytecode, localFrame, values[1]);
+            target3.setDouble(bytecode, localFrame, values[2]);
+        }
+
+        @Specialization(guards = "isBuiltinSequence(sequence)")
+        public static void doUnpackSequence(VirtualFrame localFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, PSequence sequence,
+                        @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
+                        @Cached SequenceStorageNodes.GetItemScalarNode getItemNode,
+                        @Exclusive @Cached PRaiseNode raiseNode) {
+            SequenceStorage storage = getSequenceStorageNode.execute(inliningTarget, sequence);
+            int len = storage.length();
+            if (len != 3) {
+                throw UnpackToLocals.raiseError(inliningTarget, raiseNode, len, 3);
             }
+            Object value1 = getItemNode.execute(inliningTarget, storage, 0);
+            Object value2 = getItemNode.execute(inliningTarget, storage, 1);
+            Object value3 = getItemNode.execute(inliningTarget, storage, 2);
+            target1.setObject(bytecode, localFrame, value1);
+            target2.setObject(bytecode, localFrame, value2);
+            target3.setObject(bytecode, localFrame, value3);
+        }
+
+        @Specialization
+        @InliningCutoff
+        public static void doUnpackIterable(VirtualFrame virtualFrame, LocalAccessor target1, LocalAccessor target2, LocalAccessor target3, Object collection,
+                        @Bind Node inliningTarget,
+                        @Bind BytecodeNode bytecode,
+                        @Cached PyObjectGetIter getIter,
+                        @Cached PyIterNextNode getNextNode,
+                        @Cached IsBuiltinObjectProfile notIterableProfile,
+                        @Exclusive @Cached PRaiseNode raiseNode) {
+            Object iterator = UnpackToLocals.getIterator(virtualFrame, collection, inliningTarget, getIter, notIterableProfile, raiseNode);
+            Object value1 = UnpackToLocals.extractItem(virtualFrame, inliningTarget, 3, 0, iterator, getNextNode, raiseNode);
+            Object value2 = UnpackToLocals.extractItem(virtualFrame, inliningTarget, 3, 1, iterator, getNextNode, raiseNode);
+            Object value3 = UnpackToLocals.extractItem(virtualFrame, inliningTarget, 3, 2, iterator, getNextNode, raiseNode);
+            UnpackToLocals.verifyIteratorExhausted(virtualFrame, inliningTarget, 3, iterator, getNextNode, raiseNode);
+            target1.setObject(bytecode, virtualFrame, value1);
+            target2.setObject(bytecode, virtualFrame, value2);
+            target3.setObject(bytecode, virtualFrame, value3);
         }
     }
 
@@ -3501,20 +3591,18 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         @Exclusive @Cached PRaiseNode raiseNode) {
             int count = results.getLength();
             CompilerAsserts.partialEvaluationConstant(count);
-            Object iterator;
-            try {
-                iterator = getIter.execute(virtualFrame, inliningTarget, collection);
-            } catch (PException e) {
-                e.expectTypeError(inliningTarget, notIterableProfile);
-                throw raiseNotIterableError(collection, inliningTarget, raiseNode);
-            }
+            Object iterator = getIterator(virtualFrame, collection, inliningTarget, getIter, notIterableProfile, raiseNode);
             extractItems(virtualFrame, inliningTarget, bytecode, getNextNode, raiseNode, iterator, results, count);
+            verifyIteratorExhausted(virtualFrame, inliningTarget, count, iterator, getNextNode, raiseNode);
+        }
+
+        private static void verifyIteratorExhausted(VirtualFrame virtualFrame, Node inliningTarget, int expected, Object iterator, PyIterNextNode getNextNode, PRaiseNode raiseNode) {
             try {
                 getNextNode.execute(virtualFrame, inliningTarget, iterator);
             } catch (IteratorExhausted e) {
                 return;
             }
-            throw raiseTooManyValues(inliningTarget, raiseNode, count);
+            throw raiseTooManyValues(inliningTarget, raiseNode, expected);
         }
 
         @ExplodeLoop
@@ -3522,12 +3610,26 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                         LocalRangeAccessor results, int count) {
             CompilerAsserts.partialEvaluationConstant(count);
             for (int i = 0; i < count; i++) {
-                try {
-                    Object value = getNextNode.execute(virtualFrame, inliningTarget, iterator);
-                    results.setObject(bytecode, virtualFrame, i, value);
-                } catch (IteratorExhausted e) {
-                    raiseNotEnoughValues(inliningTarget, raiseNode, count, i);
-                }
+                Object value = extractItem(virtualFrame, inliningTarget, count, i, iterator, getNextNode, raiseNode);
+                results.setObject(bytecode, virtualFrame, i, value);
+            }
+        }
+
+        private static Object getIterator(VirtualFrame frame, Object collection, Node inliningTarget, PyObjectGetIter getIter,
+                        IsBuiltinObjectProfile notIterableProfile, PRaiseNode raiseNode) {
+            try {
+                return getIter.execute(frame, inliningTarget, collection);
+            } catch (PException e) {
+                e.expectTypeError(inliningTarget, notIterableProfile);
+                throw raiseNotIterableError(collection, inliningTarget, raiseNode);
+            }
+        }
+
+        private static Object extractItem(VirtualFrame virtualFrame, Node inliningTarget, int expected, int index, Object iterator, PyIterNextNode getNextNode, PRaiseNode raiseNode) {
+            try {
+                return getNextNode.execute(virtualFrame, inliningTarget, iterator);
+            } catch (IteratorExhausted e) {
+                throw raiseNotEnoughValues(inliningTarget, raiseNode, expected, index);
             }
         }
 
