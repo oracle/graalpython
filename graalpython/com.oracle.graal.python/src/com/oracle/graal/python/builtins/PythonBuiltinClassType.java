@@ -819,7 +819,7 @@ public enum PythonBuiltinClassType implements TruffleObject {
     CSVError("Error", Exception, newBuilder().publishInModule("_csv").basetype().addDict()),
     PyExpatError("error", Exception, newBuilder().publishInModule("pyexpat").basetype().addDict()),
     LZMAError("LZMAError", Exception, newBuilder().publishInModule("_lzma").basetype().addDict()),
-    StructError("StructError", Exception, newBuilder().publishInModule(J__STRUCT).basetype().addDict()),
+    StructError("error", Exception, newBuilder().publishInModule(J__STRUCT).moduleName("struct").basetype().addDict()),
     PickleError("PickleError", Exception, newBuilder().publishInModule("_pickle").basetype().addDict()),
     PicklingError("PicklingError", PickleError, newBuilder().publishInModule("_pickle").basetype().addDict()),
     UnpicklingError("UnpicklingError", PickleError, newBuilder().publishInModule("_pickle").basetype().addDict()),
