@@ -109,7 +109,8 @@ def downstream_test_virtualenv(graalpy, testdir):
     # Don't activate the venv, it interferes with the test
     run([
         str(venv / 'bin' / 'pytest'), '-v', '--tb=short', 'tests',
-        '-k', 'not fish and not csh and not nushell and not powershell',
+        # The Bash prompt locale test requires legacy locales that may be missing on CI runners.
+        '-k', 'not fish and not csh and not nushell and not powershell and not test_bash_prompt_escaping_across_locales',
     ], cwd=src, env=env)
 
 
