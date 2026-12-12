@@ -39,6 +39,9 @@
 # SOFTWARE.
 
 import argparse
+import base64
+import csv
+import hashlib
 import io
 from pathlib import Path
 import subprocess
@@ -50,6 +53,23 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BUNDLED_DIR = REPO_ROOT / "graalpython/lib-python/3/ensurepip/_bundled"
 # Update this explicitly when importing a new upstream wheel into `python-import` branch. Don't use a mutable branch here.
 SOURCE_COMMIT = "c64e1c57bab76889954e153d557cbd21ac9cdcbc"
+
+
+def rewrite_record(root, dist_info):
+    """Regenerate RECORD so that it describes the patched wheel contents."""
+    record = dist_info / "RECORD"
+    record_name = record.relative_to(root).as_posix()
+    rows = []
+    for path in root.rglob("*"):
+        entry_name = path.relative_to(root).as_posix()
+        if path.is_file() and entry_name != record_name:
+            data = path.read_bytes()
+            digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode("ascii")
+            rows.append((entry_name, f"sha256={digest}", len(data)))
+    with record.open("w", encoding="utf-8", newline="") as record_file:
+        writer = csv.writer(record_file, lineterminator="\n")
+        writer.writerows(sorted(rows))
+        writer.writerow((record_name, "", ""))
 
 
 def patch_wheel(name, patch, *, output_dir=BUNDLED_DIR):
@@ -78,6 +98,7 @@ def patch_wheel(name, patch, *, output_dir=BUNDLED_DIR):
             subprocess.run(["patch", "--quiet", "-p1"], stdin=patch_file, cwd=extracted, check=True)
             [dist_info] = extracted.glob(f"{name}-*.dist-info")
             (dist_info / "GRAALPY_MARKER").touch()
+            rewrite_record(extracted, dist_info)
 
             # Preserve upstream timestamps even for patched files. New files
             # (such as GRAALPY_MARKER) inherit the latest upstream timestamp.
