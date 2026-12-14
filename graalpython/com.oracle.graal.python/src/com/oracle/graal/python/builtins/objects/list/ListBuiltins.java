@@ -278,8 +278,8 @@ public final class ListBuiltins extends PythonBuiltins {
             if (selfInitProfile.profile(inliningTarget, list == iterable)) {
                 return PNone.NONE;
             }
-            int len = lenNode.execute(frame, inliningTarget, iterable);
             Object iterObj = getIter.execute(frame, inliningTarget, iterable);
+            int len = lenNode.execute(frame, inliningTarget, iterable);
             list.setSequenceStorage(storageNode.execute(frame, iterObj, len));
             return PNone.NONE;
         }
@@ -447,15 +447,13 @@ public final class ListBuiltins extends PythonBuiltins {
                         @Cached ListNodes.UpdateListStorageNode updateStorageNode,
                         @Cached InlinedConditionProfile selfExtendProfile,
                         @Cached SequenceStorageNodes.RepeatNode repeatNode,
-                        @Cached IteratorNodes.GetLength lenNode,
                         @Cached("createExtend()") SequenceStorageNodes.ExtendNode extendNode) {
             var sequenceStorage = getStorageNode.execute(inliningTarget, list);
             SequenceStorage newStorage;
             if (selfExtendProfile.profile(inliningTarget, list == iterable && list instanceof PList)) {
                 newStorage = repeatNode.execute(frame, sequenceStorage, 2);
             } else {
-                int len = lenNode.execute(frame, inliningTarget, iterable);
-                newStorage = extendNode.execute(frame, sequenceStorage, iterable, len);
+                newStorage = extendNode.execute(frame, sequenceStorage, iterable);
             }
             updateStorageNode.execute(inliningTarget, list, sequenceStorage, newStorage);
             return PNone.NONE;
@@ -802,15 +800,13 @@ public final class ListBuiltins extends PythonBuiltins {
                         @Cached ListNodes.UpdateListStorageNode updateStorageNode,
                         @Cached InlinedConditionProfile selfExtendProfile,
                         @Cached SequenceStorageNodes.RepeatNode repeatNode,
-                        @Cached IteratorNodes.GetLength lenNode,
                         @Cached("createExtend()") SequenceStorageNodes.ExtendNode extendNode) {
             var sequenceStorage = getStorageNode.execute(inliningTarget, list);
             SequenceStorage newStorage;
             if (selfExtendProfile.profile(inliningTarget, list == iterable && list instanceof PList)) {
                 newStorage = repeatNode.execute(frame, sequenceStorage, 2);
             } else {
-                int len = lenNode.execute(frame, inliningTarget, iterable);
-                newStorage = extendNode.execute(frame, sequenceStorage, iterable, len);
+                newStorage = extendNode.execute(frame, sequenceStorage, iterable);
             }
             updateStorageNode.execute(inliningTarget, list, sequenceStorage, newStorage);
             return list;

@@ -137,8 +137,8 @@ public abstract class TupleNodes {
                         @Cached IteratorNodes.GetLength lenNode,
                         @Cached CreateStorageFromIteratorNode storageNode,
                         @Cached PyObjectGetIter getIter) {
-            int len = lenNode.execute(frame, inliningTarget, iterable);
             Object iterObj = getIter.execute(frame, inliningTarget, iterable);
+            int len = lenNode.execute(frame, inliningTarget, iterable);
             return PFactory.createTuple(language, storageNode.execute(frame, iterObj, len));
         }
 

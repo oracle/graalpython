@@ -86,6 +86,7 @@ import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodesFacto
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodesFactory.ToByteArrayNodeGen;
 import com.oracle.graal.python.builtins.objects.floats.PFloat;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.iterator.IteratorNodes;
 import com.oracle.graal.python.builtins.objects.iterator.IteratorNodes.GetInternalIteratorSequenceStorage;
 import com.oracle.graal.python.builtins.objects.iterator.PBuiltinIterator;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -2417,7 +2418,7 @@ public abstract class SequenceStorageNodes {
             this.genNodeProvider = genNodeProvider;
         }
 
-        public abstract SequenceStorage execute(VirtualFrame frame, SequenceStorage s, Object iterable, int len);
+        public abstract SequenceStorage execute(VirtualFrame frame, SequenceStorage s, Object iterable);
 
         private static int lengthResult(int current, int ext) {
             try {
@@ -2431,19 +2432,13 @@ public abstract class SequenceStorageNodes {
 
         @Specialization(guards = {"isBuiltinSequence(seq)"})
         @SuppressWarnings("truffle-static-method")
-        SequenceStorage doWithStorage(SequenceStorage left, PSequence seq, int len,
+        SequenceStorage doWithStorage(SequenceStorage left, PSequence seq,
                         @Bind Node inliningTarget,
                         @Cached GetSequenceStorageNode getStorageNode,
                         @Exclusive @Cached EnsureCapacityNode ensureCapacityNode,
                         @Cached ConcatBaseNode concatStoragesNode) {
             SequenceStorage right = getStorageNode.execute(inliningTarget, seq);
-            int lenLeft = left.length();
-            int lenResult;
-            if (len > 0) {
-                lenResult = lengthResult(lenLeft, len);
-            } else {
-                lenResult = lengthResult(lenLeft, right.length());
-            }
+            int lenResult = lengthResult(left.length(), right.length());
             while (true) {
                 // unbounded loop should not be a problem for PE because generalizeStore() in the
                 // catch block immediately de-opts in the first iteration, i.e. if the storages are
@@ -2462,9 +2457,10 @@ public abstract class SequenceStorageNodes {
         @Fallback
         @SuppressWarnings("truffle-static-method")
         @InliningCutoff
-        SequenceStorage doWithoutStorage(VirtualFrame frame, SequenceStorage left, Object iterable, int len,
+        SequenceStorage doWithoutStorage(VirtualFrame frame, SequenceStorage left, Object iterable,
                         @Bind Node inliningTarget,
                         @Cached PyObjectGetIter getIter,
+                        @Cached IteratorNodes.GetLength lenNode,
                         @Exclusive @Cached EnsureCapacityNode ensureCapacityNode,
                         @Cached GetObjectSlotsNode getSlots,
                         @Cached CallSlotTpIterNextNode callIterNext,
@@ -2474,6 +2470,8 @@ public abstract class SequenceStorageNodes {
             SequenceStorage currentStore = left;
             int lenLeft = currentStore.length();
             Object it = getIter.execute(frame, inliningTarget, iterable);
+            // Like CPython, ask for the length hint only once the iterator was obtained
+            int len = lenNode.execute(frame, inliningTarget, iterable);
             TpSlot iterNext = getSlots.execute(inliningTarget, it).tp_iternext();
             if (len > 0) {
                 ensureCapacityNode.execute(inliningTarget, left, lengthResult(lenLeft, len));
