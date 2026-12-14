@@ -9,7 +9,7 @@ test.test_xml_etree.BadElementPathTest.test_findtext_with_mutating_non_none_text
 test.test_xml_etree.BadElementPathTest.test_findtext_with_none_text_attribute @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.BadElementTest.test_ass_subscr_with_mutating_iterable_value @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.BadElementTest.test_ass_subscr_with_mutating_slice @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_xml_etree.BadElementTest.test_deepcopy_clear @ linux-x86_64-github
+test.test_xml_etree.BadElementTest.test_deepcopy_clear @ linux-aarch64-github,linux-x86_64-github
 test.test_xml_etree.BadElementTest.test_deepcopy_grow @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.BadElementTest.test_deeply_nested_deepcopy @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_xml_etree.BadElementTest.test_element_get_tail @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
