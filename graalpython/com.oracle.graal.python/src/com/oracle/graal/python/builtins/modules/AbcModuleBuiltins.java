@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -49,10 +49,8 @@ import java.util.List;
 
 import com.oracle.graal.python.annotations.Builtin;
 import com.oracle.graal.python.builtins.CoreFunctions;
-import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
@@ -60,7 +58,7 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsAr
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.lib.PyObjectSetAttr;
 import com.oracle.graal.python.nodes.ErrorMessages;
-import com.oracle.graal.python.nodes.HiddenAttr;
+import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
@@ -69,7 +67,6 @@ import com.oracle.graal.python.nodes.util.CannotCastException;
 import com.oracle.graal.python.nodes.util.CastToJavaLongLossyNode;
 import com.oracle.graal.python.runtime.ExecutionContext.BoundaryCallContext;
 import com.oracle.graal.python.runtime.IndirectCallData.BoundaryCallData;
-import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -120,16 +117,10 @@ public final class AbcModuleBuiltins extends PythonBuiltins {
                 if ((val & COLLECTION_FLAGS) == COLLECTION_FLAGS) {
                     throw PRaiseNode.raiseStatic(inliningTarget, TypeError, ErrorMessages.ABC_FLAGS_CANNOT_BE_SEQUENCE_AND_MAPPING);
                 }
-                long tpFlags = TypeNodes.GetTypeFlagsNode.getUncached().execute(object);
-                tpFlags |= (val & COLLECTION_FLAGS);
-                PythonAbstractObject type;
-                if (object instanceof PythonBuiltinClassType pbct) {
-                    type = PythonContext.get(inliningTarget).lookupType(pbct);
-                } else {
-                    assert object instanceof PythonAbstractObject;
-                    type = (PythonAbstractObject) object;
+                if (!PGuards.isPythonBuiltinClass(object) && !PGuards.isPythonBuiltinClassType(object)) {
+                    long tpFlags = TypeNodes.GetTypeFlagsNode.executeUncached(object);
+                    TypeNodes.SetTypeFlagsNode.executeUncached(object, tpFlags | (val & COLLECTION_FLAGS));
                 }
-                HiddenAttr.WriteNode.executeUncached(type, HiddenAttr.FLAGS, tpFlags);
                 PyObjectSetAttr.deleteUncached(object, ABC_TPFLAGS);
             }
         }

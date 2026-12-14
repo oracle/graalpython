@@ -26,6 +26,11 @@
 package com.oracle.graal.python.builtins.objects.type;
 
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_flags;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
+import static com.oracle.graal.python.builtins.objects.type.TypeFlags.IS_ABSTRACT;
+import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_DICT;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___DOC__;
 
 import com.oracle.graal.python.PythonLanguage;
@@ -65,7 +70,7 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
 
     @CompilationFinal private MroSequenceStorage methodResolutionOrder;
 
-    private boolean abstractClass;
+    private long flags;
 
     private final PDict subClasses;
     /**
@@ -89,19 +94,20 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
 
     @TruffleBoundary
     protected PythonManagedClass(Node location, PythonLanguage lang, Object typeClass, Shape classShape, Shape instanceShape, TruffleString name, Object base, PythonAbstractClass[] baseClasses,
-                    TpSlots slots) {
-        this(location, lang, typeClass, classShape, instanceShape, name, true, true, base, baseClasses, slots);
+                    TpSlots slots, long flags) {
+        this(location, lang, typeClass, classShape, instanceShape, name, true, true, base, baseClasses, slots, flags);
     }
 
     @TruffleBoundary
     @SuppressWarnings("this-escape")
     protected PythonManagedClass(Node location, PythonLanguage lang, Object typeClass, Shape classShape, Shape instanceShape, TruffleString name, boolean invokeMro, boolean initDocAttr,
-                    Object base, PythonAbstractClass[] baseClasses, TpSlots slots) {
+                    Object base, PythonAbstractClass[] baseClasses, TpSlots slots, long flags) {
         super(typeClass, classShape);
         this.name = name;
         this.qualName = name;
         this.base = base;
         this.tpSlots = slots;
+        this.flags = flags;
 
         this.methodResolutionOrder = new MroSequenceStorage(name, 0);
         // following code may read and even override methodResolutionOrder
@@ -202,12 +208,31 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
         }
     }
 
+    public final long getFlags() {
+        return flags;
+    }
+
+    public final void setFlags(long flags) {
+        long changed = this.flags ^ flags;
+        this.flags = flags;
+        if (changed != 0 && isNative()) {
+            updateNativeFlags(flags, changed);
+        }
+    }
+
+    @TruffleBoundary
+    private void updateNativeFlags(long flags, long changed) {
+        long pointer = getNativePointer();
+        long nativeFlags = readLongField(pointer, PyTypeObject__tp_flags);
+        writeLongField(pointer, PyTypeObject__tp_flags, (nativeFlags & ~changed) | (flags & changed));
+    }
+
     public boolean isAbstractClass() {
-        return abstractClass;
+        return (flags & IS_ABSTRACT) != 0;
     }
 
     public void setAbstractClass(boolean abstractClass) {
-        this.abstractClass = abstractClass;
+        setFlags(abstractClass ? flags | IS_ABSTRACT : flags & ~IS_ABSTRACT);
     }
 
     private boolean computeNeedsNativeAllocation() {
@@ -436,5 +461,6 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
     @TruffleBoundary
     public void setHasSlotsButNoDictFlag() {
         instanceShape = PythonLanguage.getShapeForClassWithoutDict(this);
+        setFlags(flags & ~MANAGED_DICT);
     }
 }

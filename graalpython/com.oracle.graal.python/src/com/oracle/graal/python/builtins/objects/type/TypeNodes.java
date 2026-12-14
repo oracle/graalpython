@@ -59,16 +59,9 @@ import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAcces
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readPtrField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.BASETYPE;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.COLLECTION_FLAGS;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.DEFAULT;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.HAVE_GC;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.HEAPTYPE;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.IS_ABSTRACT;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_DICT;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_WEAKREF;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MATCH_SELF;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.READY;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.SUBCLASS_FLAGS;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.TYPE_SUBCLASS;
 import static com.oracle.graal.python.nodes.HiddenAttr.BASICSIZE;
 import static com.oracle.graal.python.nodes.HiddenAttr.DICTOFFSET;
@@ -235,7 +228,6 @@ import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
@@ -254,7 +246,6 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
 import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
-import com.oracle.truffle.api.profiles.InlinedCountingConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedExactClassProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 import com.oracle.truffle.api.strings.TruffleString.CodePointLengthNode;
@@ -282,57 +273,13 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static long doBuiltinClass(PythonBuiltinClass clazz) {
-            return clazz.getType().getFlags();
-        }
-
-        @Specialization
-        static long doManaged(PythonClass clazz,
-                        @Bind Node inliningTarget,
-                        @Shared("read") @Cached HiddenAttr.ReadNode readHiddenFlagsNode,
-                        @Shared("write") @Cached HiddenAttr.WriteNode writeHiddenFlagsNode,
-                        @Shared("profile") @Cached InlinedCountingConditionProfile profile) {
-
-            Object flagsObject = readHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, null);
-            if (profile.profile(inliningTarget, flagsObject != null)) {
-                // we have it under control; it must be a long
-                return (long) flagsObject;
-            }
-            long flags = computeFlags(clazz);
-            writeHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, flags);
-            return flags;
+        static long doManaged(PythonManagedClass clazz) {
+            return clazz.getFlags();
         }
 
         @Specialization
         static long doNative(PythonNativeClass clazz) {
             return readLongField(clazz.getPtr(), PyTypeObject__tp_flags);
-        }
-
-        @TruffleBoundary
-        private static long computeFlags(PythonClass clazz) {
-            // according to 'type_new' in 'typeobject.c', all have DEFAULT, HEAPTYPE, and BASETYPE.
-            // The HAVE_GC is inherited. But we do not mimic this behavior in every detail, so it
-            // should be fine to just set it.
-            long result = DEFAULT | HEAPTYPE | BASETYPE | HAVE_GC;
-
-            if (clazz.isAbstractClass()) {
-                result |= IS_ABSTRACT;
-            }
-
-            if ((clazz.getInstanceShape().getFlags() & PythonObject.HAS_SLOTS_BUT_NO_DICT_FLAG) == 0) {
-                result |= MANAGED_DICT;
-            }
-
-            // flags are inherited
-            MroSequenceStorage mroStorage = GetMroStorageNode.executeUncached(clazz);
-            int n = mroStorage.length();
-            for (int i = 0; i < n; i++) {
-                Object mroEntry = SequenceStorageNodes.GetItemDynamicNode.executeUncached(mroStorage, i);
-                if (mroEntry != clazz) {
-                    result = setFlags(result, GetTypeFlagsNode.getUncached().execute(mroEntry));
-                }
-            }
-            return result;
         }
 
         public static GetTypeFlagsNode getUncached() {
@@ -352,28 +299,14 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static void doManaged(Node inliningTarget, PythonClass clazz, long flags,
-                        @Shared("write") @Cached HiddenAttr.WriteNode writeHiddenFlagsNode) {
-            writeHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, flags);
+        static void doManaged(PythonClass clazz, long flags) {
+            clazz.setFlags(flags);
         }
 
         @Specialization
         static void doNative(PythonNativeClass clazz, long flags) {
             writeLongField(clazz.getPtr(), PyTypeObject__tp_flags, flags);
         }
-    }
-
-    private static long setFlags(long result, long flags) {
-        if ((flags & IS_ABSTRACT) != 0) {
-            flags &= ~IS_ABSTRACT;
-        }
-        if ((result & COLLECTION_FLAGS) != 0) {
-            // SEQUENCE and MAPPING are mutually exclusive.
-            // If multiple inheritance, the first one wins.
-            flags &= ~COLLECTION_FLAGS;
-        }
-        result |= flags & (COLLECTION_FLAGS | SUBCLASS_FLAGS | MATCH_SELF);
-        return result | READY;
     }
 
     @GenerateUncached

@@ -72,7 +72,7 @@ public final class PythonBuiltinClass extends PythonManagedClass {
     public PythonBuiltinClass(PythonLanguage lang, PythonBuiltinClassType builtinClass, PythonAbstractClass base) {
         super(null, lang, PythonBuiltinClassType.PythonClass, PythonBuiltinClassType.PythonClass.getInstanceShape(lang), builtinClass.getInstanceShape(lang), builtinClass.getName(), base,
                         new PythonAbstractClass[]{base},
-                        builtinClass.getSlots());
+                        builtinClass.getSlots(), builtinClass.getFlags());
         this.type = builtinClass;
         if ((builtinClass.getFlags() & TypeFlags.HEAPTYPE) != 0) {
             // Heap type dictionaries expose __module__ to instances and the C API.

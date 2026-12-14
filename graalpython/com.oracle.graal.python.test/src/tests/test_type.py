@@ -355,6 +355,38 @@ def test_flags():
         assert type(x).__flags__ & flag, "masked __flags__ = {}, expected {}".format(type(x).__flags__ & flag, flag)
 
 
+def test_collection_flags_are_inherited_at_type_creation():
+    from abc import ABCMeta
+
+    TPFLAGS_SEQUENCE = 1 << 5
+    TPFLAGS_MAPPING = 1 << 6
+    collection_flags = TPFLAGS_SEQUENCE | TPFLAGS_MAPPING
+
+    class Sequence(metaclass=ABCMeta):
+        __abc_tpflags__ = TPFLAGS_SEQUENCE
+
+    class Mapping(metaclass=ABCMeta):
+        __abc_tpflags__ = TPFLAGS_MAPPING
+
+    class SequenceFirst(Sequence, Mapping):
+        pass
+
+    class MappingFirst(Mapping, Sequence):
+        pass
+
+    class Child(Sequence):
+        pass
+
+    class Grandchild(Child):
+        pass
+
+    Child.__bases__ = (Mapping,)
+    assert SequenceFirst.__flags__ & collection_flags == TPFLAGS_SEQUENCE
+    assert MappingFirst.__flags__ & collection_flags == TPFLAGS_MAPPING
+    assert Child.__flags__ & collection_flags == TPFLAGS_SEQUENCE
+    assert Grandchild.__flags__ & collection_flags == TPFLAGS_SEQUENCE
+
+
 def test_dict():
     def dict_element_raises(o, err):
         raised = False
