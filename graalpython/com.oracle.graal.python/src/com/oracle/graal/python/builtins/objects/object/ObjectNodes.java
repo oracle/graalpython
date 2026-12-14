@@ -111,6 +111,7 @@ import com.oracle.graal.python.builtins.objects.type.PythonClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetCachedTpSlotsNode;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
+import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotDescrSet.CallSlotDescrSet;
 import com.oracle.graal.python.builtins.objects.typing.PNoDefault;
@@ -748,35 +749,40 @@ public abstract class ObjectNodes {
     }
 
     /**
-     * Equivalent of CPython's {@code PyType_GetFullyQualifiedName}. The module is omitted for
-     * types from {@code builtins} and {@code __main__}.
+     * Formats a type name from the same metadata as CPython's {@code PyType_GetFullyQualifiedName}.
+     * If a heap type lacks a module entry, use its qualified name so diagnostics can still be
+     * formatted.
      */
     @GenerateUncached
     @ImportStatic(SpecialAttributeNames.class)
     @GenerateInline(false)       // footprint reduction 76 -> 57
     public abstract static class GetFullyQualifiedNameNode extends PNodeWithContext {
-        public abstract TruffleString execute(Frame frame, Object cls);
+        public abstract TruffleString execute(Object cls);
 
         public static TruffleString executeUncached(Object cls) {
-            return GetFullyQualifiedNameNodeGen.getUncached().execute(null, cls);
+            return GetFullyQualifiedNameNodeGen.getUncached().execute(cls);
         }
 
         @Specialization
-        static TruffleString get(VirtualFrame frame, Object cls,
+        static TruffleString get(Object cls,
                         @Bind Node inliningTarget,
-                        @Cached PyObjectLookupAttr lookupAttr,
+                        @Cached TypeNodes.GetTypeFlagsNode getFlags,
+                        @Cached TypeNodes.GetTpNameNode getTpName,
+                        @Cached TypeNodes.GetQualNameNode getQualName,
+                        @Cached ReadAttributeFromObjectNode readAttribute,
+                        @Cached InlinedConditionProfile heapTypeProfile,
                         @Cached PyUnicodeCheckNode stringCheck,
                         @Cached CastToTruffleStringNode cast,
                         @Cached TruffleString.EqualNode equalNode,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Cached TruffleStringBuilder.ToStringNode toStringNode) {
-            Object moduleNameObject = lookupAttr.execute(frame, inliningTarget, cls, T___MODULE__);
-            Object qualNameObject = lookupAttr.execute(frame, inliningTarget, cls, T___QUALNAME__);
-            if (qualNameObject == PNone.NO_VALUE) {
-                return StringLiterals.T_VALUE_UNKNOWN;
+            if (!heapTypeProfile.profile(inliningTarget, (getFlags.execute(cls) & TypeFlags.HEAPTYPE) != 0)) {
+                return getTpName.execute(inliningTarget, cls);
             }
-            TruffleString qualName = cast.execute(inliningTarget, qualNameObject);
-            if (moduleNameObject == PNone.NO_VALUE || !stringCheck.execute(inliningTarget, moduleNameObject)) {
+            Object type = cls instanceof PythonBuiltinClassType builtin ? PythonContext.get(inliningTarget).lookupType(builtin) : cls;
+            Object moduleNameObject = readAttribute.execute(type, T___MODULE__);
+            TruffleString qualName = getQualName.execute(inliningTarget, type);
+            if (!stringCheck.execute(inliningTarget, moduleNameObject)) {
                 return qualName;
             }
             TruffleString moduleName = cast.execute(inliningTarget, moduleNameObject);
@@ -804,13 +810,13 @@ public abstract class ObjectNodes {
     @GenerateCached(false)
     @ImportStatic(SpecialAttributeNames.class)
     public abstract static class GetFullyQualifiedClassNameNode extends PNodeWithContext {
-        public abstract TruffleString execute(Frame frame, Node inliningTarget, Object self);
+        public abstract TruffleString execute(Node inliningTarget, Object self);
 
         @Specialization
-        static TruffleString get(VirtualFrame frame, Node inliningTarget, Object self,
+        static TruffleString get(Node inliningTarget, Object self,
                         @Cached GetClassNode getClass,
-                        @Cached(inline = false) GetFullyQualifiedNameNode getFullyQualifiedNameNode) {
-            return getFullyQualifiedNameNode.execute(frame, getClass.execute(inliningTarget, self));
+                        @Cached GetFullyQualifiedNameNode getFullyQualifiedNameNode) {
+            return getFullyQualifiedNameNode.execute(getClass.execute(inliningTarget, self));
         }
     }
 
