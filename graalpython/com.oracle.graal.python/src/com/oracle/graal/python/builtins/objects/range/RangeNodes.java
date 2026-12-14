@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -46,6 +46,8 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.ValueErr
 import java.math.BigInteger;
 
 import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.iterator.PBuiltinIterator;
 import com.oracle.graal.python.builtins.objects.slice.PSlice.SliceInfo;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -62,6 +64,7 @@ import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 
 public abstract class RangeNodes {
 
@@ -96,6 +99,41 @@ public abstract class RangeNodes {
                             PFactory.createInt(language, len));
         }
 
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class CreateWideRangeIteratorNode extends Node {
+        public abstract PBuiltinIterator execute(Node inliningTarget, PythonLanguage language, PInt start, PInt stop, PInt step, PInt length);
+
+        public static PBuiltinIterator executeUncached(PythonLanguage language, PInt start, PInt stop, PInt step, PInt length) {
+            return RangeNodesFactory.CreateWideRangeIteratorNodeGen.getUncached().execute(null, language, start, stop, step, length);
+        }
+
+        @Specialization
+        static PBuiltinIterator createIterator(Node inliningTarget, PythonLanguage language, PInt start, PInt stop, PInt step, PInt length,
+                        @Cached InlinedConditionProfile fitsInLongProfile,
+                        @Cached InlinedConditionProfile endFitsInLongProfile) {
+            boolean fitsInLong = PInt.bigIntegerFitsInLong(start.getValue()) && PInt.bigIntegerFitsInLong(stop.getValue()) &&
+                            PInt.bigIntegerFitsInLong(step.getValue()) && PInt.bigIntegerFitsInLong(length.getValue());
+            if (fitsInLongProfile.profile(inliningTarget, fitsInLong)) {
+                long longStart = start.longValue();
+                long longStop = stop.longValue();
+                long longStep = step.longValue();
+                long longLength = length.longValue();
+                /*
+                 * The first value past the end is needed for pickling. If that value overflows,
+                 * the computed end is less or equal to stop for the given step.
+                 */
+                long end = longStart + longLength * longStep;
+                boolean endFitsInLong = longStep > 0 ? end >= longStop : end <= longStop;
+                if (endFitsInLongProfile.profile(inliningTarget, endFitsInLong)) {
+                    return PFactory.createLongRangeIterator(language, longStart, longStep, longLength);
+                }
+            }
+            return PFactory.createBigRangeIterator(language, start, stop, step, length);
+        }
     }
 
     // Base class used just for code sharing

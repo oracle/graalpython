@@ -412,9 +412,11 @@ public final class RangeBuiltins extends PythonBuiltins {
         }
 
         @Specialization
-        static Object doPIntRange(PBigRange self,
-                        @Bind PythonLanguage language) {
-            return PFactory.createBigRangeIterator(language, self);
+        static Object doPBigRange(PBigRange self,
+                        @Bind Node inliningTarget,
+                        @Bind PythonLanguage language,
+                        @Cached RangeNodes.CreateWideRangeIteratorNode createIterator) {
+            return createIterator.execute(inliningTarget, language, self.getPIntStart(), self.getPIntStop(), self.getPIntStep(), self.getPIntLength());
         }
     }
 

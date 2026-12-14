@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2021, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -47,12 +47,12 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 
-public class PBigRange extends PRange {
+public final class PBigRange extends PRange {
 
     private final PInt start;
     private final PInt stop;
     private final PInt step;
-    protected final PInt length;
+    private final PInt length;
 
     public PBigRange(PythonLanguage lang, PInt start, PInt stop, PInt step, PInt length) {
         super(lang);

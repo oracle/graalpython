@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2025, Oracle and/or its affiliates.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates.
  * Copyright (c) 2014, Regents of the University of California
  *
  * All rights reserved.
@@ -50,11 +50,11 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
-import com.oracle.graal.python.builtins.objects.iterator.PBigRangeIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PBuiltinIterator;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.range.PBigRange;
 import com.oracle.graal.python.builtins.objects.range.PIntRange;
+import com.oracle.graal.python.builtins.objects.range.RangeNodes.CreateWideRangeIteratorNode;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
@@ -133,27 +133,21 @@ public final class ReversedBuiltins extends PythonBuiltins {
         }
 
         @TruffleBoundary
-        private static PBigRangeIterator handleOverflow(PythonLanguage language, int lstart, int lstep, int ulen) {
-            BigInteger bstart = BigInteger.valueOf(lstart);
-            BigInteger bstep = BigInteger.valueOf(lstep);
-            BigInteger blen = BigInteger.valueOf(ulen);
-            BigInteger new_stop = bstart.subtract(bstep);
-            BigInteger new_start = new_stop.add(blen.multiply(bstep));
-
-            return PFactory.createBigRangeIterator(language, new_start, new_stop, bstep.negate(), blen);
+        private static PBuiltinIterator handleOverflow(PythonLanguage language, int start, int step, int length) {
+            return reverseBigRange(language, BigInteger.valueOf(start), BigInteger.valueOf(step), BigInteger.valueOf(length));
         }
 
         @Specialization
         @TruffleBoundary
         static PythonObject reversed(@SuppressWarnings("unused") Object cls, PBigRange range) {
-            BigInteger lstart = range.getBigIntegerStart();
-            BigInteger lstep = range.getBigIntegerStep();
-            BigInteger ulen = range.getBigIntegerLength();
+            return reverseBigRange(PythonLanguage.get(null), range.getBigIntegerStart(), range.getBigIntegerStep(), range.getBigIntegerLength());
+        }
 
-            BigInteger new_stop = lstart.subtract(lstep);
-            BigInteger new_start = new_stop.add(ulen.multiply(lstep));
-
-            return PFactory.createBigRangeIterator(PythonLanguage.get(null), new_start, new_stop, lstep.negate(), ulen);
+        private static PBuiltinIterator reverseBigRange(PythonLanguage language, BigInteger start, BigInteger step, BigInteger length) {
+            BigInteger reversedStop = start.subtract(step);
+            BigInteger reversedStart = reversedStop.add(length.multiply(step));
+            return CreateWideRangeIteratorNode.executeUncached(language, PFactory.createInt(language, reversedStart), PFactory.createInt(language, reversedStop),
+                            PFactory.createInt(language, step.negate()), PFactory.createInt(language, length));
         }
 
         @Specialization
