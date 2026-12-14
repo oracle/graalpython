@@ -1107,8 +1107,8 @@ public final class PythonLanguage extends TruffleLanguage<PythonContext> {
     protected void initializeMultiThreading(PythonContext context) {
         if (singleThreadedAssumption.isValid()) {
             singleThreadedAssumption.invalidate();
-            context.initializeMultiThreading();
         }
+        context.initializeMultiThreading();
     }
 
     @Override
