@@ -124,7 +124,7 @@ public abstract class MatchClassNode extends PNodeWithContext {
                 // soon as they redefine it.
                 e.expectAttributeError(inliningTarget, isClassProfile);
                 matchArgs = PFactory.createEmptyTuple(language);
-                matchSelf = (getTypeFlagsNode.execute(type) & MATCH_SELF) != 0;
+                matchSelf = (getTypeFlagsNode.execute(inliningTarget, type) & MATCH_SELF) != 0;
             }
             int allowed = matchSelf ? 1 : tupleSizeNode.execute(inliningTarget, matchArgs);
             if (allowed < nargs) {

@@ -40,6 +40,9 @@
  */
 package com.oracle.graal.python.builtins.objects.cext;
 
+import static com.oracle.graal.python.builtins.objects.cext.structs.CFields.PyTypeObject__tp_flags;
+import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readLongField;
+
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 
 /**
@@ -51,6 +54,10 @@ import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 public sealed interface PythonNativeClass extends PythonAbstractClass, PythonNativeObject permits PythonAbstractNativeObject {
 
     long getPtr();
+
+    default long getFlags() {
+        return readLongField(getPtr(), PyTypeObject__tp_flags);
+    }
 
     static boolean isInstance(Object object) {
         return object instanceof PythonAbstractNativeObject;

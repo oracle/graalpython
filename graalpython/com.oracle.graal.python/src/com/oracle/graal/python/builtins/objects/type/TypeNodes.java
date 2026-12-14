@@ -258,13 +258,14 @@ public abstract class TypeNodes {
     private static final long MANAGED_WEAKREF_OFFSET = -4L * SIZEOF_PY_OBJECT_PTR;
 
     @GenerateUncached
-    @GenerateInline(false)       // footprint reduction 40 -> 21
+    @GenerateInline
+    @GenerateCached(false)
     public abstract static class GetTypeFlagsNode extends Node {
 
-        public abstract long execute(Object clazz);
+        public abstract long execute(Node inliningTarget, Object clazz);
 
         public static long executeUncached(Object clazz) {
-            return GetTypeFlagsNodeGen.getUncached().execute(clazz);
+            return GetTypeFlagsNodeGen.getUncached().execute(null, clazz);
         }
 
         @Specialization
@@ -279,11 +280,7 @@ public abstract class TypeNodes {
 
         @Specialization
         static long doNative(PythonNativeClass clazz) {
-            return readLongField(clazz.getPtr(), PyTypeObject__tp_flags);
-        }
-
-        public static GetTypeFlagsNode getUncached() {
-            return TypeNodesFactory.GetTypeFlagsNodeGen.getUncached();
+            return clazz.getFlags();
         }
     }
 
@@ -557,12 +554,11 @@ public abstract class TypeNodes {
 
         @Specialization
         static TruffleString getQualName(Node inliningTarget, PythonAbstractNativeObject clazz,
-                        @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
                         @Cached(inline = false) CStructAccess.ReadObjectNode readObjectNode,
                         @Cached GetNameNode getNameNode,
                         @Cached CastToTruffleStringNode cast) {
             assert IsTypeNode.executeUncached(clazz);
-            long flags = getTypeFlagsNode.execute(clazz);
+            long flags = clazz.getFlags();
             if ((flags & HEAPTYPE) != 0) {
                 Object qualname = readObjectNode.readFromObj(clazz, PyHeapTypeObject__ht_qualname);
                 try {
@@ -1635,10 +1631,9 @@ public abstract class TypeNodes {
         @Specialization
         static boolean doNativeClass(PythonAbstractNativeObject obj,
                         @Bind Node inliningTarget,
-                        @Cached IsTypeNode isType,
-                        @Cached GetTypeFlagsNode getFlags) {
+                        @Cached IsTypeNode isType) {
             if (isType.execute(inliningTarget, obj)) {
-                return (getFlags.execute(obj) & BASETYPE) != 0;
+                return (obj.getFlags() & BASETYPE) != 0;
             }
             return false;
         }
@@ -2217,8 +2212,7 @@ public abstract class TypeNodes {
             long weakListOffset = GetWeakListOffsetNode.executeUncached(base);
             long itemSize = GetItemSizeNode.executeUncached(base);
             if (ctx.addDict) {
-                long flags = GetTypeFlagsNode.executeUncached(pythonClass);
-                SetTypeFlagsNode.executeUncached(pythonClass, flags | MANAGED_DICT);
+                pythonClass.setFlags(pythonClass.getFlags() | MANAGED_DICT);
                 dictOffset = -1;
             }
             if (ctx.addWeak) {
@@ -2226,8 +2220,7 @@ public abstract class TypeNodes {
                 weakListOffset = MANAGED_WEAKREF_OFFSET;
             }
             if (weakListOffset == MANAGED_WEAKREF_OFFSET) {
-                long flags = GetTypeFlagsNode.executeUncached(pythonClass);
-                SetTypeFlagsNode.executeUncached(pythonClass, flags | MANAGED_WEAKREF);
+                pythonClass.setFlags(pythonClass.getFlags() | MANAGED_WEAKREF);
             }
 
             SetDictOffsetNode.executeUncached(pythonClass, dictOffset);
@@ -2453,11 +2446,11 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static long lookup(Object cls,
-                        @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
+        static long lookup(Node inliningTarget, Object cls,
+                        @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached(inline = false) CExtNodes.LookupNativeI64MemberFromBaseNode lookup) {
             long result = lookup.execute(cls, PyTypeObject__tp_dictoffset, DICTOFFSET, PythonBuiltinClassType::getDictoffset);
-            if (result == 0 && (getTypeFlagsNode.execute(cls) & TypeFlags.MANAGED_DICT) != 0) {
+            if (result == 0 && (getTypeFlagsNode.execute(inliningTarget, cls) & TypeFlags.MANAGED_DICT) != 0) {
                 return MANAGED_DICT_OFFSET;
             }
             return result;

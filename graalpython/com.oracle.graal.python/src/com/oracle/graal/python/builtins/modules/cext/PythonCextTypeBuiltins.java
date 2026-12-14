@@ -114,7 +114,6 @@ import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyDictSetItem;
@@ -206,7 +205,7 @@ public final class PythonCextTypeBuiltins {
 
     private static Object getNativeTypeModuleName(PythonNativeClass type) {
         CompilerAsserts.neverPartOfCompilation();
-        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) != 0) {
+        if ((type.getFlags() & TypeFlags.HEAPTYPE) != 0) {
             PDict dict = (PDict) ReadObjectNode.getUncached().readFromObj(type, CFields.PyTypeObject__tp_dict);
             Object module = PyDictGetItem.executeUncached(dict, T___MODULE__);
             if (module == null) {
@@ -227,7 +226,7 @@ public final class PythonCextTypeBuiltins {
 
     private static Object getNativeTypeFullyQualifiedName(PythonNativeClass type, int separator) {
         CompilerAsserts.neverPartOfCompilation();
-        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) == 0) {
+        if ((type.getFlags() & TypeFlags.HEAPTYPE) == 0) {
             // Static types use the complete tp_name, independent of the requested separator.
             return TypeNodes.GetTpNameNode.executeUncached(type);
         }

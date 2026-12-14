@@ -214,7 +214,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
             assert !(pythonObject instanceof PythonManagedClass);
             assert !CApiContext.isSpecialSingleton(pythonObject);
             Object type = getClassNode.execute(inliningTarget, pythonObject);
-            boolean gc = isGcProfile.profile(inliningTarget, (getTypeFlagsNode.execute(type) & TypeFlags.HAVE_GC) != 0);
+            boolean gc = isGcProfile.profile(inliningTarget, (getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.HAVE_GC) != 0);
             PythonContext pythonContext = PythonContext.get(inliningTarget);
             long obType = toNative.execute(type);
             PinnedGraalPyObject companion;
@@ -430,7 +430,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
                 }
                 if (nativeCompanion.getReferent() instanceof PythonObject pythonObject) {
                     Object type = getClassNode.execute(inliningTarget, pythonObject);
-                    if ((getTypeFlagsNode.execute(type) & TypeFlags.HAVE_GC) != 0) {
+                    if ((getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.HAVE_GC) != 0) {
                         gcTrackNode.executeOp(inliningTarget, taggedPointer);
                     }
                 }

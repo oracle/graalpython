@@ -776,7 +776,7 @@ public abstract class ObjectNodes {
                         @Cached TruffleString.EqualNode equalNode,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Cached TruffleStringBuilder.ToStringNode toStringNode) {
-            if (!heapTypeProfile.profile(inliningTarget, (getFlags.execute(cls) & TypeFlags.HEAPTYPE) != 0)) {
+            if (!heapTypeProfile.profile(inliningTarget, (getFlags.execute(inliningTarget, cls) & TypeFlags.HEAPTYPE) != 0)) {
                 return getTpName.execute(inliningTarget, cls);
             }
             Object type = cls instanceof PythonBuiltinClassType builtin ? PythonContext.get(inliningTarget).lookupType(builtin) : cls;

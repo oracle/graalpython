@@ -120,7 +120,6 @@ import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetBaseClassNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetMroStorageNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.ProfileClassNode;
 import com.oracle.graal.python.lib.PyFloatAsDoubleNode;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
@@ -597,7 +596,7 @@ public abstract class CExtNodes {
              * tp_free function when a derived class adds gc, didn't define tp_free, and the base
              * uses the default non-gc tp_free.
              */
-            if ((GetTypeFlagsNode.executeUncached(cls) & TypeFlags.HAVE_GC) != 0) {
+            if ((cls.getFlags() & TypeFlags.HAVE_GC) != 0) {
                 symbol = FUN_GRAALPY_OBJECT_GC_DEL;
             } else {
                 symbol = FUN_PY_OBJECT_FREE;
@@ -632,7 +631,7 @@ public abstract class CExtNodes {
                 }
             }
         }
-        if (managedMemberName == HiddenAttr.CLEAR && (TypeNodes.GetTypeFlagsNode.executeUncached(cls) & TypeFlags.HAVE_GC) != 0) {
+        if (managedMemberName == HiddenAttr.CLEAR && (cls.getFlags() & TypeFlags.HAVE_GC) != 0) {
             return CApiContext.getNativeSymbol(null, FUN_NO_OP_CLEAR).getAddress();
         }
         return HiddenAttr.ReadLongNode.executeUncached(PythonContext.get(null).lookupType(PythonBuiltinClassType.PythonObject), managedMemberName, NULLPTR);
