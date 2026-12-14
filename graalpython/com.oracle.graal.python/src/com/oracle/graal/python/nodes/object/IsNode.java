@@ -57,7 +57,6 @@ import com.oracle.truffle.api.bytecode.OperationProxy;
 import com.oracle.truffle.api.bytecode.StoreBytecodeIndex;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Exclusive;
 import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateInline;
@@ -204,14 +203,8 @@ public abstract class IsNode extends Node implements BinaryOp {
 
     // native objects
     @Specialization
-    @InliningCutoff
-    public static boolean doNative(PythonAbstractNativeObject left, PythonAbstractNativeObject right,
-                    @Exclusive @CachedLibrary(limit = "1") InteropLibrary interop) {
-        // Assumption: not perf critical, instead of refactoring
-        // PythonAbstractNativeObject.isIdentical into a separate node, we just piggy-back on
-        // interop library. We do not need two libraries, this will always specialize only to
-        // PythonAbstractNativeObject
-        return interop.isIdentical(left, right, interop);
+    public static boolean doNative(PythonAbstractNativeObject left, PythonAbstractNativeObject right) {
+        return left.getPtr() == right.getPtr();
     }
 
     public static boolean someIsNone(Object left, Object right) {
