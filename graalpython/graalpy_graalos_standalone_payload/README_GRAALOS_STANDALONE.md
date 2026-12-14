@@ -207,8 +207,8 @@ If you want to resume a warm Python process later, enable self-snapshotting in
 "allow_signal_self_snapshot": true
 ```
 
-Then run a Python program that saves its snapshot path and signals itself with
-`SIGSTOP` when it is ready:
+Save the following as `snapshot.py` in the standalone root. It signals itself
+with `SIGSTOP` when it is ready for GraalOS to take the snapshot.
 
 ```python
 import os
@@ -217,6 +217,35 @@ import signal
 print("Ready to snapshot")
 os.kill(os.getpid(), signal.SIGSTOP)
 ```
+
+When starting a process you intend to snapshot, consider using the GraalOS
+initialization entropy device as shown below.
+
+```bash
+bin/graalpy --experimental-options \
+  --python.InitializationEntropySource=device:/dev/initurandom /snapshot.py
+```
+
+By default, GraalPy uses Java's `SecureRandom` for initialization entropy.
+With the option above, GraalPy uses `/dev/initurandom` for the native hash
+secret, the seed for `random.Random(None)`, and the in-memory handshakes
+that `_ssl` uses to discover enabled TLS protocols. GraalOS supplies those
+bytes without setting the snapshot's `entropy` flag. Application TLS contexts
+and `os.urandom()` still use their ordinary randomness sources.
+
+Defer imports that load native Python extensions until after resume if each
+restored instance needs its own native hash secret. The first such import
+initializes the C API and its hash secret. If this happens before the snapshot,
+every restore inherits the same secret, including the salt that native
+`pyexpat` uses for new XML parsers, even when the `entropy` flag is clear.
+
+`random.Random(None)` seeds a pseudorandom generator. If you create it before
+the snapshot, each restore starts with the same generator state and repeats
+the same sequence for the same calls. For security-sensitive values such as
+tokens, use `secrets.token_bytes()` after resume. Its generator,
+`secrets.SystemRandom`, ignores the seed argument in `SystemRandom(None)`
+and draws bytes from `os.urandom()` when requested. Drawing those bytes before
+the snapshot can set the entropy flag.
 
 After GraalOS writes the snapshot file, resume it with:
 

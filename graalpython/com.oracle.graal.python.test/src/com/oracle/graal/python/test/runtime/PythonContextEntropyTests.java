@@ -40,17 +40,19 @@
  */
 package com.oracle.graal.python.test.runtime;
 
+import static com.oracle.graal.python.test.integration.Utils.SUPPORTS_PANAMA;
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.ProviderException;
 import java.util.Map;
 import java.util.Random;
 
-import org.graalvm.polyglot.PolyglotException;
+import org.graalvm.polyglot.Context;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -80,27 +82,24 @@ public class PythonContextEntropyTests {
         byte[] expected = new byte[24];
         new Random(seed).nextBytes(expected);
 
-        assertArrayEquals(expected, context.getHashSecret());
+        assertArrayEquals(expected, context.createHashSecret());
     }
 
     @Test
-    public void deviceInitializationEntropySourceSeedsHashSecretFromConfiguredPath() throws IOException {
+    public void nativeImportInitializesHashSecretFromConfiguredPath() throws IOException {
+        Assume.assumeTrue(SUPPORTS_PANAMA);
         byte[] expected = new byte[24];
         for (int i = 0; i < expected.length; i++) {
             expected[i] = (byte) (i + 1);
         }
-        byte[] source = new byte[expected.length + 8];
-        System.arraycopy(expected, 0, source, 0, expected.length);
-        for (int i = expected.length; i < source.length; i++) {
-            source[i] = (byte) 0xFF;
-        }
         Path tempFile = Files.createTempFile("graalpy-init-entropy-", ".bin");
-        Files.write(tempFile, source);
-
         try {
-            PythonTests.enterContext(Map.of("python.InitializationEntropySource", "device:" + tempFile), new String[0]);
-            PythonContext context = PythonContext.get(null);
-            assertArrayEquals(expected, context.getHashSecret());
+            Context context = PythonTests.enterContext(Map.of("python.InitializationEntropySource", "device:" + tempFile, "python.IsolateNativeModules", "true"), new String[0]);
+            // Managed startup must succeed with an empty source. Supply the secret only before
+            // loading the first native extension.
+            Files.write(tempFile, expected);
+            context.eval("python", "import _testcapi");
+            assertArrayEquals(expected, PythonContext.get(null).getCApiContext().getHashSecret());
         } finally {
             Files.deleteIfExists(tempFile);
         }
@@ -112,13 +111,9 @@ public class PythonContextEntropyTests {
         Files.write(tempFile, new byte[]{1, 2, 3, 4});
 
         try {
-            try {
-                PythonTests.enterContext(Map.of("python.InitializationEntropySource", "device:" + tempFile), new String[0]);
-                fail("expected PolyglotException");
-            } catch (PolyglotException e) {
-                assertTrue(e.getMessage().contains("ProviderException"));
-                assertTrue(e.getMessage().contains("initialization entropy device exhausted"));
-            }
+            PythonTests.enterContext(Map.of("python.InitializationEntropySource", "device:" + tempFile), new String[0]);
+            ProviderException e = assertThrows(ProviderException.class, () -> PythonContext.get(null).createHashSecret());
+            assertTrue(e.getMessage().contains("initialization entropy device exhausted"));
         } finally {
             Files.deleteIfExists(tempFile);
         }
