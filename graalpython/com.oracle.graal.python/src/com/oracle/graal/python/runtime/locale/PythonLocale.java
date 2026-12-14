@@ -46,9 +46,9 @@ import java.util.Locale.Category;
 import org.graalvm.polyglot.SandboxPolicy;
 
 import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.truffle.api.CompilerAsserts;
-import com.oracle.truffle.api.TruffleLanguage.Env;
 import com.oracle.truffle.api.TruffleLogger;
 
 /**
@@ -127,8 +127,8 @@ public final class PythonLocale {
         };
     }
 
-    public static PythonLocale initializeFromTruffleEnv(Env env) {
-        String defaultLangOption = env.getOptions().get(PythonOptions.InitialLocale);
+    public static PythonLocale initializeFromContext(PythonContext context) {
+        String defaultLangOption = context.getOption(PythonOptions.InitialLocale);
         if (defaultLangOption != null && !defaultLangOption.isEmpty()) {
             Locale locale = LocaleUtils.fromPosix(defaultLangOption, null);
             if (locale != null) {
@@ -138,7 +138,7 @@ public final class PythonLocale {
             LOGGER.warning(() -> "Could not parse the value of --python.InitialLocale='" + defaultLangOption + '\'');
         }
 
-        if (env.getSandboxPolicy().isStricterOrEqual(SandboxPolicy.CONSTRAINED)) {
+        if (context.getLanguage().getSandboxPolicy().isStricterOrEqual(SandboxPolicy.CONSTRAINED)) {
             return new PythonLocale(Locale.ROOT, Locale.ROOT);
         }
         return fromJavaDefault();

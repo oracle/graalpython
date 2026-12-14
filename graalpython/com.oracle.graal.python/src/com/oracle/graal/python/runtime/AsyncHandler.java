@@ -148,7 +148,7 @@ public class AsyncHandler {
                     // Avoid pointless stack walks in random places
                     PArguments.setException(args, PException.NO_EXCEPTION);
 
-                    if (debugger == null && !context.getEnv().getSandboxPolicy().isStricterThan(SandboxPolicy.TRUSTED)) {
+                    if (debugger == null && !language.getSandboxPolicy().isStricterThan(SandboxPolicy.TRUSTED)) {
                         debugger = Debugger.find(context.getEnv());
                     }
                     if (threadState == null) {
