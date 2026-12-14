@@ -385,3 +385,13 @@ def test_unpack_pascal_buffer_length():
         f.flush()
         with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mapping:
             assert struct.unpack_from('5p', mapping, 1) == (b'abcd',)
+
+
+def test_error_name_and_module():
+    import _struct
+    assert struct.error is _struct.error
+    assert struct.error.__name__ == "error"
+    assert struct.error.__qualname__ == "error"
+    assert struct.error.__module__ == "struct"
+    assert repr(struct.error) == "<class 'struct.error'>"
+    assert not hasattr(_struct, "StructError")
