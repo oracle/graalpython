@@ -88,7 +88,9 @@ public class BytecodeDSLCompiler {
         ScopeEnvironment scopeEnvironment = ScopeEnvironment.analyze(mod, parserCallbacks, futureFeatures);
         BytecodeDSLCompilerContext ctx = new BytecodeDSLCompilerContext(language, mod, source, optimize, futureFeatures, futureLineNumber, parserCallbacks, scopeEnvironment);
         RootNodeCompiler compiler = new RootNodeCompiler(ctx, null, mod, futureFeatures);
-        return compiler.compile();
+        BytecodeDSLCompilerResult result = compiler.compile();
+        ctx.collectWarnings = false;
+        return result;
     }
 
     private static int parseFuture(ModTy mod, EnumSet<FutureFeature> futureFeatures, ParserCallbacksImpl parserCallbacks) {
@@ -193,6 +195,8 @@ public class BytecodeDSLCompiler {
         public final ScopeEnvironment scopeEnvironment;
         // Store code units for possible reparses
         public final Map<Object, BytecodeDSLCodeUnit> codeUnits = new HashMap<>();
+        // The warning list is read by callers once the initial compilation finishes.
+        boolean collectWarnings = true;
 
         public BytecodeDSLCompilerContext(PythonLanguage language, ModTy mod, Source source, int optimizationLevel,
                         EnumSet<FutureFeature> futureFeatures, int futureLineNumber, ParserCallbacksImpl errorCallback, ScopeEnvironment scopeEnvironment) {

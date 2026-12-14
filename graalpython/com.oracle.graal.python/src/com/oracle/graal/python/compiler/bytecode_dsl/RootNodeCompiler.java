@@ -533,7 +533,13 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
     private BytecodeDSLCompilerResult compileRootNode(String name, ArgumentInfo argumentInfo, SSTNode node, BytecodeParser<Builder> parser) {
         qualName = getNewScopeQualName(name, scopeType);
 
-        BytecodeRootNodes<PBytecodeDSLRootNode> nodes = PBytecodeDSLRootNodeGen.create(ctx.language, INITIAL_BYTECODE_CONFIG, parser);
+        BytecodeRootNodes<PBytecodeDSLRootNode> nodes = PBytecodeDSLRootNodeGen.create(ctx.language, INITIAL_BYTECODE_CONFIG, builder -> {
+            // Metadata updates and serialization can invoke the parser concurrently. Nested
+            // compilers share code units and can collect static attributes in an enclosing class.
+            synchronized (ctx) {
+                parser.parse(builder);
+            }
+        });
         List<PBytecodeDSLRootNode> nodeList = nodes.getNodes();
         assert nodeList.size() == 1;
         PBytecodeDSLRootNode rootNode = nodeList.get(0);
@@ -2657,7 +2663,9 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
             beginSourceSection(node, b);
             b.beginBlock();
             emitTraceLineChecked(node, b);
-            checkCaller(ctx.errorCallback, node.func);
+            if (ctx.collectWarnings) {
+                checkCaller(ctx.errorCallback, node.func);
+            }
             emitCall(node.func, node.args, node.keywords);
             b.endBlock();
             endSourceSection(b);
@@ -2761,7 +2769,9 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
         @Override
         public Void visit(ExprTy.Compare node) {
             beginSourceSection(node, b);
-            checkCompare(ctx.errorCallback, node);
+            if (ctx.collectWarnings) {
+                checkCompare(ctx.errorCallback, node);
+            }
 
             boolean multipleComparisons = node.comparators.length > 1;
 
@@ -2835,7 +2845,9 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
         }
 
         private void warn(SSTNode node, String message, Object... arguments) {
-            ctx.errorCallback.onWarning(WarningType.Syntax, node.getSourceRange(), message, arguments);
+            if (ctx.collectWarnings) {
+                ctx.errorCallback.onWarning(WarningType.Syntax, node.getSourceRange(), message, arguments);
+            }
         }
 
         private void createConstant(ConstantValue value) {
@@ -3331,7 +3343,7 @@ public final class RootNodeCompiler implements BaseBytecodeDSLVisitor<BytecodeDS
         public Void visit(ExprTy.Subscript node) {
             beginSourceSection(node, b);
             beginTraceLineChecked(b);
-            if (node.context == ExprContextTy.Load) {
+            if (ctx.collectWarnings && node.context == ExprContextTy.Load) {
                 checkSubscripter(ctx.errorCallback, node.value);
                 checkIndex(ctx.errorCallback, node.value, node.slice);
             }
