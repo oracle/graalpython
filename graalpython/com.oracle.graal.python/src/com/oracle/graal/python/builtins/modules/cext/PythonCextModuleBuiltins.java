@@ -240,29 +240,6 @@ public final class PythonCextModuleBuiltins {
         }
     }
 
-    @CApiBuiltin(ret = Int, args = {PyObject, ConstCharPtr, ArgDescriptor.Long}, call = Direct, retConversion = int.class, argConversions = {NativeToPythonNode.class,
-                    CharPtrToPythonNode.class, long.class})
-    @ImportStatic(PythonCextModuleBuiltins.class)
-    abstract static class PyModule_AddIntConstant extends CApiTernaryBuiltinNode {
-        @Specialization(guards = "isModuleSubtype(inliningTarget, m, getClassNode, isSubtypeNode)")
-        static Object addObject(Object m, TruffleString k, long o,
-                        @SuppressWarnings("unused") @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Shared @Cached GetClassNode getClassNode,
-                        @SuppressWarnings("unused") @Shared @Cached IsSubtypeNode isSubtypeNode,
-                        @Cached WriteAttributeToObjectNode writeAtrrNode) {
-            writeAtrrNode.execute(m, k, o);
-            return 0;
-        }
-
-        @Specialization(guards = "!isModuleSubtype(inliningTarget, m, getClassNode, isSubtypeNode)")
-        static Object pop(@SuppressWarnings("unused") Object m, @SuppressWarnings("unused") Object key, @SuppressWarnings("unused") Object defaultValue,
-                        @SuppressWarnings("unused") @Shared @Cached GetClassNode getClassNode,
-                        @SuppressWarnings("unused") @Shared @Cached IsSubtypeNode isSubtypeNode,
-                        @Bind Node inliningTarget) {
-            throw PRaiseNode.raiseStatic(inliningTarget, TypeError, S_NEEDS_S_AS_FIRST_ARG, "PyModule_AddIntConstant", "module");
-        }
-    }
-
     @CApiBuiltin(ret = Int, args = {PyObject, PyMethodDef}, call = Ignored, retConversion = int.class, argConversions = {NativeToPythonNode.class, long.class})
     public static int GraalPyPrivate_Module_AddFunctions(long moduleRaw, long functions) {
         CompilerAsserts.neverPartOfCompilation();

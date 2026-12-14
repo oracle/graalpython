@@ -352,6 +352,7 @@ public final class CApiFunction {
     @CApiBuiltin(name = "PyMethod_Self", ret = PyObject, args = {PyObject}, call = CImpl)
     @CApiBuiltin(name = "PyModule_Add", ret = Int, args = {PyObject, ConstCharPtr, PyObject}, call = CImpl)
     @CApiBuiltin(name = "PyModule_AddFunctions", ret = Int, args = {PyObject, PyMethodDef}, call = CImpl)
+    @CApiBuiltin(name = "PyModule_AddIntConstant", ret = Int, args = {PyObject, ConstCharPtr, Long}, call = CImpl)
     @CApiBuiltin(name = "PyModule_AddObject", ret = Int, args = {PyObject, ConstCharPtr, PyObject}, call = CImpl)
     @CApiBuiltin(name = "PyModule_AddStringConstant", ret = Int, args = {PyObject, ConstCharPtr, ConstCharPtr}, call = CImpl)
     @CApiBuiltin(name = "PyModule_AddType", ret = Int, args = {PyObject, PyTypeObject}, call = CImpl)

@@ -635,13 +635,11 @@ PyModule_AddObject(PyObject *mod, const char *name, PyObject *value)
     return res;
 }
 
-#if 0 // GraalPy change
 int
 PyModule_AddIntConstant(PyObject *m, const char *name, long value)
 {
     return PyModule_Add(m, name, PyLong_FromLong(value));
 }
-#endif // GraalPy change
 
 int
 PyModule_AddStringConstant(PyObject *m, const char *name, const char *value)
