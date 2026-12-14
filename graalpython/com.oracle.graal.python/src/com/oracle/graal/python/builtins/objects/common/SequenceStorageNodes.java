@@ -2468,13 +2468,12 @@ public abstract class SequenceStorageNodes {
                         @Cached InlinedLoopConditionProfile loopProfile,
                         @Cached AppendNode appendNode) {
             SequenceStorage currentStore = left;
-            int lenLeft = currentStore.length();
             Object it = getIter.execute(frame, inliningTarget, iterable);
             // Like CPython, ask for the length hint only once the iterator was obtained
             int len = lenNode.execute(frame, inliningTarget, iterable);
             TpSlot iterNext = getSlots.execute(inliningTarget, it).tp_iternext();
             if (len > 0) {
-                ensureCapacityNode.execute(inliningTarget, left, lengthResult(lenLeft, len));
+                ensureCapacityNode.execute(inliningTarget, left, lengthResult(left.length(), len));
             }
             boolean exhausted = false;
             while (loopProfile.profile(inliningTarget, !exhausted)) {
