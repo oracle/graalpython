@@ -73,6 +73,7 @@ import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.TruffleSafepoint;
 import com.oracle.truffle.api.bytecode.OperationProxy;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -85,8 +86,10 @@ import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
+import com.oracle.truffle.api.nodes.ControlFlowException;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 
@@ -365,25 +368,44 @@ public abstract class SetNodes {
         abstract void execute(Frame frame, Node inliningTarget, PSet self, Object key, long hash);
 
         @Specialization
-        static void removeKey(Frame frame, Node inliningTarget, PSet self, Object key, long hash,
+        static void removeKeyWithRestart(Frame frame, Node inliningTarget, PSet self, Object key, long hash,
                         @Cached ObjectHashMap.RemoveNode removeNode,
                         @Cached HashingStorageDelItem delItem,
                         @Cached InlinedConditionProfile emptyStorageProfile,
-                        @Cached InlinedConditionProfile economicMapProfile) {
-            HashingStorage storage;
-            do {
-                storage = self.getDictStorage();
-                if (emptyStorageProfile.profile(inliningTarget, storage == EmptyStorage.INSTANCE)) {
+                        @Cached InlinedConditionProfile economicMapProfile,
+                        @Cached InlinedBranchProfile restart) {
+            while (true) {
+                try {
+                    removeKey(frame, inliningTarget, self, key, hash, removeNode, delItem, emptyStorageProfile, economicMapProfile);
                     return;
+                } catch (RestartRemovalException ignore) {
+                    restart.enter(inliningTarget);
+                    TruffleSafepoint.poll(inliningTarget);
                 }
-                if (economicMapProfile.profile(inliningTarget, storage instanceof EconomicMapStorage)) {
-                    removeNode.execute(frame, inliningTarget, (EconomicMapStorage) storage, key, hash);
-                } else {
-                    delItem.execute(frame, inliningTarget, storage, key, self);
-                    return;
-                }
+            }
+        }
+
+        private static void removeKey(Frame frame, Node inliningTarget, PSet self, Object key, long hash,
+                        ObjectHashMap.RemoveNode removeNode, HashingStorageDelItem delItem,
+                        InlinedConditionProfile emptyStorageProfile, InlinedConditionProfile economicMapProfile) {
+            HashingStorage storage = self.getDictStorage();
+            if (emptyStorageProfile.profile(inliningTarget, storage == EmptyStorage.INSTANCE)) {
+                return;
+            }
+            if (economicMapProfile.profile(inliningTarget, storage instanceof EconomicMapStorage)) {
+                removeNode.execute(frame, inliningTarget, (EconomicMapStorage) storage, key, hash);
                 // Equality can replace the set's storage. Retry the removal on the new storage.
-            } while (storage != self.getDictStorage());
+                if (storage != self.getDictStorage()) {
+                    throw RestartRemovalException.INSTANCE;
+                }
+            } else {
+                delItem.execute(frame, inliningTarget, storage, key, self);
+            }
+        }
+
+        private static final class RestartRemovalException extends ControlFlowException {
+            private static final long serialVersionUID = 1L;
+            private static final RestartRemovalException INSTANCE = new RestartRemovalException();
         }
     }
 
