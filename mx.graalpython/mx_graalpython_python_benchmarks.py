@@ -880,7 +880,9 @@ class PandasSuite(PySuite):
                 constraints.write(f"numpy=={NumPySuite.VERSION}\n")
                 constraints.flush()
                 env = os.environ.copy()
+                # pip 26.2+ uses a separate constraint for isolated builds.
                 env['PIP_CONSTRAINT'] = constraints.name
+                env['PIP_BUILD_CONSTRAINT'] = constraints.name
                 if vm.name() == "cpython":
                     env = add_cpython_build_env(env)
                 mx.run([pip, "install", *self.BENCHMARK_REQ], cwd=workdir, env=env)
