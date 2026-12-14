@@ -103,7 +103,6 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.ValueErr
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import static com.oracle.graal.python.util.PythonUtils.toTruffleStringUncached;
 import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
-import static com.oracle.graal.python.util.PythonUtils.tsbCapacity;
 
 import java.math.BigInteger;
 import java.nio.charset.Charset;
@@ -586,7 +585,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
 
         @TruffleBoundary
         private static TruffleString buildString(boolean isNegative, TruffleString prefix, TruffleString number) {
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(tsbCapacity(3) + number.byteLength(TS_ENCODING));
+            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(3 + number.codePointLengthUncached(TS_ENCODING));
             if (isNegative) {
                 sb.appendStringUncached(T_MINUS);
             }

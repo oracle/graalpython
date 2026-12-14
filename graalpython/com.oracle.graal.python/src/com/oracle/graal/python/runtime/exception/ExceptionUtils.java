@@ -180,7 +180,7 @@ public final class ExceptionUtils {
     public static void printPythonLikeStackTrace(PrintWriter p, Throwable e) {
         printPythonLikeStackTraceNoMessage(p, e);
         InteropLibrary lib = InteropLibrary.getUncached();
-        if (lib.isException(e) && lib.hasExceptionMessage(lib)) {
+        if (lib.isException(e) && lib.hasExceptionMessage(e)) {
             try {
                 p.println(lib.getExceptionMessage(e));
             } catch (UnsupportedMessageException unsupportedMessageException) {

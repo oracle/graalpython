@@ -44,6 +44,7 @@ import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
 import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.interop.InteropLibrary;
+import com.oracle.truffle.api.interop.InvalidArrayIndexException;
 import com.oracle.truffle.api.library.ExportLibrary;
 import com.oracle.truffle.api.library.ExportMessage;
 import com.oracle.truffle.api.library.ExportMessage.Ignore;
@@ -147,12 +148,17 @@ public final class PString extends PythonBuiltinObject {
     Object readArrayElement(long index,
                     @Bind Node inliningTarget,
                     @Cached CastToTruffleStringNode cast,
+                    @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                     @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode,
-                    @Shared("gil") @Cached GilNode gil) {
+                    @Shared("gil") @Cached GilNode gil) throws InvalidArrayIndexException {
         boolean mustRelease = gil.acquire();
         try {
             try {
-                return codePointAtIndexNode.execute(cast.execute(inliningTarget, this), (int) index);
+                TruffleString string = cast.execute(inliningTarget, this);
+                if (index < 0 || index >= codePointLengthNode.execute(string, TS_ENCODING)) {
+                    throw InvalidArrayIndexException.create(index);
+                }
+                return codePointAtIndexNode.execute(string, (int) index);
             } catch (CannotCastException e) {
                 throw CompilerDirectives.shouldNotReachHere("A PString should always have an underlying CharSequence");
             }

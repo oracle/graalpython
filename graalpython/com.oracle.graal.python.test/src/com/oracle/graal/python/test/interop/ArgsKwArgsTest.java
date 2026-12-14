@@ -135,6 +135,15 @@ public class ArgsKwArgsTest extends PythonTests {
     }
 
     @Test
+    public void testOversizedPositionalArguments() {
+        Value function = run("lambda *args: len(args)");
+        PolyglotException error = assertThrows(PolyglotException.class,
+                        () -> function.execute(PositionalArgumentsMock.reportingSize(1L << Integer.SIZE)));
+        assertTrue(error.isGuestException());
+        assertTrue(error.getMessage().startsWith("OverflowError:"));
+    }
+
+    @Test
     public void testPositionalArgs02() {
         // @formatter:off
         Value module = run("""

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2021, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -43,6 +43,7 @@ package com.oracle.graal.python.runtime.interop;
 
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
 import com.oracle.truffle.api.interop.InteropLibrary;
+import com.oracle.truffle.api.interop.InvalidArrayIndexException;
 import com.oracle.truffle.api.interop.TruffleObject;
 import com.oracle.truffle.api.library.ExportLibrary;
 import com.oracle.truffle.api.library.ExportMessage;
@@ -56,7 +57,10 @@ public final class InteropArray implements TruffleObject {
     }
 
     @ExportMessage(name = "readArrayElement")
-    Object get(long idx) {
+    Object get(long idx) throws InvalidArrayIndexException {
+        if (!isArrayElementReadable(idx)) {
+            throw InvalidArrayIndexException.create(idx);
+        }
         return array[(int) idx];
     }
 
@@ -73,6 +77,6 @@ public final class InteropArray implements TruffleObject {
 
     @ExportMessage
     boolean isArrayElementReadable(long idx) {
-        return idx < array.length;
+        return idx >= 0 && idx < array.length;
     }
 }

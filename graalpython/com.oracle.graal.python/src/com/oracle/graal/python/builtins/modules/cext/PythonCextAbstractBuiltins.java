@@ -159,7 +159,6 @@ import com.oracle.graal.python.nodes.builtins.TupleNodes.ConstructTupleNode;
 import com.oracle.graal.python.nodes.call.CallNode;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectProfile;
 import com.oracle.graal.python.nodes.object.GetClassNode;
-import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
@@ -701,7 +700,7 @@ public final class PythonCextAbstractBuiltins {
         ConstructListNode listNode = ConstructListNode.getUncached();
         Object listResult;
         if (obj instanceof PDict dict && PGuards.isBuiltinDict(dict)) {
-            PythonLanguage language = PythonContext.get(null).getLanguage();
+            PythonLanguage language = PythonLanguage.get(null);
             Object view = PFactory.createDictKeysView(language, dict);
             listResult = listNode.execute(null, view);
         } else {
@@ -719,7 +718,7 @@ public final class PythonCextAbstractBuiltins {
         ConstructListNode listNode = ConstructListNode.getUncached();
         Object listResult;
         if (obj instanceof PDict dict && PGuards.isBuiltinDict(dict)) {
-            PythonLanguage language = PythonContext.get(null).getLanguage();
+            PythonLanguage language = PythonLanguage.get(null);
             Object view = PFactory.createDictItemsView(language, dict);
             listResult = listNode.execute(null, view);
         } else {
@@ -737,7 +736,7 @@ public final class PythonCextAbstractBuiltins {
         ConstructListNode listNode = ConstructListNode.getUncached();
         Object listResult;
         if (obj instanceof PDict dict && PGuards.isBuiltinDict(dict)) {
-            PythonLanguage language = PythonContext.get(null).getLanguage();
+            PythonLanguage language = PythonLanguage.get(null);
             Object view = PFactory.createDictValuesView(language, dict);
             listResult = listNode.execute(null, view);
         } else {

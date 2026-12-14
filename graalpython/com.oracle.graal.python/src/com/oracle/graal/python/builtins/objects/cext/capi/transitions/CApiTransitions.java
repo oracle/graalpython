@@ -811,8 +811,7 @@ public abstract class CApiTransitions {
 
     public static boolean disableReferenceQueuePolling(HandleContext handleContext) {
         if (handleContext.referenceQueuePollingState == RQ_READY) {
-            PythonContext context = PythonContext.get(null);
-            if (!handleContext.referenceQueueCoordinator.disable(context.getLanguage().unavailableSafepointLocation)) {
+            if (!handleContext.referenceQueueCoordinator.disable(PythonLanguage.get(null).unavailableSafepointLocation)) {
                 return true;
             }
             handleContext.referenceQueuePollingState = RQ_DISABLED_TEMP;

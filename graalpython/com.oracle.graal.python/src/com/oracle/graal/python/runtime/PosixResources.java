@@ -40,6 +40,7 @@
  */
 package com.oracle.graal.python.runtime;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -53,8 +54,10 @@ import java.nio.channels.WritableByteChannel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 
@@ -74,7 +77,7 @@ import com.oracle.truffle.api.TruffleLanguage.Env;
  *
  * This class is an implementation detail of {@link EmulatedPosixSupport}.
  */
-abstract class PosixResources extends PosixSupport {
+abstract class PosixResources extends PosixSupport implements Closeable {
     private static final int FD_STDIN = 0;
     private static final int FD_STDOUT = 1;
     private static final int FD_STDERR = 2;
@@ -255,6 +258,41 @@ abstract class PosixResources extends PosixSupport {
             files.get(FD_STDIN).setNewChannel(env.in());
             files.get(FD_STDOUT).setNewChannel(env.out());
             files.get(FD_STDERR).setNewChannel(env.err());
+        }
+        if (!env.isPreInitialization()) {
+            env.registerOnDispose(this);
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        Set<Channel> ownedChannels = Collections.newSetFromMap(new IdentityHashMap<>());
+        synchronized (files) {
+            for (ChannelWrapper wrapper : files.values()) {
+                // A duplicated standard stream still belongs to the embedder.
+                if (!wrapper.isStandardStream) {
+                    ownedChannels.add(wrapper.channel);
+                }
+            }
+            files.clear();
+            fileModes.clear();
+            filePaths.clear();
+        }
+
+        IOException failure = null;
+        for (Channel channel : ownedChannels) {
+            try {
+                channel.close();
+            } catch (IOException e) {
+                if (failure == null) {
+                    failure = e;
+                } else if (failure != e) {
+                    failure.addSuppressed(e);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

@@ -50,7 +50,6 @@ import static com.oracle.graal.python.nodes.ErrorMessages.IMPORT_NOT_FOUND;
 import static com.oracle.graal.python.nodes.StringLiterals.T_DOT;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
-import static com.oracle.graal.python.util.PythonUtils.tsbCapacity;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
@@ -583,7 +582,7 @@ public abstract class AbstractImportNode extends PNodeWithContext {
                 return base;
             }
 
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(base.byteLength(TS_ENCODING) + tsbCapacity(1) + name.byteLength(TS_ENCODING));
+            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32(lastDotIdx + 1 + codePointLengthNode.execute(name, TS_ENCODING));
             appendStringNode.execute(sb, base);
             appendStringNode.execute(sb, T_DOT);
             appendStringNode.execute(sb, name);

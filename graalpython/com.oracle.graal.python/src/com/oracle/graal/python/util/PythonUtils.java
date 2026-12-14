@@ -170,18 +170,6 @@ public final class PythonUtils {
     }, TS_ENCODING);
 
     /**
-     * Returns an estimate for the initial capacity of a
-     * {@link com.oracle.truffle.api.strings.TruffleStringBuilder}.
-     *
-     * @param cpCount the initial capacity in code points
-     * @return the estimate in bytes
-     */
-    public static int tsbCapacity(int cpCount) {
-        assert TS_ENCODING == Encoding.UTF_32;
-        return 4 * cpCount;
-    }
-
-    /**
      * Intern the given string, returning a TruffleString in the cache. It is correct if the passed
      * string is a lazy substring, because it will be copied before it is added to the map.
      */

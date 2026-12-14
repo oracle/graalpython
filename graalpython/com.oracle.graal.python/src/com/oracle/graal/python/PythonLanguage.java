@@ -162,6 +162,7 @@ import com.oracle.truffle.api.utilities.TruffleWeakReference;
                 sandbox = SandboxPolicy.UNTRUSTED, //
                 implementationName = PythonLanguage.IMPLEMENTATION_NAME, //
                 version = PythonLanguage.VERSION, //
+                dependentLanguages = {"regex"}, //
                 characterMimeTypes = {PythonLanguage.MIME_TYPE}, //
                 defaultMimeType = PythonLanguage.MIME_TYPE, //
                 interactive = true, internal = false, //
@@ -566,7 +567,7 @@ public final class PythonLanguage extends TruffleLanguage<PythonContext> {
             throw new IllegalStateException("parse with arguments not allowed for interactive sources");
         }
         InputType inputType;
-        var sourceOptions = source.getOptions(this);
+        OptionValues sourceOptions = request.getOptionValues();
         int optimize = sourceOptions.get(PythonSourceOptions.Optimize);
         EnumSet<FutureFeature> futureFeatures;
         boolean topLevel;
@@ -747,7 +748,7 @@ public final class PythonLanguage extends TruffleLanguage<PythonContext> {
     @Override
     public ExecutableNode parse(InlineParsingRequest request) {
         PythonContext context = PythonContext.get(null);
-        RootCallTarget callTarget = parse(context, request.getSource(), InputType.EVAL, false, request.getSource().getOptions(this).get(PythonSourceOptions.Optimize), null,
+        RootCallTarget callTarget = parse(context, request.getSource(), InputType.EVAL, false, request.getOptionValues().get(PythonSourceOptions.Optimize), null,
                         EnumSet.noneOf(FutureFeature.class));
         return new ExecutableNode(this) {
             @Child private GilNode gilNode = GilNode.create();

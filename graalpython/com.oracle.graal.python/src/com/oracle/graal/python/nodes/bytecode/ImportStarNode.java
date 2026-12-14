@@ -103,8 +103,8 @@ public abstract class ImportStarNode extends AbstractImportNode {
         if (javaImport.profile(inliningTarget, emulateJython() && interopLib.isHostObject(importedModule))) {
             try {
                 Object hostAttrs = interopLib.getMembers(importedModule, true);
-                int len = (int) interopLib.getArraySize(hostAttrs);
-                for (int i = 0; i < len; i++) {
+                long len = interopLib.getArraySize(hostAttrs);
+                for (long i = 0; i < len; i++) {
                     // interop protocol guarantees these are strings
                     String attrName = interopLib.asString(interopLib.readArrayElement(hostAttrs, i));
                     Object attr = interopLib.readMember(importedModule, attrName);
@@ -112,7 +112,7 @@ public abstract class ImportStarNode extends AbstractImportNode {
                     TruffleString name = TruffleString.fromJavaStringUncached(attrName, TS_ENCODING);
                     setItemNode.execute(frame, inliningTarget, locals, name, attr);
                 }
-                LoopNode.reportLoopCount(inliningTarget, Math.max(0, len));
+                LoopNode.reportLoopCount(inliningTarget, (int) Math.min(Integer.MAX_VALUE, Math.max(0L, len)));
             } catch (UnknownIdentifierException | UnsupportedMessageException | InvalidArrayIndexException e) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw new IllegalStateException(e);
