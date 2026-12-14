@@ -104,13 +104,14 @@ class TestClassobject(CPyExtTestCase):
         assert DottedModuleType.__doc__ == 'Return dotted module type metadata.'
 
     def test_type_name_apis(self):
+        import decimal
         import io
         Names = _native_type_name_reader()
 
         class Example:
             pass
 
-        for cls in (Example, int, type(None), io.TextIOWrapper):
+        for cls in (Example, int, type(None), io.TextIOWrapper, decimal.Decimal, decimal.Context):
             expected = (cls.__name__, cls.__qualname__, cls.__module__)
             for kind, value in enumerate(expected):
                 same, first, second = Names.read(cls, kind)
