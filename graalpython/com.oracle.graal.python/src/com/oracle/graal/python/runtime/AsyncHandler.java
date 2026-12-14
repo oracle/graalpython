@@ -208,7 +208,7 @@ public class AsyncHandler {
                     if (CallerFlags.needsFrameReference(asyncHandler.rootNode.getCallerFlags()) && context.peekTopFrameInfo(language) == null) {
                         Frame callerFrame = ReadFrameNode.getCurrentFrame(encapsulatingNodeRef.get(), FrameInstance.FrameAccess.READ_ONLY,
                                         CallerFlags.NEEDS_FRAME_REFERENCE);
-                        injectedCallerInfo = callerFrame != null ? PArguments.getCurrentFrameInfo(callerFrame) : PFrame.Reference.EMPTY;
+                        injectedCallerInfo = callerFrame != null ? PArguments.getFrameInfo(callerFrame) : PFrame.Reference.EMPTY;
                         // SimpleIndirectInvokeNode passes caller information through the thread
                         // state when invoked without a VirtualFrame. Async actions do not have a
                         // normal call site that could prepare it, so supply the interrupted frame

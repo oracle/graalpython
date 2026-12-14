@@ -188,7 +188,7 @@ public final class GeneratorBuiltins extends PythonBuiltins {
                 return PNone.NONE;
             } else {
                 MaterializedFrame generatorFrame = self.getGeneratorFrame();
-                PFrame.Reference currentRef = PArguments.getCurrentFrameInfo(generatorFrame.getArguments());
+                PFrame.Reference currentRef = PArguments.getFrameInfo(generatorFrame.getArguments());
                 if (self.isRunning()) {
                     PFrame pyFrame = readFrameNode.getFrameForReference(frame, currentRef, 0, CallerFlags.NEEDS_PFRAME);
                     pyFrame.getRef().markAsEscaped();

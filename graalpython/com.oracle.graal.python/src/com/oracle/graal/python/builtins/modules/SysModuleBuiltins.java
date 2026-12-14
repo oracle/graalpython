@@ -938,7 +938,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ReadFrameNode readFrameNode,
                         @Cached PRaiseNode raiseNode) {
-            PFrame requested = readFrameNode.getFrameForReference(frame, PArguments.getCurrentFrameInfo(frame), ReadFrameNode.AllPythonFramesSelector.INSTANCE, depth, 0);
+            PFrame requested = readFrameNode.getFrameForReference(frame, PArguments.getFrameInfo(frame), ReadFrameNode.AllPythonFramesSelector.INSTANCE, depth, 0);
             if (requested == null) {
                 throw raiseNode.raise(inliningTarget, ValueError, ErrorMessages.CALL_STACK_NOT_DEEP_ENOUGH);
             }
@@ -967,7 +967,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
                         @Cached PyDictGetItem getItem) {
             auditNode.audit(frame, inliningTarget, T_SYS_GET_FRAME_MODULE_NAME, depth);
             int frameDepth = Math.max(depth, 0);
-            PFrame pFrame = readFrameNode.getFrameForReference(frame, PArguments.getCurrentFrameInfo(frame), ReadFrameNode.AllPythonFramesSelector.INSTANCE, frameDepth, 0);
+            PFrame pFrame = readFrameNode.getFrameForReference(frame, PArguments.getFrameInfo(frame), ReadFrameNode.AllPythonFramesSelector.INSTANCE, frameDepth, 0);
             if (pFrame == null) {
                 return PNone.NONE;
             }

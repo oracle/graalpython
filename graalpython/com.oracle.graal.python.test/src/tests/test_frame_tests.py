@@ -530,6 +530,23 @@ def test_current_frames_includes_other_thread_in_outer():
     current_frames_includes_other_thread(OTHER_RUNNING_OUTER)
 
 
+def test_sort_comparisons_have_the_same_caller_frame():
+    caller = sys._getframe()
+
+    class Item:
+        def __init__(self, value):
+            self.value = value
+
+        def __lt__(self, other):
+            assert sys._getframe(1) is caller
+            return self.value < other.value
+
+    for key in (None, lambda item: Item(item.value)):
+        items = [Item(value) for value in (3, 1, 2)]
+        items.sort(key=key)
+        assert [item.value for item in items] == [1, 2, 3]
+
+
 # this must be the last test!
 def test_clearing_globals():
     global foo, junk

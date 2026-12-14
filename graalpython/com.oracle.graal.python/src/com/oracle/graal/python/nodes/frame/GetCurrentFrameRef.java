@@ -77,7 +77,7 @@ public abstract class GetCurrentFrameRef extends Node {
 
     @Specialization(guards = "frame != null")
     static Reference doWithFrame(Frame frame) {
-        return PArguments.getCurrentFrameInfo(frame);
+        return PArguments.getFrameInfo(frame);
     }
 
     @Specialization(guards = "frame == null")
@@ -92,11 +92,11 @@ public abstract class GetCurrentFrameRef extends Node {
             // pass the info on the next call
             flag[0] = ConditionProfile.create();
             if (ref == null) {
-                ref = PArguments.getCurrentFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
+                ref = PArguments.getFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
             }
         }
         if (flag[0].profile(ref == null)) {
-            ref = PArguments.getCurrentFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
+            ref = PArguments.getFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
         }
 
         return ref;
@@ -109,11 +109,11 @@ public abstract class GetCurrentFrameRef extends Node {
             PythonContext context = PythonContext.get(this);
             ref = context.peekTopFrameInfo(context.getLanguage(this));
             if (ref == null) {
-                return PArguments.getCurrentFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
+                return PArguments.getFrameInfo(ReadFrameNode.getCurrentFrame(this, FrameInstance.FrameAccess.READ_ONLY, CallerFlags.NEEDS_FRAME_REFERENCE));
             }
             return ref;
         }
-        return PArguments.getCurrentFrameInfo(frame);
+        return PArguments.getFrameInfo(frame);
     }
 
     @NeverDefault

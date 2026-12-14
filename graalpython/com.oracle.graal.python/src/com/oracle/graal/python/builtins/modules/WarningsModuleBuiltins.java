@@ -423,7 +423,7 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
                 }
                 return currentFrame;
             } else {
-                return readFrameNode.getFrameForReference(frame, PArguments.getCurrentFrameInfo(frame), selector, stackLevel - 1, CallerFlags.NEEDS_LASTI);
+                return readFrameNode.getFrameForReference(frame, PArguments.getFrameInfo(frame), selector, stackLevel - 1, CallerFlags.NEEDS_LASTI);
             }
         }
 

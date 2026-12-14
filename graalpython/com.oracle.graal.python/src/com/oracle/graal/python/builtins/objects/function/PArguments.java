@@ -41,8 +41,8 @@ import com.oracle.truffle.api.frame.Frame;
  * <li>{@code SPECIAL_ARGUMENT (Object)}</li>
  * <li>{@code INDEX_GLOBALS_ARGUMENT (PythonObject)}</li>
  * <li>{@code INDEX_FUNCTION_OR_CODE_OBJECT (PFunction)}</li>
- * <li>{@code INDEX_CALLER_FRAME_INFO (PFrame.Reference)}</li>
- * <li>{@code INDEX_CURRENT_FRAME_INFO (PFrame.Reference)}</li>
+ * <li>{@code INDEX_FRAME_INFO (PFrame.Reference)}: caller reference before callee entry, current
+ * frame reference afterwards</li>
  * <li>{@code INDEX_CURRENT_EXCEPTION (PException)}</li>
  * <li>{@code USER_ARGUMENTS (Object...)}; Further defined by a particular call convention:
  * <ul>
@@ -58,16 +58,15 @@ public final class PArguments {
     private static final int INDEX_SPECIAL_ARGUMENT = 0;
     private static final int INDEX_GLOBALS_ARGUMENT = 1;
     private static final int INDEX_FUNCTION_OR_CODE_OBJECT = 2;
-    private static final int INDEX_CALLER_FRAME_INFO = 3;
-    private static final int INDEX_CURRENT_FRAME_INFO = 4;
-    private static final int INDEX_CURRENT_EXCEPTION = 5;
-    public static final int USER_ARGUMENTS_OFFSET = 6;
+    private static final int INDEX_FRAME_INFO = 3;
+    private static final int INDEX_CURRENT_EXCEPTION = 4;
+    public static final int USER_ARGUMENTS_OFFSET = 5;
 
     public static boolean assertIsPythonFrame(Frame frame) {
         assert frame != null;
         Object[] frameArgs = frame.getArguments();
         assert frameArgs.length >= USER_ARGUMENTS_OFFSET : frameArgs.length;
-        assert frameArgs[INDEX_CURRENT_FRAME_INFO] instanceof PFrame.Reference : frameArgs[INDEX_CURRENT_FRAME_INFO];
+        assert frameArgs[INDEX_FRAME_INFO] instanceof PFrame.Reference : frameArgs[INDEX_FRAME_INFO];
         return true;
     }
 
@@ -76,7 +75,7 @@ public final class PArguments {
     }
 
     public static boolean isPythonFrame(Object[] frameArgs) {
-        return frameArgs.length >= USER_ARGUMENTS_OFFSET && frameArgs[INDEX_CURRENT_FRAME_INFO] instanceof PFrame.Reference;
+        return frameArgs.length >= USER_ARGUMENTS_OFFSET && frameArgs[INDEX_FRAME_INFO] instanceof PFrame.Reference;
     }
 
     public static Object[] withGlobals(PCode code, PythonModule globals) {
@@ -151,32 +150,21 @@ public final class PArguments {
         }
     }
 
-    public static PFrame.Reference getCallerFrameInfo(Frame frame) {
-        return getCallerFrameInfo(frame.getArguments());
+    public static PFrame.Reference getFrameInfo(Frame frame) {
+        return getFrameInfo(frame.getArguments());
     }
 
-    public static PFrame.Reference getCallerFrameInfo(Object[] args) {
-        return (PFrame.Reference) args[INDEX_CALLER_FRAME_INFO];
+    /** Returns the caller reference before callee entry and the current frame reference afterwards. */
+    public static PFrame.Reference getFrameInfo(Object[] args) {
+        return (PFrame.Reference) args[INDEX_FRAME_INFO];
     }
 
-    public static void setCallerFrameInfo(Object[] arguments, PFrame.Reference info) {
-        arguments[INDEX_CALLER_FRAME_INFO] = info;
+    public static void setFrameInfo(Frame frame, PFrame.Reference info) {
+        setFrameInfo(frame.getArguments(), info);
     }
 
-    public static PFrame.Reference getCurrentFrameInfo(Frame frame) {
-        return getCurrentFrameInfo(frame.getArguments());
-    }
-
-    public static PFrame.Reference getCurrentFrameInfo(Object[] args) {
-        return (PFrame.Reference) args[INDEX_CURRENT_FRAME_INFO];
-    }
-
-    public static void setCurrentFrameInfo(Frame frame, PFrame.Reference info) {
-        setCurrentFrameInfo(frame.getArguments(), info);
-    }
-
-    public static void setCurrentFrameInfo(Object[] arguments, PFrame.Reference info) {
-        arguments[INDEX_CURRENT_FRAME_INFO] = info;
+    public static void setFrameInfo(Object[] arguments, PFrame.Reference info) {
+        arguments[INDEX_FRAME_INFO] = info;
     }
 
     public static AbstractTruffleException getException(Object[] arguments) {
