@@ -62,7 +62,6 @@ import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.GetInternalByteArrayNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageMpSubscriptNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageSqItemNode;
-import com.oracle.graal.python.builtins.objects.iterator.IteratorNodes;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.slice.PSlice;
 import com.oracle.graal.python.builtins.objects.slice.PSlice.SliceInfo;
@@ -601,12 +600,10 @@ public final class ByteArrayBuiltins extends PythonBuiltins {
         @Specialization
         static PNone doBytes(VirtualFrame frame, PByteArray self, PBytesLike source,
                         @Bind Node inliningTarget,
-                        @Cached IteratorNodes.GetLength lenNode,
                         @Cached("createExtend()") @Shared SequenceStorageNodes.ExtendNode extendNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             self.checkCanResize(inliningTarget, raiseNode);
-            int len = lenNode.execute(frame, inliningTarget, source);
-            extend(frame, self, source, len, extendNode);
+            extend(frame, self, source, extendNode);
             return PNone.NONE;
         }
 
@@ -646,13 +643,13 @@ public final class ByteArrayBuiltins extends PythonBuiltins {
                 }
             }
             PByteArray bytes = PFactory.createByteArray(language, b);
-            extend(frame, self, bytes, b.length, extendNode);
+            extend(frame, self, bytes, extendNode);
             return PNone.NONE;
         }
 
         private static void extend(VirtualFrame frame, PByteArray self, Object source,
-                        int len, SequenceStorageNodes.ExtendNode extendNode) {
-            SequenceStorage execute = extendNode.execute(frame, self.getSequenceStorage(), source, len);
+                        SequenceStorageNodes.ExtendNode extendNode) {
+            SequenceStorage execute = extendNode.execute(frame, self.getSequenceStorage(), source);
             assert self.getSequenceStorage() == execute : "Unexpected storage generalization!";
         }
 

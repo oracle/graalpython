@@ -25,9 +25,7 @@
  */
 package com.oracle.graal.python.builtins.objects.module;
 
-import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___CACHED__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___DOC__;
-import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___FILE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___LOADER__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___NAME__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___PACKAGE__;
@@ -51,6 +49,9 @@ import com.oracle.truffle.api.strings.TruffleString;
 
 public final class PythonModule extends PythonObject {
 
+    private static final TruffleString[] INITIAL_ATTRIBUTE_KEYS = {T___NAME__, T___DOC__, T___PACKAGE__, T___LOADER__, T___SPEC__};
+    private static final PNone[] UNINITIALIZED_ATTRIBUTE_VALUES = {PNone.NO_VALUE, PNone.NO_VALUE, PNone.NO_VALUE, PNone.NO_VALUE, PNone.NO_VALUE};
+
     private NativeModuleData nativeModuleData;
 
     private PythonBuiltins builtins;
@@ -60,13 +61,7 @@ public final class PythonModule extends PythonObject {
     public PythonModule(Object clazz, Shape instanceShape) {
         super(clazz, instanceShape);
         DynamicObject.MarkSharedNode.getUncached().execute(this);
-        setAttribute(T___NAME__, PNone.NO_VALUE);
-        setAttribute(T___DOC__, PNone.NO_VALUE);
-        setAttribute(T___PACKAGE__, PNone.NO_VALUE);
-        setAttribute(T___LOADER__, PNone.NO_VALUE);
-        setAttribute(T___SPEC__, PNone.NO_VALUE);
-        setAttribute(T___CACHED__, PNone.NO_VALUE);
-        setAttribute(T___FILE__, PNone.NO_VALUE);
+        DynamicObject.PutAllNode.getUncached().execute(this, INITIAL_ATTRIBUTE_KEYS, UNINITIALIZED_ATTRIBUTE_VALUES);
         GetOrCreateDictNode.ensureModuleDict(this);
     }
 
@@ -77,13 +72,7 @@ public final class PythonModule extends PythonObject {
     private PythonModule(PythonLanguage lang, TruffleString moduleName) {
         super(PythonBuiltinClassType.PythonModule, PythonBuiltinClassType.PythonModule.getInstanceShape(lang));
         DynamicObject.MarkSharedNode.getUncached().execute(this);
-        setAttribute(T___NAME__, moduleName);
-        setAttribute(T___DOC__, PNone.NONE);
-        setAttribute(T___PACKAGE__, PNone.NONE);
-        setAttribute(T___LOADER__, PNone.NONE);
-        setAttribute(T___SPEC__, PNone.NONE);
-        setAttribute(T___CACHED__, PNone.NO_VALUE);
-        setAttribute(T___FILE__, PNone.NO_VALUE);
+        DynamicObject.PutAllNode.getUncached().execute(this, INITIAL_ATTRIBUTE_KEYS, new Object[]{moduleName, PNone.NONE, PNone.NONE, PNone.NONE, PNone.NONE});
         GetOrCreateDictNode.ensureModuleDict(lang, this);
     }
 

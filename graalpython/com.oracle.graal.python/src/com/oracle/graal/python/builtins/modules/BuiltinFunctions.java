@@ -1872,17 +1872,18 @@ public final class BuiltinFunctions extends PythonBuiltins {
                         @Cached InlinedConditionProfile defaultStart,
                         @Cached PRaiseNode raiseNode,
                         @Cached PyObjectGetIter getIter,
+                        @Cached PyUnicodeCheckNode unicodeCheckNode,
                         @Cached SumIteratorNode sumIteratorNode) {
+            Object iterator = getIter.execute(frame, inliningTarget, iterable);
             if (defaultStart.profile(inliningTarget, start == NO_VALUE)) {
                 start = 0;
-            } else if (PGuards.isString(start)) {
+            } else if (unicodeCheckNode.execute(inliningTarget, start)) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CANT_SUM_STRINGS);
             } else if (start instanceof PBytes) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CANT_SUM_BYTES);
             } else if (start instanceof PByteArray) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CANT_SUM_BYTEARRAY);
             }
-            Object iterator = getIter.execute(frame, inliningTarget, iterable);
             return sumIteratorNode.execute(frame, inliningTarget, iterator, start);
         }
 
