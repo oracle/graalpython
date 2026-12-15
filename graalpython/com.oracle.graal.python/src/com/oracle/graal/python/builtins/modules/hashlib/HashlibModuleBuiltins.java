@@ -79,6 +79,7 @@ import com.oracle.graal.python.builtins.modules.hashlib.HashlibModuleBuiltinsCli
 import com.oracle.graal.python.builtins.modules.hashlib.HashlibModuleBuiltinsClinicProviders.Pbkdf2HmacNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.buffer.PythonBufferAccessLibrary;
+import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
@@ -99,6 +100,7 @@ import com.oracle.graal.python.nodes.function.builtins.clinic.ArgumentClinicProv
 import com.oracle.graal.python.nodes.statement.AbstractImportNode;
 import com.oracle.graal.python.nodes.util.CastToJavaStringNode;
 import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
+import com.oracle.graal.python.runtime.GilNode;
 import com.oracle.graal.python.runtime.crypto.BouncyCastleSupportProvider;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -110,6 +112,7 @@ import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
 import com.oracle.truffle.api.dsl.GenerateUncached;
+import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
@@ -256,33 +259,43 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         @Specialization
         static Object hmacDigest(VirtualFrame frame, PythonModule self, Object key, Object msg, Object digest,
                         @Bind Node inliningTarget,
-                        @Cached HmacNewNode newNode,
-                        @Cached DigestObjectBuiltins.DigestNode digestNode,
+                        @Cached CreateHmacNode createHmac,
                         @Cached PRaiseNode raiseNode) {
             if (msg instanceof PNone) {
                 // hmac_digest is a bit more strict
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.BYTESLIKE_OBJ_REQUIRED, msg);
             }
-            Object hmacObject = newNode.execute(frame, self, key, msg, digest);
-            return digestNode.execute(frame, hmacObject);
+            return createHmac.execute(frame, inliningTarget, self, key, msg, digest, true);
         }
     }
 
     @Builtin(name = "hmac_new", declaresExplicitSelf = true, parameterNames = {"$mod", "key", "msg", "digestmod"}, minNumOfPositionalArgs = 2)
     @GenerateNodeFactory
     abstract static class HmacNewNode extends PythonQuaternaryBuiltinNode {
+        @Specialization
+        static Object hmacNew(VirtualFrame frame, PythonModule self, Object key, Object msg, Object digest,
+                        @Bind Node inliningTarget,
+                        @Cached CreateHmacNode createHmac) {
+            return createHmac.execute(frame, inliningTarget, self, key, msg, digest, false);
+        }
+    }
+
+    @GenerateInline
+    @GenerateCached(false)
+    @ImportStatic(PGuards.class)
+    abstract static class CreateHmacNode extends Node {
         private static final TruffleString HMAC_PREFIX = tsLiteral("hmac-");
+
+        abstract Object execute(VirtualFrame frame, Node inliningTarget, PythonModule self, Object key, Object msg, Object digest, boolean oneShot);
 
         @SuppressWarnings("unused")
         @Specialization
-        static Object hmacNewError(PythonModule self, Object key, Object msg, PNone digest,
-                        @Bind Node inliningTarget) {
+        static Object hmacNewError(Node inliningTarget, PythonModule self, Object key, Object msg, PNone digest, boolean oneShot) {
             throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.MISSING_D_REQUIRED_S_ARGUMENT_S_POS, "hmac_new", "digestmod", 3);
         }
 
         @Specialization(guards = "!isString(digestmod)")
-        static Object hmacNewFromFunction(VirtualFrame frame, PythonModule self, Object key, Object msg, Object digestmod,
-                        @Bind Node inliningTarget,
+        static Object hmacNewFromFunction(VirtualFrame frame, Node inliningTarget, PythonModule self, Object key, Object msg, Object digestmod, boolean oneShot,
                         @Cached HashingStorageNodes.HashingStorageGetItem getItemNode,
                         @Exclusive @Cached CastToTruffleStringNode castStr,
                         @Exclusive @Cached CastToJavaStringNode castJStr,
@@ -297,15 +310,15 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
             Object name = getItemNode.execute(frame, inliningTarget, constructors, digestmod);
             if (name != null) {
                 assert name instanceof TruffleString; // guaranteed in our initialize
-                return hmacNew(frame, self, key, msg, name, inliningTarget, castStr, castJStr, concatStr, checkBufferNode, getBuffer, bufferLib, raiseNode, releaseBuffer);
+                return hmacNew(frame, inliningTarget, self, key, msg, name, oneShot, castStr, castJStr, concatStr, checkBufferNode, getBuffer, bufferLib, raiseNode, releaseBuffer);
             } else {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.UnsupportedDigestmodError);
             }
         }
 
         @Specialization(guards = "isString(digestmodObj)")
-        static Object hmacNew(VirtualFrame frame, @SuppressWarnings("unused") PythonModule self, Object keyObj, Object msgObj, Object digestmodObj,
-                        @Bind Node inliningTarget,
+        static Object hmacNew(VirtualFrame frame, Node inliningTarget, @SuppressWarnings("unused") PythonModule self, Object keyObj, Object msgObj, Object digestmodObj,
+                        boolean oneShot,
                         @Exclusive @Cached CastToTruffleStringNode castStr,
                         @Exclusive @Cached CastToJavaStringNode castJStr,
                         @Shared("concatStr") @Cached TruffleString.ConcatNode concatStr,
@@ -333,9 +346,19 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                 try {
                     byte[] msgBytes = msg == null ? null : bufferLib.getInternalOrCopiedByteArray(msg);
                     int msgLen = msg == null ? 0 : bufferLib.getBufferLength(msg);
-                    Mac mac = createMac(digestmod, bufferLib.getInternalOrCopiedByteArray(key), bufferLib.getBufferLength(key), msgBytes, msgLen);
-                    return PFactory.createDigestObject(PythonLanguage.get(inliningTarget), PythonBuiltinClassType.HashlibHmac,
+                    byte[] keyBytes = bufferLib.getInternalOrCopiedByteArray(key);
+                    int keyLen = bufferLib.getBufferLength(key);
+                    PythonLanguage language = PythonLanguage.get(inliningTarget);
+                    if (oneShot) {
+                        return PFactory.createBytes(language, hmacDigest(digestmod, keyBytes, keyLen, msgBytes, msgLen));
+                    }
+                    Mac mac = createMac(digestmod, keyBytes, keyLen);
+                    DigestObject result = PFactory.createDigestObject(language, PythonBuiltinClassType.HashlibHmac,
                                     castJStr.execute(concatStr.execute(HMAC_PREFIX, digestmod, TS_ENCODING, true)), mac);
+                    if (msgBytes != null) {
+                        result.update(inliningTarget, msgBytes, msgLen);
+                    }
+                    return result;
                 } catch (InvalidKeyException | NoSuchAlgorithmException e) {
                     throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.UnsupportedDigestmodError, e);
                 } finally {
@@ -350,7 +373,17 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
     }
 
     @TruffleBoundary
-    static Mac createMac(TruffleString digest, byte[] key, int keyLen, byte[] msg, int msgLen) throws NoSuchAlgorithmException, InvalidKeyException {
+    @SuppressWarnings("try")
+    private static byte[] hmacDigest(TruffleString digest, byte[] key, int keyLen, byte[] msg, int msgLen) throws NoSuchAlgorithmException, InvalidKeyException {
+        try (var gil = GilNode.uncachedRelease()) {
+            Mac mac = createMac(digest, key, keyLen);
+            mac.update(msg, 0, msgLen);
+            return mac.doFinal();
+        }
+    }
+
+    @TruffleBoundary
+    private static Mac createMac(TruffleString digest, byte[] key, int keyLen) throws NoSuchAlgorithmException, InvalidKeyException {
         String inputName = digest.toJavaStringUncached().toLowerCase();
         String algorithm = "hmac" + NAME_MAPPINGS.getOrDefault(inputName, inputName);
         // SecretKeySpec rejects empty keys, but HMAC permits them. A single zero byte is equivalent to
@@ -358,9 +391,6 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         SecretKeySpec secretKeySpec = keyLen == 0 ? new SecretKeySpec(new byte[1], algorithm) : new SecretKeySpec(key, 0, keyLen, algorithm);
         Mac mac = Mac.getInstance(algorithm);
         mac.init(secretKeySpec);
-        if (msg != null) {
-            mac.update(msg, 0, msgLen);
-        }
         return mac;
     }
 
@@ -403,6 +433,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         }
 
         @TruffleBoundary
+        @SuppressWarnings("try")
         private static MessageDigest createDigest(String name, byte[] bytes, int bytesLen) throws NoSuchAlgorithmException {
             MessageDigest digest;
             try {
@@ -418,7 +449,11 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                     throw primary;
                 }
             }
-            if (bytes != null) {
+            if (bytesLen >= DigestObject.HASHLIB_GIL_MINSIZE) {
+                try (var gil = GilNode.uncachedRelease()) {
+                    digest.update(bytes, 0, bytesLen);
+                }
+            } else if (bytes != null) {
                 digest.update(bytes, 0, bytesLen);
             }
             return digest;
@@ -534,8 +569,8 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                 if (dklen > Integer.MAX_VALUE) {
                     throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.OverflowError, ITERATION_VALUE_IS_TOO_GREAT);
                 }
-                byte[] passwordBytes = passwordLib.getInternalOrCopiedExactByteArray(password);
-                byte[] saltBytes = saltLib.getInternalOrCopiedExactByteArray(salt);
+                byte[] passwordBytes = snapshotBuffer(password, passwordLib);
+                byte[] saltBytes = snapshotBuffer(salt, saltLib);
                 return PFactory.createBytes(language, generate(javaHashName, passwordBytes, saltBytes, (int) iterations, (int) dklen));
             } catch (GeneralSecurityException e) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.UnsupportedDigestmodError, UNSUPPORTED_HASH_TYPE, hashName);
@@ -543,6 +578,14 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                 releaseBuffer.execute(frame, password);
                 releaseBuffer.execute(frame, salt);
             }
+        }
+
+        private static byte[] snapshotBuffer(Object buffer, PythonBufferAccessLibrary bufferLib) {
+            // Read-only views can still have mutable backing storage.
+            if (buffer instanceof PBytes) {
+                return bufferLib.getInternalOrCopiedExactByteArray(buffer);
+            }
+            return bufferLib.getCopiedByteArray(buffer);
         }
 
         @TruffleBoundary
@@ -578,9 +621,10 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         }
 
         @TruffleBoundary
+        @SuppressWarnings("try")
         private static byte[] generate(String hashName, byte[] password, byte[] salt, int iterations, int dklen) throws GeneralSecurityException {
-            Mac mac = createPbkdf2Mac(hashName);
-            try {
+            try (var gil = GilNode.uncachedRelease()) {
+                Mac mac = createPbkdf2Mac(hashName);
                 String algorithm = mac.getAlgorithm();
                 mac.init(new SecretKeySpec(password, algorithm));
                 int digestLength = mac.getMacLength();
