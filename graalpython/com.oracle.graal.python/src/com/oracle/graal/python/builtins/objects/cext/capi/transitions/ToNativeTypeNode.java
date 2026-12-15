@@ -89,8 +89,6 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetDictOffsetNode
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetItemSizeNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetMroStorageNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.GetTypeFlagsNodeGen;
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.SetBasicSizeNodeGen;
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.SetItemSizeNodeGen;
 import com.oracle.graal.python.nodes.HiddenAttr;
@@ -211,7 +209,7 @@ public abstract class ToNativeTypeNode {
         writePtrField(mem, CFields.PyTypeObject__tp_as_mapping, asMapping);
         writePtrField(mem, CFields.PyTypeObject__tp_as_buffer, asBuffer);
 
-        long flags = GetTypeFlagsNodeGen.getUncached().execute(clazz);
+        long flags = clazz.getFlags();
         writeLongField(mem, CFields.PyTypeObject__tp_flags, flags);
 
         // return a C string wrapper that really allocates 'char*' on TO_NATIVE
@@ -367,7 +365,7 @@ public abstract class ToNativeTypeNode {
     private static boolean checkFlags(PythonManagedClass clazz, long pointer) {
         long nativeFlags = readLongField(pointer, CFields.PyTypeObject__tp_flags);
         long expectedFlags = nativeFlags | TypeFlags.READY | TypeFlags.IMMUTABLETYPE;
-        long managedFlags = GetTypeFlagsNode.getUncached().execute(clazz);
+        long managedFlags = clazz.getFlags();
         assert nativeFlags == 0 || managedFlags == expectedFlags : String.format("Mismatched flags for builtin type %s: managed 0x%x, native 0x%x", clazz.getQualName(), managedFlags, expectedFlags);
         return true;
     }

@@ -336,7 +336,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
         }
 
         Object type = getClassNode.execute(inliningTarget, pythonObject);
-        boolean gc = (getTypeFlagsNode.execute(type) & TypeFlags.HAVE_GC) != 0;
+        boolean gc = (getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.HAVE_GC) != 0;
 
         /*
          * At this point, we would commonly expect that 'pythonObject.getRefCount() ==
@@ -591,7 +591,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             assert !(pythonObject instanceof PythonManagedClass);
             assert !CApiContext.isSpecialSingleton(pythonObject);
             Object type = getClassNode.execute(inliningTarget, pythonObject);
-            boolean gc = isGcProfile.profile(inliningTarget, (getTypeFlagsNode.execute(type) & TypeFlags.HAVE_GC) != 0);
+            boolean gc = isGcProfile.profile(inliningTarget, (getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.HAVE_GC) != 0);
             CStructs ctype;
             if (isVarObjectProfile.profile(inliningTarget, pythonObject instanceof PTuple)) {
                 ctype = CStructs.GraalPyVarObject;

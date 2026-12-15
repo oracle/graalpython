@@ -123,7 +123,6 @@ import com.oracle.graal.python.builtins.objects.str.StringNodes;
 import com.oracle.graal.python.builtins.objects.str.StringUtils;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -443,7 +442,7 @@ public final class CApiContext {
     public void updateNativeTypeName(PythonManagedClass type, boolean qualified) {
         assert context.ownsGil();
         long pointer = type.getNativePointer();
-        if ((GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) != 0) {
+        if ((type.getFlags() & TypeFlags.HEAPTYPE) != 0) {
             PString value = getNativeTypeMetadata(type).getName(type, qualified);
             WriteObjectNewRefNodeGen.getUncached().write(pointer,
                             qualified ? CFields.PyHeapTypeObject__ht_qualname : CFields.PyHeapTypeObject__ht_name, value);

@@ -25,6 +25,8 @@
  */
 package com.oracle.graal.python.builtins.objects.type;
 
+import static com.oracle.graal.python.nodes.BuiltinNames.T_BUILTINS;
+import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___MODULE__;
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeError;
 
 import com.oracle.graal.python.PythonLanguage;
@@ -70,8 +72,13 @@ public final class PythonBuiltinClass extends PythonManagedClass {
     public PythonBuiltinClass(PythonLanguage lang, PythonBuiltinClassType builtinClass, PythonAbstractClass base) {
         super(null, lang, PythonBuiltinClassType.PythonClass, PythonBuiltinClassType.PythonClass.getInstanceShape(lang), builtinClass.getInstanceShape(lang), builtinClass.getName(), base,
                         new PythonAbstractClass[]{base},
-                        builtinClass.getSlots());
+                        builtinClass.getSlots(), builtinClass.getFlags());
         this.type = builtinClass;
+        if ((builtinClass.getFlags() & TypeFlags.HEAPTYPE) != 0) {
+            // Heap type dictionaries expose __module__ to instances and the C API.
+            TruffleString moduleName = builtinClass.getModuleName();
+            setAttributeUnsafe(T___MODULE__, moduleName == null ? T_BUILTINS : moduleName);
+        }
         if (base != null) {
             GetSubclassesNode.addSubclass(base, this);
         }

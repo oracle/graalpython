@@ -208,7 +208,8 @@ public final class ObjectBuiltins extends PythonBuiltins {
             Object type = getClassNode.execute(inliningTarget, self);
             boolean bothModuleSubtypes = isModuleProfile.profileClass(inliningTarget, type, PythonBuiltinClassType.PythonModule) &&
                             isModuleProfile.profileClass(inliningTarget, value, PythonBuiltinClassType.PythonModule);
-            boolean bothMutable = (getTypeFlagsNode.execute(type) & TypeFlags.IMMUTABLETYPE) == 0 && (getTypeFlagsNode.execute(value) & TypeFlags.IMMUTABLETYPE) == 0;
+            boolean bothMutable = (getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.IMMUTABLETYPE) == 0 &&
+                            (getTypeFlagsNode.execute(inliningTarget, value) & TypeFlags.IMMUTABLETYPE) == 0;
             if (!bothModuleSubtypes && !bothMutable) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CLASS_ASSIGNMENT_ONLY_SUPPORTED_FOR_HEAP_TYPES_OR_MODTYPE_SUBCLASSES);
             }
@@ -331,16 +332,15 @@ public final class ObjectBuiltins extends PythonBuiltins {
             return callNativeGenericNewNode.execute(inliningTarget, self);
         }
 
-        @Specialization(guards = "isNativeClass(self)")
+        @Specialization
         @SuppressWarnings("truffle-static-method")
         @InliningCutoff
-        Object doNativeObjectDirect(VirtualFrame frame, Object self, Object[] varargs, PKeyword[] kwargs,
+        Object doNativeObjectDirect(VirtualFrame frame, PythonAbstractNativeObject self, Object[] varargs, PKeyword[] kwargs,
                         @Bind Node inliningTarget,
                         @Shared @Cached CheckExcessArgsNode checkExcessArgsNode,
-                        @Exclusive @Cached TypeNodes.GetTypeFlagsNode getTypeFlagsNode,
                         @Shared @Cached CallNativeGenericNewNode callNativeGenericNewNode) {
             checkExcessArgsNode.execute(inliningTarget, self, varargs, kwargs);
-            if ((getTypeFlagsNode.execute(self) & TypeFlags.IS_ABSTRACT) != 0) {
+            if ((self.getFlags() & TypeFlags.IS_ABSTRACT) != 0) {
                 throw reportAbstractClass(frame, self);
             }
             return callNativeGenericNewNode.execute(inliningTarget, self);

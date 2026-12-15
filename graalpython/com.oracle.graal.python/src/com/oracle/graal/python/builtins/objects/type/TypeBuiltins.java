@@ -898,9 +898,9 @@ public final class TypeBuiltins extends PythonBuiltins {
         @Specialization
         static void check(VirtualFrame frame, Node inliningTarget, Object type, Object value, TruffleString name,
                         @Cached PRaiseNode raiseNode,
-                        @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
+                        @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached SysModuleBuiltins.AuditNode auditNode) {
-            if (PGuards.isKindOfBuiltinClass(type) || (getTypeFlagsNode.execute(type) & TypeFlags.IMMUTABLETYPE) != 0) {
+            if ((getTypeFlagsNode.execute(inliningTarget, type) & TypeFlags.IMMUTABLETYPE) != 0) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CANT_SET_ATTRIBUTE_S_OF_IMMUTABLE_TYPE_N, name, type);
             }
             if (value == DescriptorDeleteMarker.INSTANCE) {
@@ -1012,7 +1012,6 @@ public final class TypeBuiltins extends PythonBuiltins {
         static Object getModule(PythonAbstractNativeObject cls, @SuppressWarnings("unused") PNone value,
                         @Bind Node inliningTarget,
                         @Shared @Cached ReadAttributeFromObjectNode readAttrNode,
-                        @Shared @Cached GetTypeFlagsNode getFlags,
                         @Cached CStructAccess.ReadCharPtrNode getTpNameNode,
                         @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Cached TruffleString.LastIndexOfCodePointNode indexOfCodePointNode,
@@ -1020,7 +1019,7 @@ public final class TypeBuiltins extends PythonBuiltins {
                         @Shared @Cached PRaiseNode raiseNode) {
             // see function 'typeobject.c: type_module'
             assert IsTypeNode.executeUncached(cls);
-            if ((getFlags.execute(cls) & TypeFlags.HEAPTYPE) != 0) {
+            if ((cls.getFlags() & TypeFlags.HEAPTYPE) != 0) {
                 Object module = readAttrNode.execute(cls, T___MODULE__);
                 if (module == NO_VALUE) {
                     throw raiseNode.raise(inliningTarget, AttributeError);
@@ -1041,10 +1040,9 @@ public final class TypeBuiltins extends PythonBuiltins {
         @Specialization(guards = "!isNoValue(value)")
         static Object setNative(PythonAbstractNativeObject cls, Object value,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetTypeFlagsNode getFlags,
                         @Shared @Cached WriteAttributeToObjectNode writeAttrNode,
                         @Shared @Cached PRaiseNode raiseNode) {
-            long flags = getFlags.execute(cls);
+            long flags = cls.getFlags();
             if ((flags & TypeFlags.HEAPTYPE) == 0) {
                 throw raiseNode.raise(inliningTarget, TypeError, ErrorMessages.CANT_SET_N_S, cls, T___MODULE__);
             }
@@ -1082,10 +1080,9 @@ public final class TypeBuiltins extends PythonBuiltins {
         @Specialization(guards = "isNoValue(value)")
         static Object getNative(PythonAbstractNativeObject cls, @SuppressWarnings("unused") PNone value,
                         @Bind Node inliningTarget,
-                        @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached CStructAccess.ReadObjectNode getHtName,
                         @Cached GetNameNode getNameNode) {
-            if ((getTypeFlagsNode.execute(cls) & TypeFlags.HEAPTYPE) != 0) {
+            if ((cls.getFlags() & TypeFlags.HEAPTYPE) != 0) {
                 return getHtName.readFromObj(cls, PyHeapTypeObject__ht_qualname);
             } else {
                 return getNameNode.execute(inliningTarget, cls);
@@ -1183,8 +1180,8 @@ public final class TypeBuiltins extends PythonBuiltins {
                         @Cached IsTypeNode isTypeNode,
                         @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached PRaiseNode raiseNode) {
-            if (PGuards.isClass(inliningTarget, self, isTypeNode)) {
-                return getTypeFlagsNode.execute(self);
+            if (isTypeNode.execute(inliningTarget, self)) {
+                return getTypeFlagsNode.execute(inliningTarget, self);
             }
             throw raiseNode.raise(inliningTarget, PythonErrorType.TypeError, ErrorMessages.DESC_FLAG_FOR_TYPE_DOESNT_APPLY_TO_OBJ, self);
         }

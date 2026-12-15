@@ -81,7 +81,7 @@ public final class ManagedTypeNativeMetadata {
     private PString colonName;
 
     private static boolean isHeapType(PythonManagedClass type) {
-        return (TypeNodes.GetTypeFlagsNode.executeUncached(type) & TypeFlags.HEAPTYPE) != 0;
+        return (type.getFlags() & TypeFlags.HEAPTYPE) != 0;
     }
 
     @TruffleBoundary

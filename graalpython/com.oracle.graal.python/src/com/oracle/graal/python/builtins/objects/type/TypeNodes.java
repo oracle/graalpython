@@ -59,16 +59,9 @@ import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAcces
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readPtrField;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.writeLongField;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.BASETYPE;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.COLLECTION_FLAGS;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.DEFAULT;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.HAVE_GC;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.HEAPTYPE;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.IS_ABSTRACT;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_DICT;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MANAGED_WEAKREF;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.MATCH_SELF;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.READY;
-import static com.oracle.graal.python.builtins.objects.type.TypeFlags.SUBCLASS_FLAGS;
 import static com.oracle.graal.python.builtins.objects.type.TypeFlags.TYPE_SUBCLASS;
 import static com.oracle.graal.python.nodes.HiddenAttr.BASICSIZE;
 import static com.oracle.graal.python.nodes.HiddenAttr.DICTOFFSET;
@@ -235,7 +228,6 @@ import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
@@ -254,7 +246,6 @@ import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
 import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
-import com.oracle.truffle.api.profiles.InlinedCountingConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedExactClassProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 import com.oracle.truffle.api.strings.TruffleString.CodePointLengthNode;
@@ -267,13 +258,14 @@ public abstract class TypeNodes {
     private static final long MANAGED_WEAKREF_OFFSET = -4L * SIZEOF_PY_OBJECT_PTR;
 
     @GenerateUncached
-    @GenerateInline(false)       // footprint reduction 40 -> 21
+    @GenerateInline
+    @GenerateCached(false)
     public abstract static class GetTypeFlagsNode extends Node {
 
-        public abstract long execute(Object clazz);
+        public abstract long execute(Node inliningTarget, Object clazz);
 
         public static long executeUncached(Object clazz) {
-            return GetTypeFlagsNodeGen.getUncached().execute(clazz);
+            return GetTypeFlagsNodeGen.getUncached().execute(null, clazz);
         }
 
         @Specialization
@@ -282,61 +274,13 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static long doBuiltinClass(PythonBuiltinClass clazz) {
-            return clazz.getType().getFlags();
-        }
-
-        @Specialization
-        static long doManaged(PythonClass clazz,
-                        @Bind Node inliningTarget,
-                        @Shared("read") @Cached HiddenAttr.ReadNode readHiddenFlagsNode,
-                        @Shared("write") @Cached HiddenAttr.WriteNode writeHiddenFlagsNode,
-                        @Shared("profile") @Cached InlinedCountingConditionProfile profile) {
-
-            Object flagsObject = readHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, null);
-            if (profile.profile(inliningTarget, flagsObject != null)) {
-                // we have it under control; it must be a long
-                return (long) flagsObject;
-            }
-            long flags = computeFlags(clazz);
-            writeHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, flags);
-            return flags;
+        static long doManaged(PythonManagedClass clazz) {
+            return clazz.getFlags();
         }
 
         @Specialization
         static long doNative(PythonNativeClass clazz) {
-            return readLongField(clazz.getPtr(), PyTypeObject__tp_flags);
-        }
-
-        @TruffleBoundary
-        private static long computeFlags(PythonClass clazz) {
-            // according to 'type_new' in 'typeobject.c', all have DEFAULT, HEAPTYPE, and BASETYPE.
-            // The HAVE_GC is inherited. But we do not mimic this behavior in every detail, so it
-            // should be fine to just set it.
-            long result = DEFAULT | HEAPTYPE | BASETYPE | HAVE_GC;
-
-            if (clazz.isAbstractClass()) {
-                result |= IS_ABSTRACT;
-            }
-
-            if ((clazz.getInstanceShape().getFlags() & PythonObject.HAS_SLOTS_BUT_NO_DICT_FLAG) == 0) {
-                result |= MANAGED_DICT;
-            }
-
-            // flags are inherited
-            MroSequenceStorage mroStorage = GetMroStorageNode.executeUncached(clazz);
-            int n = mroStorage.length();
-            for (int i = 0; i < n; i++) {
-                Object mroEntry = SequenceStorageNodes.GetItemDynamicNode.executeUncached(mroStorage, i);
-                if (mroEntry != clazz) {
-                    result = setFlags(result, GetTypeFlagsNode.getUncached().execute(mroEntry));
-                }
-            }
-            return result;
-        }
-
-        public static GetTypeFlagsNode getUncached() {
-            return TypeNodesFactory.GetTypeFlagsNodeGen.getUncached();
+            return clazz.getFlags();
         }
     }
 
@@ -352,28 +296,14 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static void doManaged(Node inliningTarget, PythonClass clazz, long flags,
-                        @Shared("write") @Cached HiddenAttr.WriteNode writeHiddenFlagsNode) {
-            writeHiddenFlagsNode.execute(inliningTarget, clazz, HiddenAttr.FLAGS, flags);
+        static void doManaged(PythonClass clazz, long flags) {
+            clazz.setFlags(flags);
         }
 
         @Specialization
         static void doNative(PythonNativeClass clazz, long flags) {
             writeLongField(clazz.getPtr(), PyTypeObject__tp_flags, flags);
         }
-    }
-
-    private static long setFlags(long result, long flags) {
-        if ((flags & IS_ABSTRACT) != 0) {
-            flags &= ~IS_ABSTRACT;
-        }
-        if ((result & COLLECTION_FLAGS) != 0) {
-            // SEQUENCE and MAPPING are mutually exclusive.
-            // If multiple inheritance, the first one wins.
-            flags &= ~COLLECTION_FLAGS;
-        }
-        result |= flags & (COLLECTION_FLAGS | SUBCLASS_FLAGS | MATCH_SELF);
-        return result | READY;
     }
 
     @GenerateUncached
@@ -624,12 +554,11 @@ public abstract class TypeNodes {
 
         @Specialization
         static TruffleString getQualName(Node inliningTarget, PythonAbstractNativeObject clazz,
-                        @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
                         @Cached(inline = false) CStructAccess.ReadObjectNode readObjectNode,
                         @Cached GetNameNode getNameNode,
                         @Cached CastToTruffleStringNode cast) {
             assert IsTypeNode.executeUncached(clazz);
-            long flags = getTypeFlagsNode.execute(clazz);
+            long flags = clazz.getFlags();
             if ((flags & HEAPTYPE) != 0) {
                 Object qualname = readObjectNode.readFromObj(clazz, PyHeapTypeObject__ht_qualname);
                 try {
@@ -1702,10 +1631,9 @@ public abstract class TypeNodes {
         @Specialization
         static boolean doNativeClass(PythonAbstractNativeObject obj,
                         @Bind Node inliningTarget,
-                        @Cached IsTypeNode isType,
-                        @Cached GetTypeFlagsNode getFlags) {
+                        @Cached IsTypeNode isType) {
             if (isType.execute(inliningTarget, obj)) {
-                return (getFlags.execute(obj) & BASETYPE) != 0;
+                return (obj.getFlags() & BASETYPE) != 0;
             }
             return false;
         }
@@ -2284,8 +2212,7 @@ public abstract class TypeNodes {
             long weakListOffset = GetWeakListOffsetNode.executeUncached(base);
             long itemSize = GetItemSizeNode.executeUncached(base);
             if (ctx.addDict) {
-                long flags = GetTypeFlagsNode.executeUncached(pythonClass);
-                SetTypeFlagsNode.executeUncached(pythonClass, flags | MANAGED_DICT);
+                pythonClass.setFlags(pythonClass.getFlags() | MANAGED_DICT);
                 dictOffset = -1;
             }
             if (ctx.addWeak) {
@@ -2293,8 +2220,7 @@ public abstract class TypeNodes {
                 weakListOffset = MANAGED_WEAKREF_OFFSET;
             }
             if (weakListOffset == MANAGED_WEAKREF_OFFSET) {
-                long flags = GetTypeFlagsNode.executeUncached(pythonClass);
-                SetTypeFlagsNode.executeUncached(pythonClass, flags | MANAGED_WEAKREF);
+                pythonClass.setFlags(pythonClass.getFlags() | MANAGED_WEAKREF);
             }
 
             SetDictOffsetNode.executeUncached(pythonClass, dictOffset);
@@ -2520,11 +2446,11 @@ public abstract class TypeNodes {
         }
 
         @Specialization
-        static long lookup(Object cls,
-                        @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
+        static long lookup(Node inliningTarget, Object cls,
+                        @Cached GetTypeFlagsNode getTypeFlagsNode,
                         @Cached(inline = false) CExtNodes.LookupNativeI64MemberFromBaseNode lookup) {
             long result = lookup.execute(cls, PyTypeObject__tp_dictoffset, DICTOFFSET, PythonBuiltinClassType::getDictoffset);
-            if (result == 0 && (getTypeFlagsNode.execute(cls) & TypeFlags.MANAGED_DICT) != 0) {
+            if (result == 0 && (getTypeFlagsNode.execute(inliningTarget, cls) & TypeFlags.MANAGED_DICT) != 0) {
                 return MANAGED_DICT_OFFSET;
             }
             return result;

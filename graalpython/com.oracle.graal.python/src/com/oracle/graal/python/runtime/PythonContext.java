@@ -1395,7 +1395,7 @@ public final class PythonContext extends Python3Core {
     }
 
     private void initializeLocale() {
-        setCurrentLocale(PythonLocale.initializeFromTruffleEnv(env));
+        setCurrentLocale(PythonLocale.initializeFromContext(this));
     }
 
     private void setupRuntimeInformation(boolean isPatching) {

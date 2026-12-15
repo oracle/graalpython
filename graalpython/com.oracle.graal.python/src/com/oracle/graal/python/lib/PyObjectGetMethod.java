@@ -113,7 +113,7 @@ public abstract class PyObjectGetMethod extends Node {
                     @Cached GetCachedTpSlotsNode getTypeSlotsNode,
                     @Bind("getClass.execute(inliningTarget, receiver)") Object lazyClass,
                     @Cached LookupAttributeInMRONode.Dynamic lookupNode,
-                    @Cached(inline = false) GetTypeFlagsNode getTypeFlagsNode,
+                    @Cached GetTypeFlagsNode getTypeFlagsNode,
                     @Cached GetObjectSlotsNode getSlotsNode,
                     @Cached CallSlotDescrGet callGetNode,
                     @Cached ReadAttributeFromObjectNode readAttr,
@@ -170,7 +170,7 @@ public abstract class PyObjectGetMethod extends Node {
         }
         if (descriptor instanceof PythonAbstractNativeObject) {
             Object descriptorType = getClassNode.execute(inliningTarget, descriptor);
-            return (getTypeFlagsNode.execute(descriptorType) & TypeFlags.METHOD_DESCRIPTOR) != 0;
+            return (getTypeFlagsNode.execute(inliningTarget, descriptorType) & TypeFlags.METHOD_DESCRIPTOR) != 0;
         }
         return false;
     }

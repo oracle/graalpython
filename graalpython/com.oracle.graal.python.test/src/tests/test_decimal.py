@@ -110,6 +110,10 @@ class DecimalInitializationTests(unittest.TestCase):
     def test_public_types_and_builtins(self):
         self.assertEqual(decimal.Decimal.__module__, "decimal")
         self.assertEqual(decimal.Context.__module__, "decimal")
+        self.assertEqual(vars(decimal.Decimal)["__module__"], "decimal")
+        self.assertEqual(vars(decimal.Context)["__module__"], "decimal")
+        self.assertEqual(decimal.Decimal(1).__module__, "decimal")
+        self.assertEqual(decimal.Context().__module__, "decimal")
         self.assertIs(decimal.Decimal.exp.__objclass__, decimal.Decimal)
         self.assertIs(decimal.Context.prec.__objclass__, decimal.Context)
         self.assertIn("__new__", vars(decimal.Decimal))

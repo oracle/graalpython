@@ -1437,6 +1437,7 @@ public record TpSlots(TpSlot nb_bool, //
             // tp_new is first inherited from tp_base in type_ready_set_new
             klassSlots.set(TpSlotMeta.TP_NEW, GetTpSlotsNode.executeUncached(klass.getBase()).tp_new());
         }
+        long flags = klass.getFlags();
         for (int i = 0; i < mro.length(); i++) {
             PythonAbstractClass type = mro.getPythonClassItemNormalized(i);
             TpSlots slots = GetTpSlotsNode.executeUncached(type);
@@ -1444,7 +1445,16 @@ public record TpSlots(TpSlot nb_bool, //
             if (slots != null) {
                 klassSlots.inherit(klass, slots);
             }
+            if (type != klass) {
+                long baseFlags = TypeNodes.GetTypeFlagsNode.executeUncached(type);
+                flags |= baseFlags & (TypeFlags.SUBCLASS_FLAGS | TypeFlags.MATCH_SELF);
+                if ((flags & TypeFlags.COLLECTION_FLAGS) == 0) {
+                    // The first ancestor in MRO order with a collection flag wins.
+                    flags |= baseFlags & TypeFlags.COLLECTION_FLAGS;
+                }
+            }
         }
+        klass.setFlags(flags | TypeFlags.READY);
         return klassSlots;
     }
 

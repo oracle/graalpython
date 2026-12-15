@@ -139,7 +139,6 @@ import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetCachedTpSlotsNode;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetBaseClassNode;
-import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetTypeFlagsNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsSameTypeNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsTypeNode;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlot;
@@ -2319,7 +2318,7 @@ public abstract class ExternalFunctionNodes {
 
             int n = args.length;
 
-            assert (GetTypeFlagsNode.executeUncached(PythonBuiltinClassType.PTuple) & TypeFlags.HAVE_GC) != 0;
+            assert (PythonBuiltinClassType.PTuple.getFlags() & TypeFlags.HAVE_GC) != 0;
 
             PythonBuiltinClass argsTupleClass = context.lookupType(PythonBuiltinClassType.PTuple);
             NativeFunctionPointer callable = CApiContext.getNativeSymbol(inliningTarget, FUN_PY_TYPE_GENERIC_ALLOC);
@@ -2366,7 +2365,7 @@ public abstract class ExternalFunctionNodes {
 
             int n = args.length;
 
-            assert (GetTypeFlagsNode.executeUncached(PythonBuiltinClassType.PTuple) & TypeFlags.HAVE_GC) != 0;
+            assert (PythonBuiltinClassType.PTuple.getFlags() & TypeFlags.HAVE_GC) != 0;
 
             PythonBuiltinClass argsTupleClass = context.lookupType(PythonBuiltinClassType.PTuple);
             NativeFunctionPointer callable = CApiContext.getNativeSymbol(inliningTarget, FUN_PY_TYPE_GENERIC_ALLOC);

@@ -87,7 +87,8 @@ public final class PythonClass extends PythonManagedClass {
 
     private PythonClass(Node location, PythonLanguage lang, Object typeClass, Shape classShape, TruffleString name, boolean invokeMro, boolean initDocAttr, Object base,
                     PythonAbstractClass[] baseClasses) {
-        super(location, lang, typeClass, classShape, null, name, invokeMro, initDocAttr, base, baseClasses, null);
+        super(location, lang, typeClass, classShape, null, name, invokeMro, initDocAttr, base, baseClasses, null,
+                        TypeFlags.DEFAULT | TypeFlags.HEAPTYPE | TypeFlags.BASETYPE | TypeFlags.HAVE_GC | TypeFlags.MANAGED_DICT);
         typeStableAssumption = lang.isSingleContext() ? new LazyCyclicAssumption(name.toJavaStringUncached()) : null;
     }
 

@@ -1177,7 +1177,7 @@ public abstract class CApiTransitions {
              *
              * If we first set the empty struct and initialize it afterward, everything is fine.
              */
-            boolean heaptype = (GetTypeFlagsNode.executeUncached(clazz) & TypeFlags.HEAPTYPE) != 0;
+            boolean heaptype = (clazz.getFlags() & TypeFlags.HEAPTYPE) != 0;
             long size = CStructs.PyTypeObject.size();
             if (heaptype) {
                 size = CStructs.PyHeapTypeObject.size();

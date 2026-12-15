@@ -45,7 +45,6 @@ import static com.oracle.graal.python.builtins.objects.object.PythonObject.HAS_M
 import static com.oracle.graal.python.nodes.BuiltinNames.J___GRAALPYTHON_INTEROP_BEHAVIOR__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___BASICSIZE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___DICTOFFSET__;
-import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___FLAGS__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___ITEMSIZE__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___VECTORCALLOFFSET__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___WEAKLISTOFFSET__;
@@ -91,7 +90,6 @@ public final class HiddenAttr {
     public static final HiddenAttr IS_GC = new HiddenAttr("tp_is_gc");
     public static final HiddenAttr CLEAR = new HiddenAttr("__clear__");
     public static final HiddenAttr AS_BUFFER = new HiddenAttr("__tp_as_buffer__");
-    public static final HiddenAttr FLAGS = new HiddenAttr(J___FLAGS__);
     public static final HiddenAttr VECTORCALL_OFFSET = new HiddenAttr(J___VECTORCALLOFFSET__);
     public static final HiddenAttr GETBUFFER = new HiddenAttr("__getbuffer__");
     public static final HiddenAttr RELEASEBUFFER = new HiddenAttr("__releasebuffer__");

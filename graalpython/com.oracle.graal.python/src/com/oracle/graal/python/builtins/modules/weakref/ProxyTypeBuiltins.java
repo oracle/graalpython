@@ -261,7 +261,7 @@ public final class ProxyTypeBuiltins extends PythonBuiltins {
     abstract static class ReprNode extends PythonUnaryBuiltinNode {
 
         @Specialization
-        static Object repr(VirtualFrame frame, PProxyType self,
+        static Object repr(PProxyType self,
                         @Bind Node inliningTarget,
                         @Cached ObjectNodes.GetIdNode getIdNode,
                         @Cached ObjectNodes.GetFullyQualifiedClassNameNode getFullyQualifiedClassNameNode) {
@@ -272,7 +272,7 @@ public final class ProxyTypeBuiltins extends PythonBuiltins {
                 return deadReprBoundary(selfId);
             }
             long objectId = (long) getIdNode.execute(object);
-            TruffleString objectTypeName = getFullyQualifiedClassNameNode.execute(frame, inliningTarget, object);
+            TruffleString objectTypeName = getFullyQualifiedClassNameNode.execute(inliningTarget, object);
 
             return reprBoundary(selfId, objectId, objectTypeName);
         }
