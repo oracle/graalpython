@@ -42,9 +42,13 @@ package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
+import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
+import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
+import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -53,7 +57,7 @@ import com.oracle.truffle.api.strings.TruffleString;
  * potentially side-effecting dictionaries and returns {@code null} in such case.
  */
 public abstract class ReadAttributeFromObjectNoSideEffects {
-    public static Object executeUncached(Object object, TruffleString key) {
+    public static Object readFromMroEntry(PythonAbstractClass object, TruffleString key) {
         HashingStorage dictStorage;
         if (object instanceof PythonObject pyObject) {
             var dict = GetDictIfExistsNode.getDictUncached(pyObject);
@@ -63,13 +67,14 @@ public abstract class ReadAttributeFromObjectNoSideEffects {
             }
             dictStorage = dict.getDictStorage();
         } else if (object instanceof PythonAbstractNativeObject pyNativeObject) {
-            var dict = GetDictIfExistsNode.getUncached().execute(pyNativeObject);
-            if (dict == null) {
+            // An MRO entry is already known to be a type. Testing its metaclass here could
+            // initialize that metaclass and invoke its mro method during cache initialization.
+            Object tpDict = ReadObjectNode.getUncached().readFromObj(pyNativeObject, CFields.PyTypeObject__tp_dict);
+            if (!(tpDict instanceof PDict dict)) {
                 return PNone.NO_VALUE;
             }
             dictStorage = dict.getDictStorage();
         } else {
-            // foreign object or primitive
             return PNone.NO_VALUE;
         }
         if (dictStorage instanceof DynamicObjectStorage domStorage) {

@@ -556,15 +556,18 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
     }
 
     /**
-     * The same as {@link #lookupSlowPath(Object, SlowPath)} except that it does not probe dictionaries
-     * that may have side effects, if such dictionary is encountered, returns {@code null}.
+     * Returns null if the class has no initialized MRO or if probing a dictionary might
+     * execute Python code through key comparison.
      */
     public static Object lookupSlowPathNoSideEffects(Object klass, TruffleString key) {
         CompilerAsserts.neverPartOfCompilation();
-        MroSequenceStorage mro = GetMroStorageNode.executeUncached(klass);
+        if (!(klass instanceof PythonClass pythonClass) || !pythonClass.isMROInitialized()) {
+            return null;
+        }
+        MroSequenceStorage mro = pythonClass.getMethodResolutionOrder();
         for (int i = 0; i < mro.length(); i++) {
-            Object kls = mro.getPythonClassItemNormalized(i);
-            Object value = ReadAttributeFromObjectNoSideEffects.executeUncached(kls, key);
+            PythonAbstractClass kls = mro.getPythonClassItemNormalized(i);
+            Object value = ReadAttributeFromObjectNoSideEffects.readFromMroEntry(kls, key);
             if (value == null) {
                 return null;
             }

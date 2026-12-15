@@ -162,6 +162,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     }
 
     @ForceQuickening
+    @StoreBytecodeIndex
     @Specialization(guards = {"cachedGlobalsShape != null", "cachedGlobalsShape == getGlobalsStorageShape(frame)"}, //
                     replaces = "readBuiltinFastPath", excludeForUncached = true, limit = "1")
     public static Object readBuiltinFromStorage(VirtualFrame frame, TruffleString attributeId,
