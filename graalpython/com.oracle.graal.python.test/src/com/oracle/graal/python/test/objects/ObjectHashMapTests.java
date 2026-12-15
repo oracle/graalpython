@@ -153,42 +153,112 @@ public class ObjectHashMapTests {
     }
 
     @Test
-    public void testPopDoesNotReuseEntrySlots() {
-        ObjectHashMap map = EconomicMapStorage.create(4);
-        map = PutNode.doPutWithRestartForTests(map, 0L, 0, "zero", new EqNodeStub());
-        map = PutNode.doPutWithRestartForTests(map, 1L, 1, "one", new EqNodeStub());
+    public void testPopReusesEntrySlotsWithoutRestoringInsertionBudget() {
+        ObjectHashMap map = EconomicMapStorage.create(2);
+        EqNodeStub eq = new EqNodeStub();
+        map = PutNode.doPutWithRestartForTests(map, 0L, 0, "zero", eq);
+        map = PutNode.doPutWithRestartForTests(map, 1L, 1, "one", eq);
         assertEquals(1L, PopNode.doPopWithRestartForTests(map)[0]);
 
-        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 2L, 2, "two", new EqNodeStub());
+        // Reusing a dummy bucket still consumes the remaining insertion budget.
+        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 1L, 1, "one again", eq);
         Assert.assertSame(map, result);
-        assertNull(result.getKey(1));
-        assertEquals(2L, result.getKey(2));
+        assertEquals(1L, result.getKey(1));
+        assertEquals(1L, PopNode.doPopWithRestartForTests(map)[0]);
+
+        result = PutNode.doPutWithRestartForTests(map, 3L, 3, "three", eq);
+        Assert.assertNotSame(map, result);
+        assertEquals(3L, result.getKey(1));
     }
 
     @Test
-    public void testInsertCompactsLargePoppedTail() {
-        ObjectHashMap map = EconomicMapStorage.create(128);
+    public void testInsertCompactsAfterDeletionAndPops() {
+        // The probe path for hash zero in a 16-bucket table.
+        long[] keys = {0, 1, 6, 15, 12, 13, 2, 11, 8, 9};
+        ObjectHashMap map = EconomicMapStorage.create(keys.length);
         EqNodeStub eq = new EqNodeStub();
-        for (long i = 0; i < 64; i++) {
-            map = PutNode.doPutWithRestartForTests(map, i, i, i, eq);
+        for (long key : keys) {
+            map = PutNode.doPutWithRestartForTests(map, key, key, key, eq);
         }
-        for (long i = 63; i > 0; i--) {
-            assertEquals(i, PopNode.doPopWithRestartForTests(map)[0]);
+        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 1L, 1, eq);
+        for (int i = keys.length - 1; i > 2; i--) {
+            PopNode.doPopWithRestartForTests(map);
         }
 
-        // There is spare capacity, but appending in place would reopen the popped tail.
-        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 64L, 64, 64L, eq);
+        // One dense hole remains, and the popped entries still contribute sparse dummies.
+        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 16L, 16, 16L, eq);
         Assert.assertNotSame(map, result);
-        assertEquals(1, map.size());
-        assertNull(map.getKey(1));
-        assertEquals(2, result.size());
         assertEquals(0L, result.getKey(0));
-        assertEquals(64L, result.getKey(1));
-        HashingStorageIterator iterator = HashingStorageGetIterator.executeUncached(result);
-        assertTrue(HashingStorageIteratorNext.executeUncached(result, iterator));
-        assertTrue(HashingStorageIteratorNext.executeUncached(result, iterator));
-        assertFalse(HashingStorageIteratorNext.executeUncached(result, iterator));
-        assertEquals(2, iterator.getState());
+        assertEquals(6L, result.getKey(1));
+        assertEquals(16L, result.getKey(2));
+    }
+
+    @Test
+    public void testPutFindsKeyInsertedDuringComparisonWithEarlierDummy() {
+        DictKey deleted = new DictKey(1);
+        DictKey colliding = new DictKey(1);
+        DictKey key = new DictKey(1);
+        EqNodeStub eq = new EqNodeStub();
+        ObjectHashMap map = EconomicMapStorage.create(4);
+        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, deleted, 1, "deleted", eq));
+        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, colliding, 1, "colliding", eq));
+        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, deleted, 1, eq);
+
+        PyObjectRichCompareBool insertDuringComparison = new PyObjectRichCompareBool() {
+            private boolean inserted;
+
+            @Override
+            public boolean execute(Frame frame, Node inliningTarget, Object a, Object b, RichCmpOp cmp) {
+                if (!inserted) {
+                    inserted = true;
+                    Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "inserted", eq));
+                }
+                return false;
+            }
+        };
+        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "updated", insertDuringComparison));
+        assertEquals(2, map.size());
+        assertEquals("colliding", ObjectHashMap.GetNode.doGetWithRestartForTests(map, colliding, 1, eq));
+        assertArrayEquals(new Object[]{key, "updated"}, PopNode.doPopWithRestartForTests(map));
+    }
+
+    @Test
+    public void testInsertDoesNotReopenTrimmedHoles() {
+        ObjectHashMap map = EconomicMapStorage.create(9);
+        EqNodeStub eq = new EqNodeStub();
+        for (long i = 0; i < 9; i++) {
+            map = PutNode.doPutWithRestartForTests(map, i, i, i, eq);
+        }
+        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 8L, 8, eq);
+        assertEquals(7L, PopNode.doPopWithRestartForTests(map)[0]);
+
+        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, 9L, 9, 9L, eq));
+        assertEquals(9L, map.getKey(7));
+    }
+
+    @Test
+    public void testRemoveWithPopAndReinsertDuringComparison() {
+        DictKey key = new DictKey(1);
+        DictKey probe = new DictKey(1);
+        EqNodeStub eq = new EqNodeStub();
+        ObjectHashMap map = PutNode.doPutWithRestartForTests(EconomicMapStorage.create(4), key, 1, "original", eq);
+        PyObjectRichCompareBool popAndReinsert = new PyObjectRichCompareBool() {
+            private boolean reinserted;
+
+            @Override
+            public boolean execute(Frame frame, Node inliningTarget, Object a, Object b, RichCmpOp cmp) {
+                if (!reinserted) {
+                    reinserted = true;
+                    assertEquals(key, PopNode.doPopWithRestartForTests(map)[0]);
+                    Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "reinserted", eq));
+                }
+                return true;
+            }
+        };
+        assertEquals("reinserted", ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, probe, 1, popAndReinsert));
+        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, key, 1, "updated", eq);
+        assertEquals(1, result.size());
+        assertArrayEquals(new Object[]{key, "updated"}, PopNode.doPopWithRestartForTests(result));
     }
 
     @Test
