@@ -60,6 +60,8 @@ import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 @ExportLibrary(InteropLibrary.class)
 public final class PInt extends PythonBuiltinObject {
 
+    private static final BigInteger LONG_MIN = BigInteger.valueOf(Long.MIN_VALUE);
+
     private final BigInteger value;
 
     public PInt(Object clazz, Shape instanceShape, BigInteger value) {
@@ -429,8 +431,10 @@ public final class PInt extends PythonBuiltinObject {
         return longValue(x);
     }
 
-    public static boolean bigIntegerFitsInLong(BigInteger x) {
-        return fitsInSignedBits(x, Long.SIZE);
+    @TruffleBoundary(allowInlining = true)
+    public static boolean bigIntegerFitsInLong(BigInteger value) {
+        // bitLength() can scan the magnitude of a negative value.
+        return value.signum() < 0 ? LONG_MIN.compareTo(value) <= 0 : value.bitLength() < Long.SIZE;
     }
 
     public static boolean bigIntegerFitsInInt(BigInteger x) {

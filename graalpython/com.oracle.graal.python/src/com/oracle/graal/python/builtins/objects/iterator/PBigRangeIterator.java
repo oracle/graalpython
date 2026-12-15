@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -44,66 +44,52 @@ import java.math.BigInteger;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
+import com.oracle.graal.python.builtins.objects.range.PBigRange;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.object.Shape;
 
-public final class PBigRangeIterator extends PBuiltinIterator {
+public final class PBigRangeIterator extends PWideRangeIterator {
     private final PInt start;
     private final PInt stop;
     private final PInt step;
-    private final PInt len;
+    private final PInt length;
+    private BigInteger position = BigInteger.ZERO;
 
-    private BigInteger longIndex;
-
-    public PBigRangeIterator(Object clazz, Shape instanceShape, PInt start, PInt stop, PInt step, PInt len) {
+    public PBigRangeIterator(Object clazz, Shape instanceShape, PInt start, PInt stop, PInt step, PInt length) {
         super(clazz, instanceShape);
         this.start = start;
         this.stop = stop;
         this.step = step;
-        this.len = len;
-
-        this.longIndex = BigInteger.ZERO;
+        this.length = length;
     }
 
-    @TruffleBoundary
-    public BigInteger getRemainingLength() {
-        return this.len.subtract(this.longIndex);
+    Object getRemainingLength(PythonLanguage language) {
+        return PFactory.createInt(language, length.subtract(position));
     }
 
     @TruffleBoundary
     public BigInteger nextBigInt() {
-        BigInteger nextVal = start.add(longIndex.multiply(step.getValue()));
-        this.longIndex = longIndex.add(BigInteger.ONE);
-        return nextVal;
+        BigInteger next = start.add(position.multiply(step.getValue()));
+        position = position.add(BigInteger.ONE);
+        return next;
     }
 
     @TruffleBoundary
     public boolean hasNextBigInt() {
-        return longIndex.compareTo(len.getValue()) < 0;
+        return position.compareTo(length.getValue()) < 0;
     }
 
-    public PInt getStart() {
-        return start;
+    PBigRange createRangeForPickling(PythonLanguage language) {
+        return PFactory.createBigRange(language, start, stop, step, length);
     }
 
-    public PInt getStop() {
-        return stop;
+    Object getPosition(PythonLanguage language) {
+        return PFactory.createInt(language, position);
     }
 
-    public PInt getStep() {
-        return step;
-    }
-
-    public PInt getLen() {
-        return len;
-    }
-
-    public PInt getLongIndex(PythonLanguage language) {
-        return PFactory.createInt(language, longIndex);
-    }
-
-    public void setLongIndex(BigInteger idx) {
-        this.longIndex = idx;
+    @Override
+    void restoreState(BigInteger position) {
+        this.position = position;
     }
 }

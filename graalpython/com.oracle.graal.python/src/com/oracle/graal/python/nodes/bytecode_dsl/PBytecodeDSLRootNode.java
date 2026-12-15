@@ -114,6 +114,7 @@ import com.oracle.graal.python.builtins.objects.iterator.PDoubleSequenceIterator
 import com.oracle.graal.python.builtins.objects.iterator.PIntRangeIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PIntegerIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PIntegerSequenceIterator;
+import com.oracle.graal.python.builtins.objects.iterator.PLongRangeIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PLongSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PObjectSequenceIterator;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -1988,6 +1989,17 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                 return false;
             }
             output.setLong(bytecode, frame, iterator.next());
+            return true;
+        }
+
+        @Specialization
+        public static boolean doLongRange(VirtualFrame frame, LocalAccessor output, PLongRangeIterator iterator,
+                        @Bind BytecodeNode bytecode) {
+            if (!iterator.hasNext()) {
+                iterator.setExhausted();
+                return false;
+            }
+            output.setLong(bytecode, frame, iterator.nextLong());
             return true;
         }
 
