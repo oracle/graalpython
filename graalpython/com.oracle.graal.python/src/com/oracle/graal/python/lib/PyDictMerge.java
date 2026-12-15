@@ -124,9 +124,12 @@ public abstract class PyDictMerge extends PNodeWithContext {
             if (target == mapping) {
                 return;
             }
-            HashingStorage targetStorage = getStorageNode.execute(inliningTarget, target);
             HashingStorage mappingStorage = mapping.getDictStorage();
             int initialSize = mappingLenNode.execute(inliningTarget, mappingStorage);
+            if (initialSize == 0) {
+                return;
+            }
+            HashingStorage targetStorage = getStorageNode.execute(inliningTarget, target);
             if (targetIsMapProfile.profile(inliningTarget, targetStorage instanceof EconomicMapStorage)) {
                 EconomicMapStorage map = (EconomicMapStorage) targetStorage;
                 HashingStorage reserved = map.ensureCapacity((long) map.size() + initialSize);
