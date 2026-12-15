@@ -92,7 +92,7 @@ public final class DigestObjectBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached PRaiseNode raiseNode) {
             try {
-                return self.copy();
+                return self.copy(inliningTarget);
             } catch (CloneNotSupportedException e) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError);
             }
@@ -104,8 +104,9 @@ public final class DigestObjectBuiltins extends PythonBuiltins {
     abstract static class DigestNode extends PythonUnaryBuiltinNode {
         @Specialization
         static PBytes digest(DigestObject self,
+                        @Bind Node inliningTarget,
                         @Bind PythonLanguage language) {
-            return PFactory.createBytes(language, self.digest());
+            return PFactory.createBytes(language, self.digest(inliningTarget));
         }
     }
 
@@ -116,7 +117,7 @@ public final class DigestObjectBuiltins extends PythonBuiltins {
         static TruffleString hexdigest(DigestObject self,
                         @Bind Node inliningTarget,
                         @Cached BytesNodes.ByteToHexNode toHexNode) {
-            byte[] digest = self.digest();
+            byte[] digest = self.digest(inliningTarget);
             return toHexNode.execute(inliningTarget, digest, digest.length, (byte) 0, 0);
         }
     }
@@ -136,11 +137,10 @@ public final class DigestObjectBuiltins extends PythonBuiltins {
                         @CachedLibrary("buffer") PythonBufferAccessLibrary bufferLib,
                         @Cached PRaiseNode raiseNode,
                         @Cached PyBufferRelease releaseBuffer) {
-            if (self.wasReset()) {
-                throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.UPDATING_FINALIZED_DIGEST_IS_NOT_SUPPORTED);
-            }
             try {
-                self.update(bufferLib.getInternalOrCopiedByteArray(buffer), bufferLib.getBufferLength(buffer));
+                if (!self.update(inliningTarget, bufferLib.getInternalOrCopiedByteArray(buffer), bufferLib.getBufferLength(buffer))) {
+                    throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.UPDATING_FINALIZED_DIGEST_IS_NOT_SUPPORTED);
+                }
             } finally {
                 releaseBuffer.execute(frame, buffer);
             }

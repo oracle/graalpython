@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -41,15 +41,19 @@
 package com.oracle.graal.python.builtins.modules.hashlib;
 
 import java.security.MessageDigest;
+import java.util.concurrent.locks.ReentrantLock;
 
 import javax.crypto.Mac;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.runtime.GilNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
+import com.oracle.truffle.api.TruffleSafepoint;
+import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
 
 /**
@@ -63,13 +67,18 @@ import com.oracle.truffle.api.object.Shape;
  * for hashing.
  */
 public abstract class DigestObject extends PythonBuiltinObject {
-    private final String name;
+    static final int HASHLIB_GIL_MINSIZE = 2048;
 
-    DigestObject(Object cls, Shape instanceShape, String name) {
+    private final String name;
+    private final int digestLength;
+
+    DigestObject(Object cls, Shape instanceShape, String name, int digestLength) {
         super(cls, instanceShape);
         this.name = name;
+        this.digestLength = digestLength;
     }
 
+    @TruffleBoundary
     public static DigestObject create(PythonBuiltinClassType digestType, Shape instanceShape, String name, Object digest) {
         if (digest instanceof MessageDigest md) {
             return new MessageDigestObject(digestType, instanceShape, name, md);
@@ -178,59 +187,45 @@ public abstract class DigestObject extends PythonBuiltinObject {
         }
     }
 
-    /**
-     * CPython supports updating after retrieving the digest but the JDK does not. We have to
-     * calculate the digest on a clone, but that does not need to be supported. If it is not, then
-     * we calculate the digest normally, but we must prevent any further updates.
-     *
-     * @see #wasReset()
-     * @see #update(byte[], int)
-     */
-    abstract byte[] digest();
+    abstract byte[] digest(Node location);
 
     /**
-     * @return true if the digest has already been calculated and the underlying implementation does
-     *         not support cloning, in which case this object can no longer be
-     *         {@linkplain #update(byte[], int) updated}
+     * Returns false if digest() has already finalized a provider that cannot be cloned.
      */
-    abstract boolean wasReset();
+    abstract boolean update(Node location, byte[] data, int length);
 
-    /**
-     * Must not be called if {@link #wasReset()} returns true.
-     */
-    abstract void update(byte[] data, int length);
+    abstract DigestObject copy(Node location) throws CloneNotSupportedException;
 
-    abstract DigestObject copy() throws CloneNotSupportedException;
-
-    abstract int getDigestLength();
+    final int getDigestLength() {
+        return digestLength;
+    }
 
     final String getAlgorithm() {
         return name;
     }
 
-    /**
-     * Ensures that {@link #update(byte[], int)} is not called after {@link #digest()} if cloning is
-     * not supported. Also caches the digest and ensures that the cache is cleared on update.
-     */
     private abstract static class DigestObjectBase extends DigestObject {
-        private byte[] cachedDigest = null;
+        // Initialized under the GIL on the first large update, as in CPython.
+        private ReentrantLock mutex;
+        private byte[] cachedDigest;
         private boolean wasReset;
 
-        DigestObjectBase(Object cls, Shape instanceShape, String name) {
-            super(cls, instanceShape, name);
+        DigestObjectBase(Object cls, Shape instanceShape, String name, int digestLength) {
+            super(cls, instanceShape, name, digestLength);
         }
 
         @Override
-        final boolean wasReset() {
-            return wasReset;
+        @TruffleBoundary
+        final byte[] digest(Node location) {
+            return withDigestLock(location, false, this::getOrCalculateDigest);
         }
 
-        @Override
-        final byte[] digest() {
+        private byte[] getOrCalculateDigest() {
             if (cachedDigest == null) {
                 try {
                     cachedDigest = calculateDigestOnClone();
                 } catch (CloneNotSupportedException e) {
+                    // Providers that cannot be cloned require us to finalize the original digest.
                     wasReset = true;
                     cachedDigest = calculateDigest();
                 }
@@ -239,12 +234,64 @@ public abstract class DigestObject extends PythonBuiltinObject {
         }
 
         @Override
-        final void update(byte[] data, int length) {
+        @TruffleBoundary
+        final boolean update(Node location, byte[] data, int length) {
+            if (mutex == null) {
+                if (length < HASHLIB_GIL_MINSIZE) {
+                    return updateDigest(data, length);
+                }
+                mutex = new ReentrantLock();
+            }
+            return withDigestLock(location, true, () -> updateDigest(data, length));
+        }
+
+        private boolean updateDigest(byte[] data, int length) {
             if (wasReset) {
-                throw CompilerDirectives.shouldNotReachHere("update() called after digest() on an implementation the does not support clone()");
+                return false;
             }
             cachedDigest = null;
             doUpdate(data, length);
+            return true;
+        }
+
+        @Override
+        @TruffleBoundary
+        final DigestObject copy(Node location) throws CloneNotSupportedException {
+            Object snapshot = withDigestLock(location, false, this::cloneDigest);
+            return PFactory.createDigestObject(PythonLanguage.get(location), getType(), getAlgorithm(), snapshot);
+        }
+
+        @FunctionalInterface
+        private interface DigestOperation<T, E extends Exception> {
+            T execute() throws E;
+        }
+
+        @SuppressWarnings("try")
+        private <T, E extends Exception> T withDigestLock(Node location, boolean releaseGil, DigestOperation<T, E> operation) throws E {
+            ReentrantLock lock = mutex;
+            if (lock == null) {
+                return operation.execute();
+            }
+            if (!releaseGil && lock.tryLock()) {
+                try {
+                    return operation.execute();
+                } finally {
+                    lock.unlock();
+                }
+            }
+            try (var gil = GilNode.uncachedRelease()) {
+                try {
+                    if (!lock.tryLock()) {
+                        TruffleSafepoint.setBlockedThreadInterruptible(location, ReentrantLock::lockInterruptibly, lock);
+                    }
+                    return operation.execute();
+                } finally {
+                    // The wait can throw. If we acquired the lock, release it before reacquiring the GIL.
+                    if (lock.isHeldByCurrentThread()) {
+                        lock.unlock();
+                    }
+                }
+            }
         }
 
         abstract byte[] calculateDigestOnClone() throws CloneNotSupportedException;
@@ -252,44 +299,36 @@ public abstract class DigestObject extends PythonBuiltinObject {
         abstract byte[] calculateDigest();
 
         abstract void doUpdate(byte[] data, int length);
+
+        abstract Object cloneDigest() throws CloneNotSupportedException;
     }
 
     private static final class MessageDigestObject extends DigestObjectBase {
         private final MessageDigest digest;
 
         MessageDigestObject(PythonBuiltinClassType digestType, Shape instanceShape, String name, MessageDigest digest) {
-            super(digestType, instanceShape, name);
+            super(digestType, instanceShape, name, digest.getDigestLength());
             this.digest = digest;
         }
 
         @Override
-        @TruffleBoundary
-        DigestObject copy() throws CloneNotSupportedException {
-            return PFactory.createDigestObject(PythonLanguage.get(null), getType(), getAlgorithm(), digest.clone());
+        Object cloneDigest() throws CloneNotSupportedException {
+            return digest.clone();
         }
 
         @Override
-        @TruffleBoundary
         byte[] calculateDigestOnClone() throws CloneNotSupportedException {
             return ((MessageDigest) digest.clone()).digest();
         }
 
         @Override
-        @TruffleBoundary
         byte[] calculateDigest() {
             return digest.digest();
         }
 
         @Override
-        @TruffleBoundary
         void doUpdate(byte[] data, int length) {
             digest.update(data, 0, length);
-        }
-
-        @Override
-        @TruffleBoundary
-        int getDigestLength() {
-            return digest.getDigestLength();
         }
     }
 
@@ -297,38 +336,28 @@ public abstract class DigestObject extends PythonBuiltinObject {
         private final Mac mac;
 
         MacDigestObject(PythonBuiltinClassType digestType, Shape instanceShape, String name, Mac mac) {
-            super(digestType, instanceShape, name);
+            super(digestType, instanceShape, name, mac.getMacLength());
             this.mac = mac;
         }
 
         @Override
-        @TruffleBoundary
-        DigestObject copy() throws CloneNotSupportedException {
-            return PFactory.createDigestObject(PythonLanguage.get(null), getType(), getAlgorithm(), mac.clone());
+        Object cloneDigest() throws CloneNotSupportedException {
+            return mac.clone();
         }
 
         @Override
-        @TruffleBoundary
         byte[] calculateDigestOnClone() throws CloneNotSupportedException {
             return ((Mac) mac.clone()).doFinal();
         }
 
         @Override
-        @TruffleBoundary
         byte[] calculateDigest() {
             return mac.doFinal();
         }
 
         @Override
-        @TruffleBoundary
         void doUpdate(byte[] data, int length) {
             mac.update(data, 0, length);
-        }
-
-        @Override
-        @TruffleBoundary
-        int getDigestLength() {
-            return mac.getMacLength();
         }
     }
 }

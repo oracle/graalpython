@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -100,7 +100,7 @@ public final class ShakeDigestObjectBuiltins extends PythonBuiltins {
             if (self.getDigestLength() != length) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.ONLY_DEFAULT_DIGEST_LENGTHS);
             }
-            return PFactory.createBytes(language, self.digest());
+            return PFactory.createBytes(language, self.digest(inliningTarget));
         }
     }
 
@@ -121,7 +121,7 @@ public final class ShakeDigestObjectBuiltins extends PythonBuiltins {
             if (self.getDigestLength() != length) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.ONLY_DEFAULT_DIGEST_LENGTHS);
             }
-            byte[] digest = self.digest();
+            byte[] digest = self.digest(inliningTarget);
             return toHexNode.execute(inliningTarget, digest, digest.length, (byte) 0, 0);
         }
     }
