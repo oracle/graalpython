@@ -501,14 +501,6 @@ public class ObjectHashMap extends HashingStorage {
     public abstract static class PopNode extends Node {
         public abstract Object[] execute(Node inliningTarget, ObjectHashMap map);
 
-        @TruffleBoundary
-        public static Object[] doPopWithRestartForTests(ObjectHashMap map) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            return doPopWithRestart(null, map, entryCapacity, getIndexByteSize(entryCapacity), InlinedConditionProfile.getUncached(),
-                            InlinedCountingConditionProfile.getUncached(), InlinedCountingConditionProfile.getUncached(), InlinedBranchProfile.getUncached());
-        }
-
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
         static Object[] doPopWithRestart(Node inliningTarget, ObjectHashMap map,
                         @Bind("map.getEntryCapacity()") int entryCapacity,
@@ -606,15 +598,6 @@ public class ObjectHashMap extends HashingStorage {
         }
 
         public abstract Object execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash);
-
-        @TruffleBoundary
-        public static Object doGetWithRestartForTests(ObjectHashMap map, Object key, long keyHash, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            return doGetWithRestart(null, null, map, key, keyHash, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, uncachedCounting, eqNode);
-        }
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
         static Object doGetWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash,
@@ -738,15 +721,6 @@ public class ObjectHashMap extends HashingStorage {
         }
 
         public abstract ObjectHashMap execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value);
-
-        @TruffleBoundary
-        public static ObjectHashMap doPutWithRestartForTests(ObjectHashMap map, Object key, long keyHash, Object value, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            return doPutWithRestart(null, null, map, key, keyHash, value, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, InlinedBranchProfile.getUncached(), InlinedBranchProfile.getUncached(), eqNode);
-        }
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
         static ObjectHashMap doPutWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value,
@@ -925,15 +899,6 @@ public class ObjectHashMap extends HashingStorage {
         }
 
         public abstract Object execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash);
-
-        @TruffleBoundary
-        public static Object doRemoveWithRestartForTests(ObjectHashMap map, Object key, long keyHash, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            return doRemoveWithRestart(null, null, map, key, keyHash, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, eqNode);
-        }
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
         static Object doRemoveWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash,

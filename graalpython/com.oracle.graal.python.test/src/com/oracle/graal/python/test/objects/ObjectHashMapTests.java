@@ -53,7 +53,12 @@ import java.util.List;
 import java.util.Random;
 import java.util.stream.Collectors;
 
+import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.Value;
+import org.graalvm.polyglot.proxy.ProxyExecutable;
+import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
@@ -67,11 +72,14 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.MapCursor;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PopNode;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.RemoveNode;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.GetNodeGen;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.PopNodeGen;
 import com.oracle.graal.python.lib.PyObjectHashNode;
-import com.oracle.graal.python.lib.PyObjectRichCompareBool;
-import com.oracle.graal.python.lib.RichCmpOp;
+import com.oracle.graal.python.runtime.GilNode;
+import com.oracle.graal.python.runtime.PythonContext;
+import com.oracle.graal.python.test.PythonTests;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.interop.TruffleObject;
 import com.oracle.truffle.api.nodes.Node;
@@ -106,45 +114,84 @@ public class ObjectHashMapTests {
         }
     }
 
-    private static final class EqNodeStub extends PyObjectRichCompareBool {
-        @Override
-        public boolean execute(Frame frame, Node inliningTarget, Object a, Object b, RichCmpOp cmp) {
-            // Sanity check: we do not use any other keys in the tests
-            assert a instanceof Long || a instanceof DictKey;
-            assert b instanceof Long || b instanceof DictKey;
-            // the hashmap should never call __eq__ unless the hashes match
-            assertEquals("keys: " + a + ", " + b, getKeyHash(a), getKeyHash(b));
-            return a.equals(b);
+    private Context context;
+    private GilNode.UncachedAcquire gil;
+
+    @Before
+    public void enterContext() {
+        context = PythonTests.enterContext();
+        gil = GilNode.uncachedAcquire();
+    }
+
+    @After
+    public void closeContext() {
+        try {
+            if (gil != null) {
+                gil.close();
+            }
+        } finally {
+            PythonTests.closeContext();
         }
+    }
+
+    private static Object unwrap(Value value) {
+        return PythonContext.get(null).getEnv().asGuestValue(value);
+    }
+
+    @SuppressWarnings("try")
+    private static void setComparisonCallback(Value key, Runnable callback) {
+        key.putMember("on_compare", (ProxyExecutable) args -> {
+            try (GilNode.UncachedAcquire ignored = GilNode.uncachedAcquire()) {
+                callback.run();
+            }
+            return null;
+        });
+    }
+
+    private Value newComparisonKey() {
+        return context.eval("python", """
+                        class ComparisonKey:
+                            on_compare = None
+                            equal = False
+
+                            def __eq__(self, other):
+                                callback = self.on_compare
+                                if callback is not None:
+                                    self.on_compare = None
+                                    callback()
+                                return self.equal
+
+                        ComparisonKey()
+                        """);
     }
 
     @Test
     public void testRetiredGenerations() {
         ObjectHashMap original = EconomicMapStorage.create(1);
-        original = PutNode.doPutWithRestartForTests(original, 0L, 0, "zero", new EqNodeStub());
-        ObjectHashMap grown = PutNode.doPutWithRestartForTests(original, 1L, 1, "one", new EqNodeStub());
+        original = PutNode.putUncached(original, 0L, 0, "zero");
+        ObjectHashMap grown = PutNode.putUncached(original, 1L, 1, "one");
         Assert.assertNotSame(original, grown);
         assertTrue(grown instanceof EconomicMapStorage);
         assertEquals(1, original.size());
-        assertNull(ObjectHashMap.GetNode.doGetWithRestartForTests(original, 1L, 1, new EqNodeStub()));
+        assertNull(GetNodeGen.getUncached().execute(null, null, original, 1L, 1));
         ObjectHashMap reserved = grown.ensureCapacity(100);
         Assert.assertNotSame(grown, reserved);
         ObjectHashMap cleared = reserved.clear();
         Assert.assertNotSame(reserved, cleared);
         assertEquals(0, cleared.size());
         assertEquals(2, reserved.size());
-        assertEquals("one", ObjectHashMap.GetNode.doGetWithRestartForTests(reserved, 1L, 1, new EqNodeStub()));
+        assertEquals("one", GetNodeGen.getUncached().execute(null, null, reserved, 1L, 1));
     }
 
     @Test
     public void testDeletionDoesNotReuseEntrySlots() {
         ObjectHashMap map = EconomicMapStorage.create(4);
         for (long i = 0; i < 4; i++) {
-            map = PutNode.doPutWithRestartForTests(map, i, i, i, new EqNodeStub());
+            map = PutNode.putUncached(map, i, i, i);
         }
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 0L, 0, new EqNodeStub());
+        RemoveNode.removeUncached(map, 0L, 0);
         assertNull(map.getKey(0));
-        ObjectHashMap replacement = PutNode.doPutWithRestartForTests(map, 4L, 4, 4L, new EqNodeStub());
+        ObjectHashMap replacement = PutNode.putUncached(map, 4L, 4, 4L);
         Assert.assertNotSame(map, replacement);
         assertNull(map.getKey(0));
         assertEquals(1L, map.getKey(1));
@@ -155,18 +202,17 @@ public class ObjectHashMapTests {
     @Test
     public void testPopReusesEntrySlotsWithoutRestoringInsertionBudget() {
         ObjectHashMap map = EconomicMapStorage.create(2);
-        EqNodeStub eq = new EqNodeStub();
-        map = PutNode.doPutWithRestartForTests(map, 0L, 0, "zero", eq);
-        map = PutNode.doPutWithRestartForTests(map, 1L, 1, "one", eq);
-        assertEquals(1L, PopNode.doPopWithRestartForTests(map)[0]);
+        map = PutNode.putUncached(map, 0L, 0, "zero");
+        map = PutNode.putUncached(map, 1L, 1, "one");
+        assertEquals(1L, PopNodeGen.getUncached().execute(null, map)[0]);
 
         // Reusing a dummy bucket still consumes the remaining insertion budget.
-        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 1L, 1, "one again", eq);
+        ObjectHashMap result = PutNode.putUncached(map, 1L, 1, "one again");
         Assert.assertSame(map, result);
         assertEquals(1L, result.getKey(1));
-        assertEquals(1L, PopNode.doPopWithRestartForTests(map)[0]);
+        assertEquals(1L, PopNodeGen.getUncached().execute(null, map)[0]);
 
-        result = PutNode.doPutWithRestartForTests(map, 3L, 3, "three", eq);
+        result = PutNode.putUncached(map, 3L, 3, "three");
         Assert.assertNotSame(map, result);
         assertEquals(3L, result.getKey(1));
     }
@@ -176,17 +222,16 @@ public class ObjectHashMapTests {
         // The probe path for hash zero in a 16-bucket table.
         long[] keys = {0, 1, 6, 15, 12, 13, 2, 11, 8, 9};
         ObjectHashMap map = EconomicMapStorage.create(keys.length);
-        EqNodeStub eq = new EqNodeStub();
         for (long key : keys) {
-            map = PutNode.doPutWithRestartForTests(map, key, key, key, eq);
+            map = PutNode.putUncached(map, key, key, key);
         }
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 1L, 1, eq);
+        RemoveNode.removeUncached(map, 1L, 1);
         for (int i = keys.length - 1; i > 2; i--) {
-            PopNode.doPopWithRestartForTests(map);
+            PopNodeGen.getUncached().execute(null, map);
         }
 
         // One dense hole remains, and the popped entries still contribute sparse dummies.
-        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, 16L, 16, 16L, eq);
+        ObjectHashMap result = PutNode.putUncached(map, 16L, 16, 16L);
         Assert.assertNotSame(map, result);
         assertEquals(0L, result.getKey(0));
         assertEquals(6L, result.getKey(1));
@@ -195,70 +240,52 @@ public class ObjectHashMapTests {
 
     @Test
     public void testPutFindsKeyInsertedDuringComparisonWithEarlierDummy() {
-        DictKey deleted = new DictKey(1);
-        DictKey colliding = new DictKey(1);
-        DictKey key = new DictKey(1);
-        EqNodeStub eq = new EqNodeStub();
+        Object deleted = unwrap(context.eval("python", "object()"));
+        Value collidingKey = newComparisonKey();
+        Object colliding = unwrap(collidingKey);
+        Object key = unwrap(context.eval("python", "object()"));
         ObjectHashMap map = EconomicMapStorage.create(4);
-        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, deleted, 1, "deleted", eq));
-        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, colliding, 1, "colliding", eq));
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, deleted, 1, eq);
+        Assert.assertSame(map, PutNode.putUncached(map, deleted, 1, "deleted"));
+        Assert.assertSame(map, PutNode.putUncached(map, colliding, 1, "colliding"));
+        RemoveNode.removeUncached(map, deleted, 1);
 
-        PyObjectRichCompareBool insertDuringComparison = new PyObjectRichCompareBool() {
-            private boolean inserted;
-
-            @Override
-            public boolean execute(Frame frame, Node inliningTarget, Object a, Object b, RichCmpOp cmp) {
-                if (!inserted) {
-                    inserted = true;
-                    Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "inserted", eq));
-                }
-                return false;
-            }
-        };
-        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "updated", insertDuringComparison));
+        setComparisonCallback(collidingKey, () -> Assert.assertSame(map, PutNode.putUncached(map, key, 1, "inserted")));
+        Assert.assertSame(map, PutNode.putUncached(map, key, 1, "updated"));
+        assertTrue(collidingKey.getMember("on_compare").isNull());
         assertEquals(2, map.size());
-        assertEquals("colliding", ObjectHashMap.GetNode.doGetWithRestartForTests(map, colliding, 1, eq));
-        assertArrayEquals(new Object[]{key, "updated"}, PopNode.doPopWithRestartForTests(map));
+        assertEquals("colliding", GetNodeGen.getUncached().execute(null, null, map, colliding, 1));
+        assertArrayEquals(new Object[]{key, "updated"}, PopNodeGen.getUncached().execute(null, map));
     }
 
     @Test
     public void testInsertDoesNotReopenTrimmedHoles() {
         ObjectHashMap map = EconomicMapStorage.create(9);
-        EqNodeStub eq = new EqNodeStub();
         for (long i = 0; i < 9; i++) {
-            map = PutNode.doPutWithRestartForTests(map, i, i, i, eq);
+            map = PutNode.putUncached(map, i, i, i);
         }
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, 8L, 8, eq);
-        assertEquals(7L, PopNode.doPopWithRestartForTests(map)[0]);
+        RemoveNode.removeUncached(map, 8L, 8);
+        assertEquals(7L, PopNodeGen.getUncached().execute(null, map)[0]);
 
-        Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, 9L, 9, 9L, eq));
+        Assert.assertSame(map, PutNode.putUncached(map, 9L, 9, 9L));
         assertEquals(9L, map.getKey(7));
     }
 
     @Test
     public void testRemoveWithPopAndReinsertDuringComparison() {
-        DictKey key = new DictKey(1);
-        DictKey probe = new DictKey(1);
-        EqNodeStub eq = new EqNodeStub();
-        ObjectHashMap map = PutNode.doPutWithRestartForTests(EconomicMapStorage.create(4), key, 1, "original", eq);
-        PyObjectRichCompareBool popAndReinsert = new PyObjectRichCompareBool() {
-            private boolean reinserted;
+        Value comparisonKey = newComparisonKey();
+        Object key = unwrap(comparisonKey);
+        Object probe = unwrap(context.eval("python", "object()"));
+        ObjectHashMap map = PutNode.putUncached(EconomicMapStorage.create(4), key, 1, "original");
 
-            @Override
-            public boolean execute(Frame frame, Node inliningTarget, Object a, Object b, RichCmpOp cmp) {
-                if (!reinserted) {
-                    reinserted = true;
-                    assertEquals(key, PopNode.doPopWithRestartForTests(map)[0]);
-                    Assert.assertSame(map, PutNode.doPutWithRestartForTests(map, key, 1, "reinserted", eq));
-                }
-                return true;
-            }
-        };
-        assertEquals("reinserted", ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map, probe, 1, popAndReinsert));
-        ObjectHashMap result = PutNode.doPutWithRestartForTests(map, key, 1, "updated", eq);
+        comparisonKey.putMember("equal", true);
+        setComparisonCallback(comparisonKey, () -> {
+            assertEquals(key, PopNodeGen.getUncached().execute(null, map)[0]);
+            Assert.assertSame(map, PutNode.putUncached(map, key, 1, "reinserted"));
+        });
+        assertEquals("reinserted", RemoveNode.removeUncached(map, probe, 1));
+        ObjectHashMap result = PutNode.putUncached(map, key, 1, "updated");
         assertEquals(1, result.size());
-        assertArrayEquals(new Object[]{key, "updated"}, PopNode.doPopWithRestartForTests(result));
+        assertArrayEquals(new Object[]{key, "updated"}, PopNodeGen.getUncached().execute(null, result));
     }
 
     @Test
@@ -308,7 +335,7 @@ public class ObjectHashMapTests {
         }
         remove(map, 1L, getKeyHash(1L));
         while (map.size() > 2) {
-            PopNode.doPopWithRestartForTests(map.storage);
+            PopNodeGen.getUncached().execute(null, map.storage);
         }
 
         HashingStorageIterator forward = HashingStorageGetIterator.executeUncached(map.storage);
@@ -448,7 +475,7 @@ public class ObjectHashMapTests {
         var keys = expected.keySet().stream().toList().reversed().stream().limit(count).toArray(Long[]::new);
         for (int i = 0; i < keys.length; i++) {
             Long key = keys[i];
-            Object[] popped = PopNode.doPopWithRestartForTests(map.storage);
+            Object[] popped = PopNodeGen.getUncached().execute(null, map.storage);
             Assert.assertEquals(Integer.toString(i), key, popped[0]);
             Assert.assertEquals(Integer.toString(i), expected.get(key), popped[1]);
             expected.remove(key);
@@ -590,7 +617,7 @@ public class ObjectHashMapTests {
         EconomicMapStorage storage = EconomicMapStorage.create(map.size());
         MapCursor cursor = map.getEntries();
         while (cursor.advance()) {
-            storage = (EconomicMapStorage) PutNode.doPutWithRestartForTests(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue(), new EqNodeStub());
+            storage = (EconomicMapStorage) PutNode.putUncached(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue());
         }
         return storage;
     }
@@ -604,14 +631,14 @@ public class ObjectHashMapTests {
     }
 
     private static Object get(MapReference map, Object key, long hash) {
-        return ObjectHashMap.GetNode.doGetWithRestartForTests(map.storage, key, hash, new EqNodeStub());
+        return GetNodeGen.getUncached().execute(null, null, map.storage, key, hash);
     }
 
     private static void remove(MapReference map, Object key, long hash) {
-        ObjectHashMap.RemoveNode.doRemoveWithRestartForTests(map.storage, key, hash, new EqNodeStub());
+        RemoveNode.removeUncached(map.storage, key, hash);
     }
 
     private static void put(MapReference map, Object key, long hash, Object value) {
-        map.storage = PutNode.doPutWithRestartForTests(map.storage, key, hash, value, new EqNodeStub());
+        map.storage = PutNode.putUncached(map.storage, key, hash, value);
     }
 }
