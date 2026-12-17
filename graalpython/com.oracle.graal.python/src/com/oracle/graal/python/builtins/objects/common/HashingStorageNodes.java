@@ -1730,12 +1730,42 @@ public class HashingStorageNodes {
         @Override
         public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest);
 
-        @Specialization
+        @Specialization(guards = "isEconomicMapStorage(destStorage)")
+        static PHashingCollection economic2Economic(Frame frame, Node inliningTarget, EconomicMapStorage src, HashingStorageIterator it, PHashingCollection dest,
+                        @Bind("dest.getDictStorage()") HashingStorage destStorage,
+                        @Cached PutNode putNode,
+                        @Cached InlinedBranchProfile updateProfile,
+                        @Cached InlinedBranchProfile retryProfile,
+                        @Exclusive @Cached HashingCollectionNodes.SetItemWithHashNode setItem) {
+            int index = it.index;
+            Object key = src.getKey(index);
+            Object value = it.currentValue;
+            long hash = src.getHash(index);
+            try {
+                ObjectHashMap result = putNode.executeChecked(frame, inliningTarget, (EconomicMapStorage) destStorage, key, hash, value, dest, destStorage);
+                if (result != destStorage) {
+                    updateProfile.enter(inliningTarget);
+                    dest.setDictStorage(result);
+                }
+            } catch (StorageChangedException e) {
+                // Retry with the captured entry because the callback may also have changed the source.
+                retryProfile.enter(inliningTarget);
+                TruffleSafepoint.poll(inliningTarget);
+                setItem.execute(frame, inliningTarget, dest, key, hash, value);
+            }
+            return dest;
+        }
+
+        static boolean isEconomicMapStorage(HashingStorage storage) {
+            return storage instanceof EconomicMapStorage;
+        }
+
+        @Fallback
         static PHashingCollection transfer(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest,
                         @Cached HashingStorageIteratorKey iterKey,
                         @Cached HashingStorageIteratorValue iterValue,
                         @Cached HashingStorageIteratorKeyHash iterHash,
-                        @Cached HashingCollectionNodes.SetItemWithHashNode setItem) {
+                        @Exclusive @Cached HashingCollectionNodes.SetItemWithHashNode setItem) {
             Object key = iterKey.execute(inliningTarget, src, it);
             Object value = iterValue.execute(inliningTarget, src, it);
             long hash = iterHash.execute(frame, inliningTarget, src, it);

@@ -180,6 +180,7 @@ def test_dict_retries_after_equality_replaces_storage():
 
     stored_key.on_eq = grow
     d.update(source)
+    assert key.hash_calls == 1
     assert d[stored_key] == "merged"
     assert d[31] == 31
     assert len(d) == 33
