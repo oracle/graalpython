@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -110,11 +110,9 @@ public abstract class MappingToKeywordsNode extends PNodeWithContext {
                         @Cached PRaiseNode raiseNode,
                         @Cached CastToTruffleStringNode castToTruffleStringNode,
                         @Cached HashingStorageNodes.HashingStorageIteratorKey itKey,
-                        @Cached HashingStorageNodes.HashingStorageIteratorKeyHash itKeyHash,
-                        @Cached HashingStorageNodes.HashingStorageGetItemWithHash getItem) {
+                        @Cached HashingStorageNodes.HashingStorageIteratorValue itValue) {
             Object key = itKey.execute(inliningTarget, storage, it);
-            long hash = itKeyHash.execute(frame, inliningTarget, storage, it);
-            Object value = getItem.execute(null, inliningTarget, storage, key, hash);
+            Object value = itValue.execute(inliningTarget, storage, it);
             try {
                 state.addKeyword(castToTruffleStringNode.execute(inliningTarget, key), value);
             } catch (CannotCastException e) {

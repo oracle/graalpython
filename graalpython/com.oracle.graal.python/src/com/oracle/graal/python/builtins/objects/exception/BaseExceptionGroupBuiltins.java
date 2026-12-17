@@ -139,7 +139,7 @@ public class BaseExceptionGroupBuiltins extends PythonBuiltins {
         Object typeBuiltin = builtins.getAttribute(T_TYPE);
         PTuple bases = PFactory.createTuple(language, new Object[]{PythonBuiltinClassType.PBaseExceptionGroup, PythonBuiltinClassType.Exception});
         EconomicMapStorage dictStorage = EconomicMapStorage.create(1);
-        dictStorage = dictStorage.putUncached(T___MODULE__, T_BUILTINS);
+        dictStorage = dictStorage.putUncachedAssumingStableStorage(T___MODULE__, T_BUILTINS);
         PDict dict = PFactory.createDict(language, dictStorage);
         Object exceptionGroupType = CallNode.executeUncached(typeBuiltin, T_EXCEPTION_GROUP, bases, dict);
         builtins.setAttribute(T_EXCEPTION_GROUP, exceptionGroupType);

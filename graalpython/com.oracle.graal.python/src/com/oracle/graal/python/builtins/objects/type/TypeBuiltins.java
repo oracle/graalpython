@@ -1344,7 +1344,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             for (int i = 0; loopProfile.inject(inliningTarget, i < keys.length); i++) {
                 Object key = keys[i];
                 if (key instanceof TruffleString strKey && (!mayHaveNoValue || getNode.execute(storage.getStore(), strKey, NO_VALUE) != NO_VALUE)) {
-                    map = putNode.put(frame, inliningTarget, map, strKey, PyObjectHashNode.hash(strKey, hashCodeNode), PNone.NONE);
+                    map = putNode.putAssumingStableStorage(frame, inliningTarget, map, strKey, PyObjectHashNode.hash(strKey, hashCodeNode), PNone.NONE);
                 }
             }
             dict.setDictStorage(map);

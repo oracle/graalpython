@@ -1,4 +1,4 @@
-# Copyright (c) 2024, Oracle and/or its affiliates. All rights reserved.
+# Copyright (c) 2024, 2026, Oracle and/or its affiliates. All rights reserved.
 # DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
 #
 # The Universal Permissive License (UPL), Version 1.0
@@ -37,11 +37,39 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-from collections import OrderedDict
-
+import unittest
 import weakref
+from collections import OrderedDict
 
 
 def test_allows_ref():
     o = OrderedDict()
     weakref.ref(o)
+
+
+def test_popitem_uses_stored_hash():
+    class Key:
+        clear_on_hash = False
+
+        def __hash__(self):
+            if self.clear_on_hash:
+                mapping.clear()
+            return 42
+
+    for last in (False, True):
+        key = Key()
+        entries = [(key, 1), ("other", 2)]
+        mapping = OrderedDict(reversed(entries) if last else entries)
+        key.clear_on_hash = True
+
+        assert mapping.popitem(last=last) == (key, 1)
+        assert list(mapping.items()) == [("other", 2)]
+
+
+def test_popitem_missing_dict_entry():
+    mapping = OrderedDict([("key", None)])
+    dict.__delitem__(mapping, "key")
+
+    with unittest.TestCase().assertRaises(KeyError) as raised:
+        mapping.popitem()
+    assert raised.exception.args == ("key",)

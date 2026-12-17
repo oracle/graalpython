@@ -74,10 +74,10 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddKeywords;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
@@ -525,14 +525,14 @@ public final class PartialBuiltins extends PythonBuiltins {
 
         private static void reprKwArgs(VirtualFrame frame, Node inliningTarget, PPartial partial, TruffleStringBuilderUTF32 sb, PyObjectReprAsTruffleStringNode reprNode,
                         PyObjectStrAsTruffleStringNode strNode, HashingStorageGetIterator getHashingStorageIterator, HashingStorageIteratorNext hashingStorageIteratorNext,
-                        HashingStorageIteratorKey hashingStorageIteratorKey, HashingStorageGetItem getItem, AppendStringNode appendStringNode) {
+                        HashingStorageIteratorKey hashingStorageIteratorKey, HashingStorageIteratorValue hashingStorageIteratorValue, AppendStringNode appendStringNode) {
             final PDict kwDict = partial.getKw();
             if (kwDict != null) {
                 HashingStorage storage = kwDict.getDictStorage();
                 HashingStorageIterator it = getHashingStorageIterator.execute(inliningTarget, storage);
                 while (hashingStorageIteratorNext.execute(inliningTarget, storage, it)) {
                     Object key = hashingStorageIteratorKey.execute(inliningTarget, storage, it);
-                    final Object value = getItem.execute(frame, inliningTarget, storage, key);
+                    final Object value = hashingStorageIteratorValue.execute(inliningTarget, storage, it);
                     appendStringNode.execute(sb, T_COMMA_SPACE);
                     appendStringNode.execute(sb, strNode.execute(frame, inliningTarget, key));
                     appendStringNode.execute(sb, T_EQ);
@@ -555,7 +555,7 @@ public final class PartialBuiltins extends PythonBuiltins {
                         @Cached HashingStorageGetIterator getHashingStorageIterator,
                         @Cached HashingStorageIteratorNext hashingStorageIteratorNext,
                         @Cached HashingStorageIteratorKey hashingStorageIteratorKey,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingStorageIteratorValue hashingStorageIteratorValue,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Cached TruffleStringBuilder.ToStringNode toStringNode) {
             // CPython's partial_repr combines PyType_GetModuleName and PyType_GetQualName.
@@ -579,7 +579,7 @@ public final class PartialBuiltins extends PythonBuiltins {
                 reprArgs(frame, inliningTarget, partial, sb, argsReprNode, argsLoopProfile, appendStringNode);
                 reprKwArgs(frame, inliningTarget, partial, sb, kwArgsReprNode, strNode,
                                 getHashingStorageIterator, hashingStorageIteratorNext, hashingStorageIteratorKey,
-                                getItem, appendStringNode);
+                                hashingStorageIteratorValue, appendStringNode);
                 appendStringNode.execute(sb, T_RPAREN);
                 return toStringNode.execute(sb);
             } finally {

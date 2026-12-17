@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -42,8 +42,8 @@ package com.oracle.graal.python.nodes.frame;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectProfile;
@@ -77,9 +77,9 @@ public abstract class ReadFromLocalsNode extends PNodeWithContext implements Acc
     }
 
     @Specialization(guards = "isBuiltinDict(locals)")
-    static Object readFromLocalsDict(Node inliningTarget, PDict locals, TruffleString name,
-                    @Cached HashingStorageNodes.HashingStorageGetItem getItem) {
-        Object result = getItem.execute(inliningTarget, locals.getDictStorage(), name);
+    static Object readFromLocalsDict(VirtualFrame frame, Node inliningTarget, PDict locals, TruffleString name,
+                    @Cached PyDictGetItem getItem) {
+        Object result = getItem.execute(frame, inliningTarget, locals, name);
         if (result == null) {
             return PNone.NO_VALUE;
         } else {

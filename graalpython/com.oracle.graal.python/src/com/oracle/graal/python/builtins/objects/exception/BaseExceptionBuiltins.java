@@ -65,10 +65,9 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -106,7 +105,6 @@ import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.exception.PythonErrorType;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
-import com.oracle.truffle.api.CompilerDirectives.ValueType;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
@@ -526,35 +524,23 @@ public final class BaseExceptionBuiltins extends PythonBuiltins {
     @Builtin(name = J___SETSTATE__, minNumOfPositionalArgs = 2)
     @GenerateNodeFactory
     public abstract static class BaseExceptionSetStateNode extends PythonBinaryBuiltinNode {
-        @ValueType
-        static final class ExcState {
-            private final HashingStorage dictStorage;
-            private final Object exception;
-
-            ExcState(HashingStorage dictStorage, Object exception) {
-                this.dictStorage = dictStorage;
-                this.exception = exception;
-            }
-        }
-
         @ImportStatic(PGuards.class)
         @GenerateInline
         @GenerateCached(false)
-        abstract static class ForEachKW extends HashingStorageForEachCallback<ExcState> {
+        abstract static class ForEachKW extends HashingStorageForEachCallback<Object> {
             @Override
-            public abstract ExcState execute(Frame frame, Node node, HashingStorage storage, HashingStorageIterator it, ExcState state);
+            public abstract Object execute(Frame frame, Node node, HashingStorage storage, HashingStorageIterator it, Object exception);
 
             @Specialization
-            public static ExcState doIt(Frame frame, @SuppressWarnings("unused") Node node, HashingStorage storage, HashingStorageIterator it, ExcState state,
+            public static Object doIt(Frame frame, @SuppressWarnings("unused") Node node, HashingStorage storage, HashingStorageIterator it, Object exception,
                             @Bind Node inliningTarget,
                             @Cached PyObjectSetAttrO setAttr,
                             @Cached HashingStorageIteratorKey itKey,
-                            @Cached HashingStorageIteratorKeyHash itKeyHash,
-                            @Cached HashingStorageGetItemWithHash getItem) {
+                            @Cached HashingStorageIteratorValue itValue) {
                 Object key = itKey.execute(inliningTarget, storage, it);
-                Object value = getItem.execute(frame, inliningTarget, state.dictStorage, key, itKeyHash.execute(frame, inliningTarget, storage, it));
-                setAttr.execute(frame, inliningTarget, state.exception, key, value);
-                return state;
+                Object value = itValue.execute(inliningTarget, storage, it);
+                setAttr.execute(frame, inliningTarget, exception, key, value);
+                return exception;
             }
         }
 
@@ -564,7 +550,7 @@ public final class BaseExceptionBuiltins extends PythonBuiltins {
                         @Cached ForEachKW forEachKW,
                         @Cached HashingStorageForEach forEachNode) {
             final HashingStorage dictStorage = state.getDictStorage();
-            forEachNode.execute(frame, inliningTarget, dictStorage, forEachKW, new ExcState(dictStorage, self));
+            forEachNode.execute(frame, inliningTarget, dictStorage, forEachKW, self);
             return PNone.NONE;
         }
 

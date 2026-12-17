@@ -69,7 +69,7 @@ public abstract class MakeSetStorageNode extends Node {
         for (int i = 0; i < profiledLen; i++) {
             Object key = elements[i];
             long keyHash = hashNode.execute(frame, inliningTarget, key);
-            storage = (EconomicMapStorage) putNode.put(frame, inliningTarget, storage, key, keyHash, PNone.NONE);
+            storage = (EconomicMapStorage) putNode.putAssumingStableStorage(frame, inliningTarget, storage, key, keyHash, PNone.NONE);
         }
         return storage;
     }

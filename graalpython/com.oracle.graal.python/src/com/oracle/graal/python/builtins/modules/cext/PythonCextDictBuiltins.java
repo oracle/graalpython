@@ -87,15 +87,16 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -103,13 +104,10 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.KeywordsStorage;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.DictBuiltins.ClearNode;
 import com.oracle.graal.python.builtins.objects.dict.DictBuiltins.PopNode;
-import com.oracle.graal.python.builtins.objects.dict.DictNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -185,7 +183,7 @@ public final class PythonCextDictBuiltins {
             if (!(dictObj instanceof PDict dict)) {
                 throw PRaiseNode.raiseStatic(null, SystemError, BAD_ARG_TO_INTERNAL_FUNC);
             }
-            Object value = HashingStorageDelItem.executePopUncached(dict.getDictStorage(), key, dict);
+            Object value = DelItemNode.executePopUncached(dict, key);
             if (value == null) {
                 return 0;
             }
@@ -325,12 +323,12 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static Object doPDict(Node inliningTarget, PDict dict, Object key,
                         @Bind PythonContext context,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
             try {
-                Object res = getItem.execute(null, inliningTarget, dict.getDictStorage(), key);
+                Object res = getItem.execute(null, inliningTarget, dict, key);
                 if (res == null) {
                     noResultProfile.enter(inliningTarget);
                     return NATIVE_NULL;
@@ -374,11 +372,11 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static Object doPDict(Node inliningTarget, PDict dict, Object key,
                         @Bind PythonContext context,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
-            Object res = getItem.execute(null, inliningTarget, dict.getDictStorage(), key);
+            Object res = getItem.execute(null, inliningTarget, dict, key);
             if (res == null) {
                 noResultProfile.enter(inliningTarget);
                 return NATIVE_NULL;
@@ -414,13 +412,13 @@ public final class PythonCextDictBuiltins {
         static int getItem(PDict dict, Object key, long resultPtr,
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
             try {
-                Object value = getItem.execute(null, inliningTarget, dict.getDictStorage(), key);
+                Object value = getItem.execute(null, inliningTarget, dict, key);
                 if (value != null) {
                     /*
                      * This is sad, but code out there still likes to assume that anything they get from the dictionary
@@ -453,7 +451,7 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached CharPtrToPythonStrictNode fromCharPointerNode,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
@@ -463,7 +461,7 @@ public final class PythonCextDictBuiltins {
                     throw PRaiseNode.raiseStatic(inliningTarget, SystemError, BAD_ARG_TO_INTERNAL_FUNC);
                 }
                 Object key = fromCharPointerNode.execute(keyPtr);
-                Object value = getItem.execute(null, inliningTarget, dict.getDictStorage(), key);
+                Object value = getItem.execute(null, inliningTarget, dict, key);
                 // See PyDict_GetItemRef
                 if (value != null) {
                     Object promotedValue = ensureNode.execute(context, value, false);
@@ -493,7 +491,7 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached CharPtrToPythonStrictNode fromCharPointerNode,
-                        @Cached HashingStorageDelItem delItemNode,
+                        @Cached DelItemNode delItemNode,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
@@ -502,7 +500,7 @@ public final class PythonCextDictBuiltins {
                     throw PRaiseNode.raiseStatic(inliningTarget, SystemError, BAD_ARG_TO_INTERNAL_FUNC);
                 }
                 Object key = fromCharPointerNode.execute(keyPtr);
-                Object value = delItemNode.executePop(null, inliningTarget, dict.getDictStorage(), key, dict);
+                Object value = delItemNode.executePop(null, inliningTarget, dict, key);
                 if (value == null) {
                     return 0;
                 }
@@ -638,25 +636,15 @@ public final class PythonCextDictBuiltins {
         static int setDefault(PDict dict, Object key, Object defaultValue, long resultPtr,
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
-                        @Cached PyObjectHashNode hashNode,
-                        @Cached HashingStorageGetItemWithHash getItemNode,
-                        @Cached HashingStorageSetItemWithHash setItemNode,
-                        @Cached DictNodes.UpdateDictStorageNode updateStorageNode,
+                        @Cached PyDictSetDefault setDefault,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
             try {
-                HashingStorage storage = dict.getDictStorage();
-                long hash = hashNode.execute(null, inliningTarget, key);
-                Object value = getItemNode.execute(null, inliningTarget, storage, key, hash);
-                if (value != null) {
-                    result = toNativeNode.executeNewRef(inliningTarget, ensureNode.execute(context, value, false));
-                    return 1;
-                }
-                HashingStorage newStorage = setItemNode.execute(null, inliningTarget, storage, key, hash, defaultValue);
-                updateStorageNode.execute(inliningTarget, dict, storage, newStorage);
-                result = toNativeNode.executeNewRef(inliningTarget, ensureNode.execute(context, defaultValue, false));
-                return 0;
+                Object existing = setDefault.executeGetExisting(null, inliningTarget, dict, key, defaultValue);
+                boolean present = existing != null;
+                result = toNativeNode.executeNewRef(inliningTarget, ensureNode.execute(context, present ? existing : defaultValue, false));
+                return present ? 1 : 0;
             } finally {
                 if (resultPtr != NULLPTR) {
                     NativeMemory.writePtr(resultPtr, result);
@@ -734,8 +722,8 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static int contains(PDict dict, Object key,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageGetItem getItem) {
-            return PInt.intValue(getItem.hasKey(null, inliningTarget, dict.getDictStorage(), key));
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+            return PInt.intValue(getItem.hasKey(null, inliningTarget, dict, key));
         }
 
         @Fallback
@@ -822,18 +810,16 @@ public final class PythonCextDictBuiltins {
                         @Cached HashingStorageIteratorKey itBKey,
                         @Cached HashingStorageIteratorValue itBValue,
                         @Cached HashingStorageIteratorKeyHash itBKeyHash,
-                        @Cached HashingStorageGetItemWithHash getAItem,
-                        @Cached HashingStorageSetItemWithHash setAItem,
+                        @Cached GetItemWithHashNode getAItem,
+                        @Cached SetItemWithHashNode setAItem,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile) {
             HashingStorage bStorage = b.getDictStorage();
             HashingStorageIterator bIt = getBIter.execute(inliningTarget, bStorage);
-            HashingStorage aStorage = a.getDictStorage();
             while (loopProfile.profile(inliningTarget, itBNext.execute(inliningTarget, bStorage, bIt))) {
                 Object key = itBKey.execute(inliningTarget, bStorage, bIt);
                 long hash = itBKeyHash.execute(null, inliningTarget, bStorage, bIt);
-                if (getAItem.execute(null, inliningTarget, aStorage, key, hash) != null) {
-                    aStorage = setAItem.execute(null, inliningTarget, aStorage, key, hash, itBValue.execute(inliningTarget, bStorage, bIt));
-                    a.setDictStorage(aStorage);
+                if (getAItem.execute(null, inliningTarget, a, key, hash) != null) {
+                    setAItem.execute(null, inliningTarget, a, key, hash, itBValue.execute(inliningTarget, bStorage, bIt));
                 }
             }
             return 0;
@@ -848,27 +834,25 @@ public final class PythonCextDictBuiltins {
                         @Cached ConstructListNode listNode,
                         @Cached GetItemNode getKeyNode,
                         @Cached com.oracle.graal.python.lib.PyObjectGetItem getValueNode,
-                        @Cached HashingStorageGetItem getItemA,
-                        @Cached HashingStorageSetItem setItemA,
+                        @Cached HashingCollectionNodes.GetItemNode getItemA,
+                        @Cached SetItemNode setItemA,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
                         @Cached InlinedBranchProfile noKeyProfile) {
             Object attr = getKeys.execute(null, inliningTarget, a, T_KEYS);
             PList keys = listNode.execute(null, callNode.execute(null, attr));
 
             SequenceStorage keysStorage = keys.getSequenceStorage();
-            HashingStorage aStorage = a.getDictStorage();
             int size = keysStorage.length();
             loopProfile.profileCounted(inliningTarget, size);
             for (int i = 0; loopProfile.inject(inliningTarget, i < size); i++) {
                 Object key = getKeyNode.execute(keysStorage, i);
-                if (!getItemA.hasKey(null, inliningTarget, aStorage, key)) {
+                if (!getItemA.hasKey(null, inliningTarget, a, key)) {
                     noKeyProfile.enter(inliningTarget);
                     Object value = getValueNode.execute(null, inliningTarget, b, key);
-                    aStorage = setItemA.execute(null, inliningTarget, aStorage, key, value);
+                    setItemA.execute(null, inliningTarget, a, key, value);
                 }
             }
             LoopNode.reportLoopCount(inliningTarget, size);
-            a.setDictStorage(aStorage);
             return 0;
         }
 

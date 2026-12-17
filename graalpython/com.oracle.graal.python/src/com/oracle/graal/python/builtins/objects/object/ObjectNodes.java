@@ -89,8 +89,8 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePython
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -953,7 +953,7 @@ public abstract class ObjectNodes {
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CallSlotDescrSet callSetNode,
                         @Cached(inline = false) LookupAttributeInMRONode.Dynamic getExisting,
-                        @Cached HashingStorageDelItem delHashingStorageItem,
+                        @Cached DelItemNode delHashingStorageItem,
                         @Cached HashingStorageSetItem setHashingStorageItem,
                         @Cached InlinedConditionProfile isDeleteProfile,
                         @Cached InlinedBranchProfile changedStorageProfile,
@@ -969,7 +969,7 @@ public abstract class ObjectNodes {
             }
 
             if (isDeleteProfile.profile(inliningTarget, value == PNone.NO_VALUE)) {
-                boolean found = delHashingStorageItem.execute(frame, inliningTarget, dict.getDictStorage(), key, dict);
+                boolean found = delHashingStorageItem.execute(frame, inliningTarget, dict, key);
                 if (!found) {
                     raiseAttributeError(object, key, raiseAttributeErrorNode, type);
                 }

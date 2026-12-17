@@ -40,8 +40,10 @@
  */
 package com.oracle.graal.python.builtins.modules.functools;
 
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.object.Shape;
 
 public class LruCacheObject extends PythonBuiltinObject {
@@ -55,7 +57,7 @@ public class LruCacheObject extends PythonBuiltinObject {
     LruListElemObject root;
     WrapperType wrapper;
     int typed;
-    final ObjectHashMap.MutableMap cache;
+    final PDict cache;
     int hits;
     Object func;
     int maxsize;
@@ -67,10 +69,10 @@ public class LruCacheObject extends PythonBuiltinObject {
     // Object dict; /* mq: enable when needed */
     // Object weakreflist; /* mq: enable when needed */
 
-    public LruCacheObject(Object cls, Shape instanceShape) {
+    public LruCacheObject(PythonLanguage language, Object cls, Shape instanceShape) {
         super(cls, instanceShape);
         this.root = new LruListElemObject();
-        this.cache = new ObjectHashMap.MutableMap();
+        this.cache = PFactory.createDict(language);
     }
 
     public boolean isInfinite() {

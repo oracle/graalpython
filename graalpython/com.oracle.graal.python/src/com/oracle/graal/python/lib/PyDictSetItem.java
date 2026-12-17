@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,19 +40,15 @@
  */
 package com.oracle.graal.python.lib;
 
-import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
-import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
-import com.oracle.truffle.api.profiles.InlinedCountingConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
 /**
@@ -74,38 +70,10 @@ public abstract class PyDictSetItem extends Node {
 
     public abstract void execute(Frame frame, Node inliningTarget, PDict dict, Object key, Object item);
 
-    // We never need a frame for setting string keys
     @Specialization
-    static void setItemWithStringKey(Node inliningTarget, PDict dict, TruffleString key, Object item,
-                    @Shared("setItem") @Cached(inline = false) HashingStorageSetItem setItem,
-                    @Shared("updateStorage") @Cached InlinedCountingConditionProfile updateStorageProfile) {
-        HashingStorage dictStorage = dict.getDictStorage();
-        HashingStorage updatedStorage = setItem.execute(inliningTarget, dictStorage, key, item);
-        if (updateStorageProfile.profile(inliningTarget, updatedStorage != dictStorage)) {
-            dict.setDictStorage(updatedStorage);
-        }
-    }
-
-    @Specialization(replaces = "setItemWithStringKey")
-    static void setItemCached(VirtualFrame frame, Node inliningTarget, @SuppressWarnings("unused") PDict dict, Object key, Object item,
-                    @Shared("setItem") @Cached(inline = false) HashingStorageSetItem setItem,
-                    @Shared("updateStorage") @Cached InlinedCountingConditionProfile updateStorageProfile) {
-        HashingStorage dictStorage = dict.getDictStorage();
-        HashingStorage updatedStorage = setItem.execute(frame, inliningTarget, dictStorage, key, item);
-        if (updateStorageProfile.profile(inliningTarget, updatedStorage != dictStorage)) {
-            dict.setDictStorage(updatedStorage);
-        }
-    }
-
-    @Specialization(replaces = "setItemCached")
-    static void setItem(Node inliningTarget, PDict dict, Object key, Object item,
-                    @Shared("setItem") @Cached(inline = false) HashingStorageSetItem setItem,
-                    @Shared("updateStorage") @Cached InlinedCountingConditionProfile updateStorageProfile) {
-        HashingStorage dictStorage = dict.getDictStorage();
-        HashingStorage updatedStorage = setItem.execute(null, inliningTarget, dictStorage, key, item);
-        if (updateStorageProfile.profile(inliningTarget, updatedStorage != dictStorage)) {
-            dict.setDictStorage(updatedStorage);
-        }
+    static void setItem(Frame frame, Node inliningTarget, PDict dict, Object key, Object item,
+                    @Cached SetItemNode setItem) {
+        setItem.execute(frame, inliningTarget, dict, key, item);
     }
 
     public static PyDictSetItem getUncached() {

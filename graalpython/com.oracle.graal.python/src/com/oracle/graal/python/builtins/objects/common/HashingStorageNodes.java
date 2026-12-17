@@ -44,16 +44,14 @@ import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.nodes.ErrorMessages.FOREIGN_OBJ_ISNT_REVERSE_ITERABLE;
 
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.NormalizeStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.UpdateStringSubclassKey;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage.EconomicMapSetStringKey;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.CachedHashingStorageGetItemNodeGen;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToCollectionNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToOtherNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddKeywordsNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageCopyNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageDelItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageForEachNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageGetItemNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageGetItemWithHashNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageGetIteratorNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageGetReverseIteratorNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageIteratorKeyHashNodeGen;
@@ -62,9 +60,9 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactor
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageIteratorValueNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageLenNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageSetItemNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageSetItemWithHashNodeGen;
 import com.oracle.graal.python.builtins.objects.common.KeywordsStorage.GetKeywordsStorageItemNode;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection.StorageChangedException;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -73,15 +71,14 @@ import com.oracle.graal.python.lib.PyUnicodeCheckExactNode;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.nodes.attributes.ReadAttributeFromPythonObjectNode;
 import com.oracle.graal.python.nodes.interop.PForeignToPTypeNode;
-import com.oracle.graal.python.nodes.object.IsForeignObjectNode;
 import com.oracle.graal.python.nodes.util.CastBuiltinStringToTruffleStringNode;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.CompilerDirectives.ValueType;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
+import com.oracle.truffle.api.TruffleSafepoint;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
@@ -114,161 +111,37 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     public abstract static class HashingStorageGetItemWithHash extends Node {
 
-        public static Object getItemWithHash(HashingStorage self, Object key, long keyHash) {
-            return HashingStorageGetItemWithHashNodeGen.getUncached().execute(null, null, self, key, keyHash);
-        }
-
-        public abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long keyHash);
+        public abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long keyHash, PHashingCollection owner) throws StorageChangedException;
 
         @Specialization
-        static Object economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, long keyHash,
-                        @Cached ObjectHashMap.GetNode getNode) {
-            return getNode.execute(frame, inliningTarget, self, key, keyHash);
+        static Object economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, long keyHash, PHashingCollection owner,
+                        @Cached ObjectHashMap.GetNode getNode) throws StorageChangedException {
+            return getNode.executeChecked(frame, inliningTarget, self, key, keyHash, owner);
         }
 
         @Specialization
-        static Object dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash,
-                        @Cached DynamicObjectStorage.GetItemNode getNode) {
-            return getNode.execute(frame, inliningTarget, self, key, keyHash);
+        static Object dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, PHashingCollection owner,
+                        @Cached DynamicObjectStorage.GetItemNode getNode) throws StorageChangedException {
+            return getNode.execute(frame, inliningTarget, self, key, keyHash, owner);
         }
 
         @Specialization
         @SuppressWarnings("unused")
-        static Object empty(Frame frame, EmptyStorage self, Object key, long keyHash) {
+        static Object empty(Frame frame, EmptyStorage self, Object key, long keyHash, PHashingCollection owner) {
             return null;
         }
 
         @Specialization
         @InliningCutoff
-        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash,
-                        @Cached GetKeywordsStorageItemNode getNode) {
-            return getNode.execute(frame, inliningTarget, self, key, keyHash);
+        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash, PHashingCollection owner,
+                        @Cached GetKeywordsStorageItemNode getNode) throws StorageChangedException {
+            return getNode.execute(frame, inliningTarget, self, key, keyHash, owner);
         }
 
         @Specialization
-        static Object foreign(Node inliningTarget, ForeignHashingStorage self, Object key, long keyHash,
+        static Object foreign(Node inliningTarget, ForeignHashingStorage self, Object key, long keyHash, @SuppressWarnings("unused") PHashingCollection owner,
                         @Cached ForeignHashingStorage.GetNode getNode) {
             return getNode.execute(inliningTarget, self, key);
-        }
-    }
-
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    public abstract static class HashingStorageGetItemStringKey extends Node {
-        public abstract Object execute(Node inliningTarget, HashingStorage self, TruffleString key);
-
-        @Specialization
-        static Object economicMap(Node inliningTarget, EconomicMapStorage self, TruffleString key,
-                        @Cached TruffleString.HashCodeNode hashCodeNode,
-                        @Cached ObjectHashMap.GetNode getNode) {
-            return getNode.execute(null, inliningTarget, self, key, PyObjectHashNode.hash(key, hashCodeNode));
-        }
-
-        @Specialization
-        static Object dom(Node inliningTarget, DynamicObjectStorage self, TruffleString key,
-                        @Cached ReadAttributeFromPythonObjectNode readKey,
-                        @Cached InlinedConditionProfile noValueProfile) {
-            return DynamicObjectStorage.GetItemNode.string(inliningTarget, self, key, -1, readKey, noValueProfile);
-        }
-
-        @Specialization
-        @SuppressWarnings("unused")
-        static Object empty(EmptyStorage self, TruffleString key) {
-            return null;
-        }
-
-        @Specialization
-        @InliningCutoff
-        static Object keywords(Node inliningTarget, KeywordsStorage self, TruffleString key,
-                        @Cached GetKeywordsStorageItemNode getNode) {
-            return getNode.execute(null, inliningTarget, self, key, -1);
-        }
-
-        @Specialization
-        static Object foreign(Node inliningTarget, ForeignHashingStorage self, TruffleString key,
-                        @Cached ForeignHashingStorage.GetNode getNode) {
-            return getNode.execute(inliningTarget, self, key);
-        }
-    }
-
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    @ImportStatic(PGuards.class)
-    public abstract static class HashingStorageGetItem extends Node {
-        public static boolean hasKeyUncached(HashingStorage storage, Object key) {
-            return HashingStorageGetItemNodeGen.getUncached().execute(null, null, storage, key) != null;
-        }
-
-        public final boolean hasKey(Node inliningTarget, HashingStorage self, TruffleString key) {
-            return execute(null, inliningTarget, self, key) != null;
-        }
-
-        public final boolean hasKey(Frame frame, Node inliningTarget, HashingStorage self, Object key) {
-            return execute(frame, inliningTarget, self, key) != null;
-        }
-
-        public static Object executeUncached(HashingStorage storage, Object key) {
-            return HashingStorageGetItemNodeGen.getUncached().execute(null, null, storage, key);
-        }
-
-        public final Object execute(Node inliningTarget, HashingStorage self, TruffleString key) {
-            // Shortcut for frequent usage with TruffleString. We do not need a frame in such case,
-            // because the string's __hash__ does not need it. Some fast-paths avoid even invoking
-            // __hash__ for string keys
-            return execute(null, inliningTarget, self, key);
-        }
-
-        public abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key);
-
-        @Specialization(guards = "isEconomicMapOrEmpty(self)")
-        static Object economicMap(Frame frame, Node inliningTarget, HashingStorage self, Object key,
-                        @Exclusive @Cached PyObjectHashNode hashNode,
-                        @Cached InlinedConditionProfile isEconomicMapProfile,
-                        @Cached ObjectHashMap.GetNode getNode) {
-            // We must not omit the potentially side-effecting call to __hash__
-            long hash = hashNode.execute(frame, inliningTarget, key);
-            if (isEconomicMapProfile.profile(inliningTarget, self instanceof EconomicMapStorage)) {
-                return getNode.execute(frame, inliningTarget, (EconomicMapStorage) self, key, hash);
-            } else {
-                return null;
-            }
-        }
-
-        @Specialization
-        static Object dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key,
-                        @Cached DynamicObjectStorage.GetItemNode getNode) {
-            return getNode.execute(frame, inliningTarget, self, key, -1);
-        }
-
-        @Specialization
-        @InliningCutoff
-        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key,
-                        @Cached GetKeywordsStorageItemNode getNode) {
-            return getNode.execute(frame, inliningTarget, self, key, -1);
-        }
-
-        @Specialization
-        static Object foreign(Node inliningTarget, ForeignHashingStorage self, Object key,
-                        @Cached ForeignHashingStorage.GetNode getNode) {
-            return getNode.execute(inliningTarget, self, key);
-        }
-    }
-
-    @GenerateInline(false)
-    public abstract static class CachedHashingStorageGetItem extends Node {
-        public abstract Object execute(Frame frame, HashingStorage storage, Object key);
-
-        @Specialization
-        Object doIt(Frame frame, HashingStorage s, Object k,
-                        @Cached HashingStorageGetItem getItem) {
-            return getItem.execute(frame, this, s, k);
-        }
-
-        @NeverDefault
-        public static CachedHashingStorageGetItem create() {
-            return CachedHashingStorageGetItemNodeGen.create();
         }
     }
 
@@ -291,7 +164,7 @@ public class HashingStorageNodes {
             if (k instanceof TruffleString) {
                 Object v = getNode.execute(store, k, PNone.NO_VALUE);
                 if (v != PNone.NO_VALUE) {
-                    result = (EconomicMapStorage) putNode.put(null, inliningTarget, result, k, hashNode.execute(null, inliningTarget, k), v);
+                    result = (EconomicMapStorage) putNode.putAssumingStableStorage(null, inliningTarget, result, k, hashNode.execute(null, inliningTarget, k), v);
                 }
             }
         }
@@ -300,36 +173,40 @@ public class HashingStorageNodes {
     }
 
     @GenerateUncached
-    @GenerateInline(inlineByDefault = true)
+    @GenerateInline
+    @GenerateCached(false)
     @ImportStatic(PGuards.class)
     public abstract static class HashingStorageSetItemWithHash extends Node {
 
-        @NeverDefault
-        public static HashingStorageSetItemWithHash create() {
-            return HashingStorageSetItemWithHashNodeGen.create();
+        /** Insertion into a storage being built or copied before it is installed in its owner. */
+        final HashingStorage executeAssumingStableStorage(Frame frame, Node inliningTarget, HashingStorage self, Object key, long keyHash, Object value) {
+            try {
+                return execute(frame, inliningTarget, self, key, keyHash, value, null);
+            } catch (StorageChangedException e) {
+                // HashingStorageTransferItem passes a private result or a fixed foreign storage.
+                throw CompilerDirectives.shouldNotReachHere(e);
+            }
         }
 
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long keyHash, Object value);
-
-        public final HashingStorage executeCached(Frame frame, HashingStorage self, Object key, long keyHash, Object value) {
-            return execute(frame, this, self, key, keyHash, value);
-        }
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long keyHash, Object value, PHashingCollection owner)
+                        throws StorageChangedException;
 
         @Specialization
-        static HashingStorage economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, long keyHash, Object value,
-                        @Exclusive @Cached PutNode putNode) {
-            return putNode.execute(frame, inliningTarget, self, key, keyHash, value);
+        static HashingStorage economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, long keyHash, Object value, PHashingCollection owner,
+                        @Exclusive @Cached PutNode putNode) throws StorageChangedException {
+            return putNode.executeChecked(frame, inliningTarget, self, key, keyHash, value, owner, self);
         }
 
         @Specialization
         static HashingStorage empty(Frame frame, Node inliningTarget, @SuppressWarnings("unused") EmptyStorage self, Object key, long keyHash, Object value,
+                        @SuppressWarnings("unused") PHashingCollection owner,
                         @Exclusive @Cached PutNode putNode) {
             EconomicMapStorage result = EconomicMapStorage.create(1);
-            return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
+            return putNode.executeAssumingStableStorage(frame, inliningTarget, result, key, keyHash, value);
         }
 
         @Specialization(guards = "!self.shouldTransitionOnPut()")
-        static HashingStorage domStringKey(Node inliningTarget, DynamicObjectStorage self, TruffleString key, long keyHash, Object value,
+        static HashingStorage domStringKey(Node inliningTarget, DynamicObjectStorage self, TruffleString key, long keyHash, Object value, @SuppressWarnings("unused") PHashingCollection owner,
                         @Cached DynamicObject.PutNode putNode,
                         @Cached InlinedBranchProfile invalidateLengthProfile,
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
@@ -339,32 +216,32 @@ public class HashingStorageNodes {
 
         @Specialization(replaces = "domStringKey")
         @InliningCutoff
-        static HashingStorage dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value,
+        static HashingStorage dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value, PHashingCollection owner,
                         @Cached InlinedConditionProfile shouldTransitionProfile,
                         @Exclusive @Cached PyUnicodeCheckExactNode isBuiltinString,
-                        @Cached DOMStorageSetItemWithHash domNode) {
+                        @Cached DOMStorageSetItemWithHash domNode) throws StorageChangedException {
             boolean transition = true;
             if (shouldTransitionProfile.profile(inliningTarget, !self.shouldTransitionOnPut())) {
                 if (isBuiltinString.execute(inliningTarget, key)) {
                     transition = false;
                 }
             }
-            return domNode.execute(frame, inliningTarget, self, key, keyHash, value, transition);
+            return domNode.execute(frame, inliningTarget, self, key, keyHash, value, transition, owner);
         }
 
         @Specialization
         @InliningCutoff
-        static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash, Object value,
+        static HashingStorage keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long keyHash, Object value, PHashingCollection owner,
                         @Exclusive @Cached PutNode putNode,
-                        @Cached EconomicMapSetStringKey specializedPutNode) {
+                        @Cached EconomicMapSetStringKey specializedPutNode) throws StorageChangedException {
             // TODO: do we want to try DynamicObjectStorage if the key is a string?
             EconomicMapStorage result = EconomicMapStorage.create(self.length());
             result = (EconomicMapStorage) self.addAllTo(inliningTarget, result, specializedPutNode);
-            return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
+            return putNode.executeChecked(frame, inliningTarget, result, key, keyHash, value, owner, self);
         }
 
         @Specialization
-        static HashingStorage foreign(Node inliningTarget, ForeignHashingStorage self, Object key, long keyHash, Object value,
+        static HashingStorage foreign(Node inliningTarget, ForeignHashingStorage self, Object key, long keyHash, Object value, @SuppressWarnings("unused") PHashingCollection owner,
                         @Cached ForeignHashingStorage.PutNode putNode) {
             putNode.execute(inliningTarget, self, key, value);
             return self;
@@ -376,10 +253,11 @@ public class HashingStorageNodes {
         @ImportStatic(PGuards.class)
         abstract static class DOMStorageSetItemWithHash extends Node {
             public abstract HashingStorage execute(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value,
-                            boolean transition);
+                            boolean transition, PHashingCollection owner) throws StorageChangedException;
 
             @Specialization(guards = {"!transition", "isBuiltinString.execute(inliningTarget, key)"}, limit = "1")
             static HashingStorage domStringKey(Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value, boolean transition,
+                            @SuppressWarnings("unused") PHashingCollection owner,
                             @SuppressWarnings("unused") @Cached PyUnicodeCheckExactNode isBuiltinString,
                             @Cached CastBuiltinStringToTruffleStringNode castStr,
                             @Cached DynamicObject.PutNode putNode,
@@ -390,20 +268,102 @@ public class HashingStorageNodes {
             }
 
             @Fallback
-            static HashingStorage domTransition(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value, boolean transition,
+            static HashingStorage domTransition(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, Object value, boolean transition, PHashingCollection owner,
                             @Cached UpdateStringSubclassKey updateStringSubclassKey,
                             @Cached PyObjectHashNode hashNode,
                             @Cached ObjectHashMap.PutNode putUnsafeNode,
                             @Cached PutNode putNode,
                             @Shared("setShapeFlags") @Cached DynamicObject.SetShapeFlagsNode setShapeFlags,
                             @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
-                            @Cached DynamicObject.GetNode getNode) {
+                            @Cached DynamicObject.GetNode getNode) throws StorageChangedException {
                 if (updateStringSubclassKey.execute(inliningTarget, self, key, value)) {
                     return self;
                 }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
-                return putNode.execute(frame, inliningTarget, result, key, keyHash, value);
+                if (owner == null) {
+                    return putNode.executeAssumingStableStorage(frame, inliningTarget, result, key, keyHash, value);
+                }
+                // Compare against the same entries that a reentrant update will modify.
+                owner.setDictStorage(result);
+                return putNode.executeChecked(frame, inliningTarget, result, key, keyHash, value, owner, result);
             }
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class HashingStorageSetDefault extends Node {
+        /**
+         * Returns the existing value, or inserts the default and returns {@code null}.
+         */
+        public abstract Object execute(Frame frame, Node inliningTarget, HashingStorage storage, Object key, long hash, Object value, PHashingCollection owner)
+                        throws StorageChangedException;
+
+        @Specialization
+        static Object economicMap(Frame frame, Node inliningTarget, EconomicMapStorage storage, Object key, long hash, Object value, PHashingCollection owner,
+                        @Exclusive @Cached PutNode putNode) throws StorageChangedException {
+            return putNode.putIfAbsent(frame, inliningTarget, storage, key, hash, value, owner);
+        }
+
+        @Specialization
+        static Object empty(Frame frame, Node inliningTarget, @SuppressWarnings("unused") EmptyStorage storage, Object key, long hash, Object value, PHashingCollection owner,
+                        @Exclusive @Cached PutNode putNode) {
+            owner.setDictStorage((EconomicMapStorage) putNode.executeAssumingStableStorage(frame, inliningTarget, EconomicMapStorage.create(1), key, hash, value));
+            return null;
+        }
+
+        @Specialization
+        @InliningCutoff
+        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage storage, Object key, long hash, Object value, PHashingCollection owner,
+                        @Cached GetKeywordsStorageItemNode getItem,
+                        @Cached EconomicMapSetStringKey addKeyword,
+                        @Exclusive @Cached InlinedBranchProfile missing) throws StorageChangedException {
+            Object existing = getItem.execute(frame, inliningTarget, storage, key, hash, owner);
+            if (existing == null) {
+                missing.enter(inliningTarget);
+                EconomicMapStorage map = EconomicMapStorage.create(storage.length());
+                map = (EconomicMapStorage) storage.addAllTo(inliningTarget, map, addKeyword);
+                owner.setDictStorage(map.putKnownAbsent(key, hash, value));
+            }
+            return existing;
+        }
+
+        @Specialization
+        @InliningCutoff
+        static Object dynamic(Frame frame, Node inliningTarget, DynamicObjectStorage storage, Object key, long hash, Object value, PHashingCollection owner,
+                        @Cached NormalizeStringKeyNode normalizeKey,
+                        @Cached PyUnicodeCheckExactNode isExactString,
+                        @Cached PyObjectHashNode hashNode,
+                        @Cached DynamicObject.GetNode getNode,
+                        @Cached DynamicObject.PutNode setNode,
+                        @Cached DynamicObject.SetShapeFlagsNode setShapeFlags,
+                        @Cached DynamicObject.GetKeyArrayNode getKeyArrayNode,
+                        @Exclusive @Cached InlinedBranchProfile invalidateLength,
+                        @Exclusive @Cached InlinedBranchProfile transition,
+                        @Exclusive @Cached PutNode putNode) throws StorageChangedException {
+            Object normalized = key instanceof TruffleString ? key : normalizeKey.execute(inliningTarget, key);
+            if (normalized instanceof TruffleString string && (key == string || hash == hashNode.execute(frame, inliningTarget, string))) {
+                Object existing = getNode.execute(storage.store, string, PNone.NO_VALUE);
+                if (existing != PNone.NO_VALUE) {
+                    return existing;
+                }
+                if (!storage.shouldTransitionOnPut() && isExactString.execute(inliningTarget, key)) {
+                    storage.setStringKey(inliningTarget, string, value, setNode, invalidateLength, setShapeFlags);
+                    return null;
+                }
+            }
+
+            transition.enter(inliningTarget);
+            EconomicMapStorage map = dynamicObjectStorageToEconomicMap(inliningTarget, storage, setShapeFlags, getKeyArrayNode, getNode, hashNode, putNode);
+            if (normalized == null) {
+                // Equality can mutate the dictionary. Publish the map so callbacks operate on the
+                // same storage we probe.
+                owner.setDictStorage(map);
+                return putNode.putIfAbsent(frame, inliningTarget, map, key, hash, value, owner);
+            }
+            owner.setDictStorage((EconomicMapStorage) map.putKnownAbsent(key, hash, value));
+            return null;
         }
     }
 
@@ -443,7 +403,7 @@ public class HashingStorageNodes {
         static HashingStorage economicMap(Frame frame, Node inliningTarget, EconomicMapStorage self, Object key, Object value,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Exclusive @Cached PutNode putNode) {
-            return putNode.execute(frame, inliningTarget, self, key, hashNode.execute(frame, inliningTarget, key), value);
+            return putNode.executeAssumingStableStorage(frame, inliningTarget, self, key, hashNode.execute(frame, inliningTarget, key), value);
         }
 
         @Specialization
@@ -538,7 +498,7 @@ public class HashingStorageNodes {
                     return self;
                 }
                 EconomicMapStorage result = dynamicObjectStorageToEconomicMap(inliningTarget, self, setShapeFlags, getKeyArrayNode, getNode, hashNode, putUnsafeNode);
-                return putNode.execute(frame, inliningTarget, result, key, hashNode.execute(frame, inliningTarget, key), value);
+                return putNode.executeAssumingStableStorage(frame, inliningTarget, result, key, hashNode.execute(frame, inliningTarget, key), value);
             }
         }
     }
@@ -546,56 +506,22 @@ public class HashingStorageNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    @ImportStatic({PGuards.class})
-    public abstract static class HashingStorageDelItem extends Node {
-        public static boolean executeUncached(HashingStorage self, Object key, Object toUpdate) {
-            return (boolean) HashingStorageDelItemNodeGen.getUncached().executeWithAsserts(null, null, self, key, false, toUpdate);
-        }
-
-        public static Object executePopUncached(HashingStorage self, Object key, Object toUpdate) {
-            return HashingStorageDelItemNodeGen.getUncached().executeWithAsserts(null, null, self, key, true, toUpdate);
-        }
-
-        public final boolean execute(Node inliningTarget, HashingStorage self, TruffleString key, Object toUpdate) {
-            // Shortcut for frequent usage with TruffleString. We do not need a frame in such case,
-            // because the string's __hash__ does not need it. Some fast-paths avoid even invoking
-            // __hash__ for string keys
-            return (boolean) executeWithAsserts(null, inliningTarget, self, key, false, toUpdate);
-        }
-
-        public final boolean execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, Object toUpdate) {
-            return (boolean) executeWithAsserts(frame, inliningTarget, self, key, false, toUpdate);
-        }
-
-        public final Object executePop(Frame frame, Node inliningTarget, HashingStorage self, Object key, Object toUpdate) {
-            return executeWithAsserts(frame, inliningTarget, self, key, true, toUpdate);
-        }
-
-        final Object executeWithAsserts(Frame frame, Node inliningTarget, HashingStorage self, Object key, boolean needsValue, Object toUpdate) {
-            assert toUpdate instanceof PHashingCollection || (IsForeignObjectNode.executeUncached(toUpdate) && InteropLibrary.getUncached().hasHashEntries(toUpdate)) : toUpdate;
-            CompilerAsserts.partialEvaluationConstant(needsValue);
-            Object result = executeImpl(frame, inliningTarget, self, key, needsValue, toUpdate);
-            assert needsValue || result instanceof Boolean;
-            return result;
-        }
-
+    @ImportStatic(PGuards.class)
+    abstract static class RemoveItemNode extends Node {
         /*
          * When needsValue is true, this node either returns the value which was associated with key
          * if found, and null otherwise. When needsValue is false, it returns true if it found and
          * removed the key and false otherwise.
          */
-        abstract Object executeImpl(Frame frame, Node inliningTarget, HashingStorage self, Object key, boolean needsValue, Object toUpdate);
+        abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate) throws StorageChangedException;
 
         @Specialization(guards = "isEconomicMapOrEmpty(self)")
-        static Object economicMap(Frame frame, Node inliningTarget, HashingStorage self, Object key, boolean needsValue, @SuppressWarnings("unused") Object toUpdate,
+        static Object economicMap(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate,
                         @Exclusive @Cached InlinedBranchProfile isEconomicMapProfile,
-                        @Exclusive @Cached PyObjectHashNode hashNode,
-                        @Exclusive @Cached ObjectHashMap.RemoveNode removeNode) {
-            // We must not omit the potentially side-effecting call to __hash__
-            long hash = hashNode.execute(frame, inliningTarget, key);
+                        @Exclusive @Cached ObjectHashMap.RemoveNode removeNode) throws StorageChangedException {
             if (self instanceof EconomicMapStorage economicMap) {
                 isEconomicMapProfile.enter(inliningTarget);
-                Object result = removeNode.execute(frame, inliningTarget, economicMap, key, hash);
+                Object result = removeNode.executeChecked(frame, inliningTarget, economicMap, key, hash, toUpdate);
                 return needsValue ? result : result != null;
             }
             return needsValue ? null : false;
@@ -603,7 +529,7 @@ public class HashingStorageNodes {
 
         @Specialization
         @InliningCutoff
-        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, boolean needsValue, @SuppressWarnings("unused") PHashingCollection toUpdate,
+        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, long hash, boolean needsValue, PHashingCollection toUpdate,
                         @Cached DynamicObjectStorage.NormalizeStringKeyNode normalizeStringKeyNode,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Cached PyObjectRichCompareBool eqNode,
@@ -611,7 +537,7 @@ public class HashingStorageNodes {
                         @Cached DynamicObject.GetNode getNode,
                         @Cached DynamicObject.PutNode putNode,
                         @Exclusive @Cached InlinedBranchProfile invalidateLengthProfile,
-                        @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) {
+                        @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) throws StorageChangedException {
             Object match = keyObj instanceof TruffleString ? keyObj : normalizeStringKeyNode.execute(inliningTarget, keyObj);
             if (match == PNone.NO_VALUE) {
                 return needsValue ? null : false;
@@ -620,15 +546,17 @@ public class HashingStorageNodes {
             if (match instanceof TruffleString string) {
                 key = string;
             } else {
-                long hash = hashNode.execute(frame, inliningTarget, keyObj);
                 DynamicObject store = self.store;
                 key = null;
                 for (Object currentKey : getKeyArrayNode.execute(store)) {
                     if (currentKey instanceof TruffleString currentString && hashNode.execute(frame, inliningTarget, currentString) == hash &&
-                                    getNode.execute(store, currentString, PNone.NO_VALUE) != PNone.NO_VALUE &&
-                                    eqNode.executeEq(frame, inliningTarget, keyObj, currentString)) {
-                        key = currentString;
-                        break;
+                                    getNode.execute(store, currentString, PNone.NO_VALUE) != PNone.NO_VALUE) {
+                        boolean equal = eqNode.executeEq(frame, inliningTarget, keyObj, currentString);
+                        toUpdate.checkStorage(self);
+                        if (equal) {
+                            key = currentString;
+                            break;
+                        }
                     }
                 }
                 if (key == null) {
@@ -645,27 +573,14 @@ public class HashingStorageNodes {
 
         @Specialization
         @InliningCutoff
-        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, boolean needsValue, PHashingCollection toUpdate,
-                        @Exclusive @Cached PyObjectHashNode hashNode,
+        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate,
                         @Exclusive @Cached ObjectHashMap.RemoveNode removeNode,
-                        @Cached EconomicMapSetStringKey specializedPutNode) {
+                        @Cached EconomicMapSetStringKey specializedPutNode) throws StorageChangedException {
             EconomicMapStorage newStorage = EconomicMapStorage.create(self.length());
             newStorage = (EconomicMapStorage) self.addAllTo(inliningTarget, newStorage, specializedPutNode);
             toUpdate.setDictStorage(newStorage);
-            Object result = removeNode.execute(frame, inliningTarget, newStorage, key, hashNode.execute(frame, inliningTarget, key));
+            Object result = removeNode.executeChecked(frame, inliningTarget, newStorage, key, hash, toUpdate);
             return needsValue ? result : result != null;
-        }
-
-        @Specialization(guards = "!needsValue")
-        static boolean foreignRemove(Node inliningTarget, ForeignHashingStorage self, Object key, boolean needsValue, Object toUpdate,
-                        @Cached ForeignHashingStorage.RemoveNode removeNode) {
-            return removeNode.execute(inliningTarget, self, key);
-        }
-
-        @Specialization(guards = "needsValue")
-        static Object foreignPop(Node inliningTarget, ForeignHashingStorage self, Object key, boolean needsValue, Object toUpdate,
-                        @Cached ForeignHashingStorage.PopNode popNode) {
-            return popNode.execute(inliningTarget, self, key);
         }
     }
 
@@ -1305,7 +1220,7 @@ public class HashingStorageNodes {
         // Other storages should not have any side effects, it's OK if they call __eq__
         @Fallback
         static Object[] others(Node inliningTarget, HashingStorage storage, Object toUpdate,
-                        @Cached HashingStorageDelItem delItem,
+                        @Cached DelItemNode delItem,
                         @Cached HashingStorageGetReverseIterator getReverseIterator,
                         @Cached HashingStorageIteratorNext iterNext,
                         @Cached HashingStorageIteratorKey iterKey,
@@ -1314,7 +1229,7 @@ public class HashingStorageNodes {
             if (iterNext.execute(inliningTarget, storage, it)) {
                 Object key = iterKey.execute(inliningTarget, storage, it);
                 var result = new Object[]{key, iterValue.execute(inliningTarget, storage, it)};
-                delItem.execute(null, inliningTarget, storage, key, toUpdate);
+                delItem.execute(null, inliningTarget, toUpdate, key);
                 return result;
             }
             return null;
@@ -1326,11 +1241,19 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageEq extends Node {
-        public abstract boolean execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+        public final boolean execute(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b) {
+            return execute(frame, inliningTarget, a.getDictStorage(), a, b.getDictStorage(), b);
+        }
+
+        /** The owner is null for a foreign storage. */
+        public abstract boolean execute(Frame frame, Node inliningTarget, HashingStorage aStorage, PHashingCollection aOwner,
+                        HashingStorage bStorage, PHashingCollection bOwner);
 
         @Specialization
-        static boolean doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
-                        @Cached HashingStorageGetItemWithHash getBNode,
+        static boolean doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, PHashingCollection aOwner,
+                        HashingStorage bStorage, PHashingCollection bOwner,
+                        @Cached ForeignHashingStorage.GetNode getForeignBNode,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getOwnedBNode,
                         @Cached HashingStorageLen lenANode,
                         @Cached HashingStorageLen lenBNode,
                         @Cached HashingStorageGetIterator getAIter,
@@ -1340,22 +1263,38 @@ public class HashingStorageNodes {
                         @Cached HashingStorageIteratorKeyHash aIterHash,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached InlinedLoopConditionProfile loopProfile,
-                        @Cached InlinedLoopConditionProfile earlyExitProfile) {
+                        @Cached InlinedLoopConditionProfile earlyExitProfile,
+                        @Cached InlinedConditionProfile aHasOwnerProfile,
+                        @Cached InlinedConditionProfile bHasOwnerProfile,
+                        @Cached InlinedBranchProfile storageChanged) {
             if (lenANode.execute(inliningTarget, aStorage) != lenBNode.execute(inliningTarget, bStorage)) {
                 return false;
             }
+            boolean aHasOwner = aHasOwnerProfile.profile(inliningTarget, aOwner != null);
+            boolean bHasOwner = bHasOwnerProfile.profile(inliningTarget, bOwner != null);
             int loopCount = 0;
             try {
                 HashingStorageIterator aIter = getAIter.execute(inliningTarget, aStorage);
-                while (loopProfile.profile(inliningTarget, aIterNext.execute(inliningTarget, aStorage, aIter))) {
+                while (true) {
+                    if (aHasOwner) {
+                        HashingStorage current = aOwner.getDictStorage();
+                        if (current != aStorage) {
+                            storageChanged.enter(inliningTarget);
+                            aIter.checkStorageTransition(aStorage, current);
+                            aStorage = current;
+                        }
+                    }
+                    if (!loopProfile.profile(inliningTarget, aIterNext.execute(inliningTarget, aStorage, aIter))) {
+                        break;
+                    }
                     if (CompilerDirectives.hasNextTier() && loopCount < Integer.MAX_VALUE) {
                         loopCount++;
                     }
 
                     Object aKey = aIterKey.execute(inliningTarget, aStorage, aIter);
                     long aHash = aIterHash.execute(frame, inliningTarget, aStorage, aIter);
-                    Object bValue = getBNode.execute(frame, inliningTarget, bStorage, aKey, aHash);
                     Object aValue = aIterValue.execute(inliningTarget, aStorage, aIter);
+                    Object bValue = bHasOwner ? getOwnedBNode.execute(frame, inliningTarget, bOwner, aKey, aHash) : getForeignBNode.execute(inliningTarget, (ForeignHashingStorage) bStorage, aKey);
                     if (earlyExitProfile.profile(inliningTarget, !(bValue == null || !eqNode.executeEq(frame, inliningTarget, bValue, aValue)))) {
                         // if->continue such that the "true" count of the profile represents the
                         // loop iterations and the "false" count the early exit
@@ -1435,7 +1374,7 @@ public class HashingStorageNodes {
     }
 
     @ValueType
-    public record ResultAndOther(ObjectHashMap result, HashingStorage other) {
+    public record ResultAndOther(ObjectHashMap result, PHashingCollection other) {
     }
 
     @GenerateUncached
@@ -1456,11 +1395,62 @@ public class HashingStorageNodes {
                         @Cached HashingStorageIteratorKeyHash iterHash) {
             Object key = iterKey.execute(inliningTarget, storage, it);
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
-            Object removedValue = removeResultNode.execute(frame, inliningTarget, acc, key, hash);
+            Object removedValue = removeResultNode.executeAssumingStableStorage(frame, inliningTarget, acc, key, hash);
             if (removedValue == null) {
-                acc = (EconomicMapStorage) putResultNode.put(frame, inliningTarget, acc, key, hash, iterValue.execute(inliningTarget, storage, it));
+                acc = (EconomicMapStorage) putResultNode.putAssumingStableStorage(frame, inliningTarget, acc, key, hash, iterValue.execute(inliningTarget, storage, it));
             }
             return acc;
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class XorIntoCollectionCallback extends HashingStorageForEachCallback<PHashingCollection> {
+        @Override
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest);
+
+        @Specialization
+        static PHashingCollection toggle(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest,
+                        @Cached HashingStorageIteratorKey iterKey,
+                        @Cached HashingStorageIteratorKeyHash iterHash,
+                        @Cached HashingStorageIteratorValue iterValue,
+                        @Cached RemoveItemNode removeItem,
+                        @Cached HashingStorageSetItemWithHash setItem,
+                        @Cached InlinedBranchProfile retryProfile) {
+            Object key = iterKey.execute(inliningTarget, src, it);
+            Object value = iterValue.execute(inliningTarget, src, it);
+            long hash = iterHash.execute(frame, inliningTarget, src, it);
+            while (true) {
+                try {
+                    if (!(boolean) removeItem.execute(frame, inliningTarget, dest.getDictStorage(), key, hash, false, dest)) {
+                        HashingStorage storage = dest.getDictStorage();
+                        dest.setDictStorage(setItem.execute(frame, inliningTarget, storage, key, hash, value, dest));
+                    }
+                    return dest;
+                } catch (StorageChangedException e) {
+                    retryProfile.enter(inliningTarget);
+                    TruffleSafepoint.poll(inliningTarget);
+                }
+            }
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class HashingStorageXorIntoCollection extends Node {
+        public abstract void execute(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source);
+
+        @Specialization
+        static void doIt(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source,
+                        @Cached HashingStorageForEach forEach,
+                        @Cached XorIntoCollectionCallback callback) {
+            if (dest.getDictStorage() == source) {
+                dest.setDictStorage(EmptyStorage.INSTANCE);
+            } else {
+                forEach.execute(frame, inliningTarget, source, callback, dest);
+            }
         }
     }
 
@@ -1508,6 +1498,26 @@ public class HashingStorageNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
+    public abstract static class HashingStorageRemoveFromCollection extends HashingStorageForEachCallback<PHashingCollection> {
+        @Override
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage source, HashingStorageIterator it, PHashingCollection dest);
+
+        @Specialization
+        static PHashingCollection remove(Frame frame, Node inliningTarget, HashingStorage source, HashingStorageIterator it, PHashingCollection dest,
+                        @Cached HashingStorageIteratorKey iterKey,
+                        @Cached HashingStorageIteratorKeyHash iterHash,
+                        @Cached RemoveItemNode removeItem,
+                        @Cached InlinedBranchProfile retryProfile) {
+            Object key = iterKey.execute(inliningTarget, source, it);
+            long hash = iterHash.execute(frame, inliningTarget, source, it);
+            DelItemNode.removeFromCollection(frame, inliningTarget, key, hash, false, dest, removeItem, retryProfile);
+            return dest;
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageDiffCallback extends HashingStorageForEachCallback<ResultAndOther> {
 
@@ -1517,15 +1527,16 @@ public class HashingStorageNodes {
         @Specialization
         static ResultAndOther doGeneric(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, ResultAndOther acc,
                         @Cached PutNode putResultNode,
-                        @Cached HashingStorageGetItemWithHash getFromOther,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getFromOther,
                         @Cached HashingStorageIteratorKey iterKey,
                         @Cached HashingStorageIteratorKeyHash iterHash,
                         @Cached HashingStorageIteratorValue iterValue) {
             Object key = iterKey.execute(inliningTarget, storage, it);
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
+            Object value = iterValue.execute(inliningTarget, storage, it);
             Object otherValue = getFromOther.execute(frame, inliningTarget, acc.other(), key, hash);
             if (otherValue == null) {
-                ObjectHashMap result = putResultNode.put(frame, inliningTarget, acc.result(), key, hash, iterValue.execute(inliningTarget, storage, it));
+                ObjectHashMap result = putResultNode.putAssumingStableStorage(frame, inliningTarget, acc.result(), key, hash, value);
                 return result == acc.result() ? acc : new ResultAndOther(result, acc.other());
             }
             return acc;
@@ -1540,15 +1551,15 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageDiff extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b);
 
         @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b,
                         @Cached HashingStorageForEach forEachA,
                         @Cached HashingStorageDiffCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
-            ResultAndOther acc = new ResultAndOther(result, bStorage);
-            return forEachA.execute(frame, inliningTarget, aStorage, callback, acc).result();
+            ResultAndOther acc = new ResultAndOther(result, b);
+            return forEachA.execute(frame, inliningTarget, a, callback, acc).result();
         }
     }
 
@@ -1559,23 +1570,23 @@ public class HashingStorageNodes {
     @GenerateInline
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
-    public abstract static class HashingStorageCompareKeysCallback extends HashingStorageForEachCallback<HashingStorage> {
+    public abstract static class HashingStorageCompareKeysCallback extends HashingStorageForEachCallback<PHashingCollection> {
 
         @Override
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, HashingStorage bStorage);
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, PHashingCollection b);
 
         @Specialization
-        static HashingStorage doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, HashingStorage bStorage,
-                        @Cached HashingStorageGetItemWithHash getFromOther,
+        static PHashingCollection doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, PHashingCollection b,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getFromOther,
                         @Cached HashingStorageIteratorKey iterKey,
                         @Cached HashingStorageIteratorKeyHash iterHash) {
             Object key = iterKey.execute(inliningTarget, aStorage, it);
             long hash = iterHash.execute(frame, inliningTarget, aStorage, it);
-            Object otherValue = getFromOther.execute(frame, inliningTarget, bStorage, key, hash);
+            Object otherValue = getFromOther.execute(frame, inliningTarget, b, key, hash);
             if (otherValue == null) {
                 throw AbortIteration.INSTANCE;
             }
-            return bStorage;
+            return b;
         }
     }
 
@@ -1584,31 +1595,36 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class IsKeysSubset extends Node {
-        public abstract boolean execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+        public abstract boolean execute(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b);
 
-        @Specialization(guards = "aStorage == bStorage")
+        @Specialization(guards = "sameStorage(a, b)")
         @SuppressWarnings("unused")
-        static boolean doSame(HashingStorage aStorage, HashingStorage bStorage) {
+        static boolean doSame(PHashingCollection a, PHashingCollection b) {
             return true;
         }
 
-        @Specialization(guards = "aStorage != bStorage")
-        static boolean doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
+        @Specialization(guards = "!sameStorage(a, b)")
+        static boolean doGeneric(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b,
                         @Cached HashingStorageLen aLenNode,
                         @Cached HashingStorageLen bLenNode,
                         @Cached HashingStorageForEach forEachA,
                         @Cached HashingStorageCompareKeysCallback callback) {
+            HashingStorage aStorage = a.getDictStorage();
             int aLen = aLenNode.execute(inliningTarget, aStorage);
-            int bLen = bLenNode.execute(inliningTarget, bStorage);
+            int bLen = bLenNode.execute(inliningTarget, b.getDictStorage());
             if (aLen > bLen) {
                 return false;
             }
             try {
-                forEachA.execute(frame, inliningTarget, aStorage, callback, bStorage);
+                forEachA.execute(frame, inliningTarget, aStorage, callback, b);
             } catch (AbortIteration ignored) {
                 return false;
             }
             return true;
+        }
+
+        static boolean sameStorage(PHashingCollection a, PHashingCollection b) {
+            return a.getDictStorage() == b.getDictStorage();
         }
     }
 
@@ -1619,23 +1635,23 @@ public class HashingStorageNodes {
     @GenerateInline
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
-    public abstract static class HashingStorageAreDisjointCallback extends HashingStorageForEachCallback<HashingStorage> {
+    public abstract static class HashingStorageAreDisjointCallback extends HashingStorageForEachCallback<PHashingCollection> {
 
         @Override
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, HashingStorage bStorage);
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, PHashingCollection b);
 
         @Specialization
-        static HashingStorage doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, HashingStorage bStorage,
-                        @Cached HashingStorageGetItemWithHash getFromOther,
+        static PHashingCollection doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorageIterator it, PHashingCollection b,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getFromOther,
                         @Cached HashingStorageIteratorKey iterKey,
                         @Cached HashingStorageIteratorKeyHash iterHash) {
             Object key = iterKey.execute(inliningTarget, aStorage, it);
             long hash = iterHash.execute(frame, inliningTarget, aStorage, it);
-            Object otherValue = getFromOther.execute(frame, inliningTarget, bStorage, key, hash);
+            Object otherValue = getFromOther.execute(frame, inliningTarget, b, key, hash);
             if (otherValue != null) {
                 throw AbortIteration.INSTANCE;
             }
-            return bStorage;
+            return b;
         }
     }
 
@@ -1644,21 +1660,23 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageAreDisjoint extends Node {
-        public abstract boolean execute(Frame frame, Node inliningTarget, HashingStorage a, HashingStorage b);
+        public abstract boolean execute(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b);
 
         @Specialization
-        static boolean doGeneric(Frame frame, Node inliningTarget, HashingStorage aStorage, HashingStorage bStorage,
+        static boolean doGeneric(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b,
                         @Cached HashingStorageLen aLenNode,
                         @Cached HashingStorageLen bLenNode,
                         @Cached HashingStorageForEach forEach,
                         @Cached HashingStorageAreDisjointCallback callback) {
+            HashingStorage aStorage = a.getDictStorage();
+            HashingStorage bStorage = b.getDictStorage();
             int aLen = aLenNode.execute(inliningTarget, aStorage);
             int bLen = bLenNode.execute(inliningTarget, bStorage);
             try {
-                if (aLen > bLen) {
-                    forEach.execute(frame, inliningTarget, bStorage, callback, aStorage);
+                if (aLen >= bLen) {
+                    forEach.execute(frame, inliningTarget, bStorage, callback, a);
                 } else {
-                    forEach.execute(frame, inliningTarget, aStorage, callback, bStorage);
+                    forEach.execute(frame, inliningTarget, aStorage, callback, b);
                 }
                 return true;
             } catch (AbortIteration ignore) {
@@ -1678,7 +1696,7 @@ public class HashingStorageNodes {
         static EconomicMapStorage economic2Economic(Frame frame, Node inliningTarget, EconomicMapStorage src, HashingStorageIterator it, EconomicMapStorage destStorage,
                         @Exclusive @Cached PutNode putNode) {
             ObjectHashMap srcMap = src;
-            return (EconomicMapStorage) putNode.put(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
+            return (EconomicMapStorage) putNode.putAssumingStableStorage(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
         }
 
         @Specialization(replaces = "economic2Economic")
@@ -1688,7 +1706,7 @@ public class HashingStorageNodes {
             // Note that the point is to avoid side-effecting __hash__ call. Since the source is
             // economic map, the key may be an arbitrary object.
             ObjectHashMap srcMap = src;
-            return setItemWithHash.execute(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
+            return setItemWithHash.executeAssumingStableStorage(frame, inliningTarget, destStorage, srcMap.getKey(it.index), srcMap.getHash(it.index), srcMap.getValue(it.index));
         }
 
         @Fallback
@@ -1702,6 +1720,46 @@ public class HashingStorageNodes {
             // hash or not. Since the src is not EconomicMapStorage, we do not know the hash anyway.
             // We still pass the frame, because the insertion may trigger __eq__
             return setItem.execute(frame, inliningTarget, destStorage, iterKey.execute(inliningTarget, src, it), iterValue.execute(inliningTarget, src, it));
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class HashingStorageTransferItemToCollection extends HashingStorageForEachCallback<PHashingCollection> {
+        @Override
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest);
+
+        @Specialization
+        static PHashingCollection transfer(Frame frame, Node inliningTarget, HashingStorage src, HashingStorageIterator it, PHashingCollection dest,
+                        @Cached HashingStorageIteratorKey iterKey,
+                        @Cached HashingStorageIteratorValue iterValue,
+                        @Cached HashingStorageIteratorKeyHash iterHash,
+                        @Cached HashingCollectionNodes.SetItemWithHashNode setItem) {
+            Object key = iterKey.execute(inliningTarget, src, it);
+            Object value = iterValue.execute(inliningTarget, src, it);
+            long hash = iterHash.execute(frame, inliningTarget, src, it);
+            setItem.execute(frame, inliningTarget, dest, key, hash, value);
+            return dest;
+        }
+    }
+
+    @GenerateUncached
+    @GenerateInline(inlineByDefault = true)
+    public abstract static class HashingStorageAddAllToCollection extends Node {
+        public abstract void execute(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest);
+
+        public static void executeUncached(HashingStorage source, PHashingCollection dest) {
+            HashingStorageAddAllToCollectionNodeGen.getUncached().execute(null, null, source, dest);
+        }
+
+        @Specialization
+        static void doIt(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest,
+                        @Cached HashingStorageForEach forEach,
+                        @Cached HashingStorageTransferItemToCollection transferItem) {
+            if (source != dest.getDictStorage()) {
+                forEach.execute(frame, inliningTarget, source, transferItem, dest);
+            }
         }
     }
 
@@ -1721,17 +1779,11 @@ public class HashingStorageNodes {
             return HashingStorageAddAllToOtherNodeGen.create();
         }
 
-        public final void execute(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest) {
-            dest.setDictStorage(execute(frame, inliningTarget, source, dest.getDictStorage()));
-        }
-
         public final HashingStorage executeCached(Frame frame, HashingStorage source, HashingStorage dest) {
             return execute(frame, this, source, dest);
         }
 
-        /**
-         * The caller must use dest.setDictStorage(result) or use DictNodes.UpdateDictStorageNode
-         */
+        /** The destination is a private result. The caller must keep the returned storage. */
         public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage source, HashingStorage dest);
 
         @Specialization(guards = "source == dest")
@@ -1752,32 +1804,18 @@ public class HashingStorageNodes {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class HashingStorageAddKeywords extends Node {
-
-        /**
-         * The caller must use dest.setDictStorage(result) or use DictNodes.UpdateDictStorageNode.
-         */
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, PKeyword[] keywords, HashingStorage dest);
-
-        public final void execute(Frame frame, Node inliningTarget, PKeyword[] keywords, PHashingCollection dest) {
-            dest.setDictStorage(execute(frame, inliningTarget, keywords, dest.getDictStorage()));
-        }
-
-        public static HashingStorage executeUncached(PKeyword[] keywords, HashingStorage dest) {
-            return HashingStorageAddKeywordsNodeGen.getUncached().execute(null, null, keywords, dest);
-        }
+        public abstract void execute(Frame frame, Node inliningTarget, PKeyword[] keywords, Object dest);
 
         @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, PKeyword[] keywords, HashingStorage dest,
-                        @Cached HashingStorageSetItem setItem,
+        static void doIt(Frame frame, Node inliningTarget, PKeyword[] keywords, Object dest,
+                        @Cached HashingCollectionNodes.SetItemNode setItem,
                         @Cached InlinedLoopConditionProfile loopProfile) {
-            HashingStorage result = dest;
             loopProfile.profileCounted(inliningTarget, keywords.length);
             for (int i = 0; loopProfile.inject(inliningTarget, i < keywords.length); i++) {
                 PKeyword keyword = keywords[i];
-                result = setItem.execute(frame, inliningTarget, result, keyword.getName(), keyword.getValue());
+                setItem.execute(frame, inliningTarget, dest, keyword.getName(), keyword.getValue());
             }
             LoopNode.reportLoopCount(inliningTarget, keywords.length);
-            return result;
         }
     }
 }

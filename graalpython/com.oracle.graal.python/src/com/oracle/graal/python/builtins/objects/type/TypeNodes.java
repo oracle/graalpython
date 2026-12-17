@@ -115,19 +115,18 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.GetInternalObjectArrayNode;
@@ -171,6 +170,7 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.IsSameType
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.IsTypeNodeGen;
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.SetTypeFlagsNodeGen;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotHashFun;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictMerge;
 import com.oracle.graal.python.lib.PyEvalGetGlobals;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
@@ -629,7 +629,7 @@ public abstract class TypeNodes {
             CompilerAsserts.neverPartOfCompilation();
             PDict dict = executeUncached(base);
             drainQueue(dict);
-            Object removed = HashingStorageDelItem.executePopUncached(dict.getDictStorage(), getSubclassKey(null, subclass), dict);
+            Object removed = DelItemNode.executePopUncached(dict, getSubclassKey(null, subclass));
             if (removed instanceof PReferenceType ref) {
                 ref.clearRef();
             }
@@ -1746,13 +1746,13 @@ public abstract class TypeNodes {
                         @Cached GetCachedTpSlotsNode getNamespaceSlots,
                         @Cached PyDictMerge mergeNamespace,
                         @Cached InlinedConditionProfile hasBuiltinDictIter,
-                        @Cached HashingStorageGetItem getItemGlobals,
-                        @Cached HashingStorageGetItem getItemNamespace,
+                        @Cached PyDictGetItem getItemGlobals,
+                        @Cached PyDictGetItem getItemNamespace,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext itNext,
                         @Cached HashingStorageIteratorKey itKey,
                         @Cached HashingStorageIteratorValue itValue,
-                        @Cached HashingStorageDelItem delItemNamespace,
+                        @Cached DelItemNode delItemNamespace,
                         @Cached PyUnicodeCheckNode stringCheck,
                         @Cached GetClassNode getClassNode,
                         @Cached("create(T___SET_NAME__)") LookupSpecialMethodNode getSetNameNode,
@@ -1783,7 +1783,7 @@ public abstract class TypeNodes {
             if (moduleAttr == PNone.NO_VALUE) {
                 PythonObject globals = getGlobals.execute(frame, inliningTarget);
                 if (globals != null) {
-                    Object moduleName = getModuleNameFromGlobals(inliningTarget, globals, getItemGlobals);
+                    Object moduleName = getModuleNameFromGlobals(frame, inliningTarget, globals, getItemGlobals);
                     if (moduleName != null) {
                         newType.setAttribute(SpecialAttributeNames.T___MODULE__, moduleName);
                     }
@@ -1791,7 +1791,7 @@ public abstract class TypeNodes {
             }
 
             // delete __qualname__ from namespace
-            delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), T___QUALNAME__, namespace);
+            delItemNamespace.execute(inliningTarget, namespace, T___QUALNAME__);
 
             // initialize '__doc__' attribute
             if (newType.getAttribute(SpecialAttributeNames.T___DOC__) == PNone.NO_VALUE) {
@@ -1799,25 +1799,25 @@ public abstract class TypeNodes {
             }
 
             // set __class__ cell contents
-            Object classcell = getItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSCELL__);
+            Object classcell = getItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
             if (classcell != null) {
                 if (classcell instanceof PCell) {
                     ((PCell) classcell).setRef(newType);
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSCELL__, namespace);
+                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
             }
 
             // set __classdict__ cell contents
-            Object classdictcell = getItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSDICTCELL__);
+            Object classdictcell = getItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
             if (classdictcell != null) {
                 if (classdictcell instanceof PCell cell) {
                     cell.setRef(getOrCreateDictNode.execute(inliningTarget, newType));
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classdictcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSDICTCELL__, namespace);
+                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
             }
 
             // Initialization of the type slots:
@@ -1889,12 +1889,12 @@ public abstract class TypeNodes {
             return newType;
         }
 
-        private Object getModuleNameFromGlobals(Node inliningTarget, PythonObject globals, HashingStorageGetItem getItem) {
+        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, PyDictGetItem getItem) {
             Object nameAttr;
             if (globals instanceof PythonModule) {
                 nameAttr = ensureReadAttrNode().execute(globals, SpecialAttributeNames.T___NAME__);
             } else if (globals instanceof PDict) {
-                nameAttr = getItem.execute(inliningTarget, ((PDict) globals).getDictStorage(), SpecialAttributeNames.T___NAME__);
+                nameAttr = getItem.execute(frame, inliningTarget, (PDict) globals, SpecialAttributeNames.T___NAME__);
             } else {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw new IllegalStateException("invalid globals object");
@@ -1927,7 +1927,7 @@ public abstract class TypeNodes {
         static PythonClass typeMetaclass(VirtualFrame frame, TruffleString name, PTuple bases, PDict namespace, Object metaclass,
                         @Bind Node inliningTarget,
                         @Cached("createFor($node)") BoundaryCallData boundaryCallData,
-                        @Cached HashingStorageSetItemWithHash setHashingStorageItem,
+                        @Cached SetItemWithHashNode setHashingStorageItem,
                         @Cached GetOrCreateDictNode getOrCreateDictNode,
                         @Cached HashingStorageGetIterator getHashingStorageIterator,
                         @Cached HashingStorageIteratorNext hashingStorageItNext,
@@ -2240,7 +2240,7 @@ public abstract class TypeNodes {
         }
 
         private static void copyDictSlots(VirtualFrame frame, Node inliningTarget, PythonLanguage language, TypeNewContext ctx, PythonClass pythonClass, PDict namespace,
-                        HashingStorageSetItemWithHash setHashingStorageItem,
+                        SetItemWithHashNode setHashingStorageItem,
                         HashingStorageGetIterator getHashingStorageIterator, HashingStorageIteratorNext hashingStorageItNext, HashingStorageIteratorKey hashingStorageItKey,
                         HashingStorageIteratorKeyHash hashingStorageItKeyHash, HashingStorageIteratorValue hashingStorageItValue,
                         PConstructAndRaiseNode.Lazy constructAndRaiseNode, PRaiseNode raise, IsValidNode isValidNode,
@@ -2318,8 +2318,7 @@ public abstract class TypeNodes {
                 typeDict = getOrCreateDictNode.execute(inliningTarget, pythonClass);
                 // Writing a non string key converts DynamicObjectStorage to EconomicMapStorage
                 long keyHash = hashingStorageItKeyHash.execute(frame, inliningTarget, namespaceStorage, it);
-                HashingStorage updatedStore = setHashingStorageItem.execute(frame, inliningTarget, typeDict.getDictStorage(), keyObj, keyHash, value);
-                typeDict.setDictStorage(updatedStore);
+                setHashingStorageItem.execute(frame, inliningTarget, typeDict, keyObj, keyHash, value);
             }
         }
 
@@ -2350,7 +2349,7 @@ public abstract class TypeNodes {
                 // Passing 'null' frame is fine because the caller already transfers the exception
                 // state to the context.
                 if (!T___CLASSCELL__.equalsUncached(slotName, TS_ENCODING) && !T___CLASSDICTCELL__.equalsUncached(slotName, TS_ENCODING) && !T___QUALNAME__.equalsUncached(slotName, TS_ENCODING) &&
-                                HashingStorageGetItem.hasKeyUncached(namespace.getDictStorage(), slotName)) {
+                                PyDictGetItem.executeUncached(namespace, slotName) != null) {
                     // __qualname__, __classcell__ and __classdictcell__ will be deleted later
                     throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.S_S_CONFLICTS_WITH_CLASS_VARIABLE, slotName, "__slots__");
                 }

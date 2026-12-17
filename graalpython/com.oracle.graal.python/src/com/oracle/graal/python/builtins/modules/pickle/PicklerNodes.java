@@ -59,7 +59,6 @@ import com.oracle.graal.python.builtins.modules.CodecsModuleBuiltinsFactory;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.bytes.BytesNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.CachedHashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -72,6 +71,7 @@ import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyIterCheckNode;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyLongFromUnicodeObject;
@@ -122,13 +122,13 @@ public final class PicklerNodes {
         static PythonModule doImport(VirtualFrame frame, PythonContext context, TruffleString name,
                         @Bind Node inliningTarget,
                         @Cached ImportName importNameNode,
-                        @Cached CachedHashingStorageGetItem getItemNode,
+                        @Cached PyDictGetItem getItemNode,
                         @Cached PRaiseNode raiseNode) {
             // ImportName checks initialization for cached modules and honors custom import hooks.
             // With an empty fromlist, a dotted import returns the top-level package, so look up
             // the requested module by its full name after importing for side effects.
             importNameNode.execute(frame, context, context.getBuiltins(), name, PNone.NONE, PythonUtils.EMPTY_TRUFFLESTRING_ARRAY, 0);
-            Object module = getItemNode.execute(frame, context.getSysModules().getDictStorage(), name);
+            Object module = getItemNode.execute(frame, inliningTarget, context.getSysModules(), name);
             if (module == null) {
                 throw raiseNode.raise(inliningTarget, KeyError, new Object[]{name});
             }
@@ -178,7 +178,7 @@ public final class PicklerNodes {
         @Child private InlineIsBuiltinClassProfile isBuiltinClassProfile;
         @Child private HashingStorageSetItem setHashingStorageItemNode;
         @Child private PyObjectSetItem pyObjectSetItemNode;
-        @Child private CachedHashingStorageGetItem getHashingStorageItemNode;
+        @Child private PyDictGetItem getHashingStorageItemNode;
         @Child private SequenceStorageNodes.GetItemScalarNode getSeqStorageItemNode;
         @Child private PyNumberAsSizeNode asSizeNode;
         @Child private SequenceNodes.GetSequenceStorageNode getSequenceStorageNode;
@@ -531,9 +531,9 @@ public final class PicklerNodes {
         protected Object getDictItem(VirtualFrame frame, PDict dict, Object key) {
             if (getHashingStorageItemNode == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
-                getHashingStorageItemNode = insert(CachedHashingStorageGetItem.create());
+                getHashingStorageItemNode = insert(PyDictGetItem.create());
             }
-            return getHashingStorageItemNode.execute(frame, dict.getDictStorage(), key);
+            return getHashingStorageItemNode.executeCached(frame, dict, key);
         }
 
         protected void setDictItem(VirtualFrame frame, PDict dict, Object key, Object value) {

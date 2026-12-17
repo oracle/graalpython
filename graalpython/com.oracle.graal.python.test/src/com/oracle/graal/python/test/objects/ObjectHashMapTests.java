@@ -73,9 +73,10 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.MapCursor;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.RemoveNode;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.GetNodeGen;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.PopNodeGen;
+import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.RemoveNodeGen;
+import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.runtime.GilNode;
 import com.oracle.graal.python.runtime.PythonContext;
@@ -168,30 +169,30 @@ public class ObjectHashMapTests {
     @Test
     public void testRetiredGenerations() {
         ObjectHashMap original = EconomicMapStorage.create(1);
-        original = PutNode.putUncached(original, 0L, 0, "zero");
-        ObjectHashMap grown = PutNode.putUncached(original, 1L, 1, "one");
+        original = PutNode.putUncachedAssumingStableStorage(original, 0L, 0, "zero");
+        ObjectHashMap grown = PutNode.putUncachedAssumingStableStorage(original, 1L, 1, "one");
         Assert.assertNotSame(original, grown);
         assertTrue(grown instanceof EconomicMapStorage);
         assertEquals(1, original.size());
-        assertNull(GetNodeGen.getUncached().execute(null, null, original, 1L, 1));
+        assertNull(GetNodeGen.getUncached().executeAssumingStableStorage(null, null, original, 1L, 1));
         ObjectHashMap reserved = grown.ensureCapacity(100);
         Assert.assertNotSame(grown, reserved);
         ObjectHashMap cleared = reserved.clear();
         Assert.assertNotSame(reserved, cleared);
         assertEquals(0, cleared.size());
         assertEquals(2, reserved.size());
-        assertEquals("one", GetNodeGen.getUncached().execute(null, null, reserved, 1L, 1));
+        assertEquals("one", GetNodeGen.getUncached().executeAssumingStableStorage(null, null, reserved, 1L, 1));
     }
 
     @Test
     public void testDeletionDoesNotReuseEntrySlots() {
         ObjectHashMap map = EconomicMapStorage.create(4);
         for (long i = 0; i < 4; i++) {
-            map = PutNode.putUncached(map, i, i, i);
+            map = PutNode.putUncachedAssumingStableStorage(map, i, i, i);
         }
-        RemoveNode.removeUncached(map, 0L, 0);
+        RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map, 0L, 0);
         assertNull(map.getKey(0));
-        ObjectHashMap replacement = PutNode.putUncached(map, 4L, 4, 4L);
+        ObjectHashMap replacement = PutNode.putUncachedAssumingStableStorage(map, 4L, 4, 4L);
         Assert.assertNotSame(map, replacement);
         assertNull(map.getKey(0));
         assertEquals(1L, map.getKey(1));
@@ -202,17 +203,17 @@ public class ObjectHashMapTests {
     @Test
     public void testPopReusesEntrySlotsWithoutRestoringInsertionBudget() {
         ObjectHashMap map = EconomicMapStorage.create(2);
-        map = PutNode.putUncached(map, 0L, 0, "zero");
-        map = PutNode.putUncached(map, 1L, 1, "one");
+        map = PutNode.putUncachedAssumingStableStorage(map, 0L, 0, "zero");
+        map = PutNode.putUncachedAssumingStableStorage(map, 1L, 1, "one");
         assertEquals(1L, PopNodeGen.getUncached().execute(null, map)[0]);
 
         // Reusing a dummy bucket still consumes the remaining insertion budget.
-        ObjectHashMap result = PutNode.putUncached(map, 1L, 1, "one again");
+        ObjectHashMap result = PutNode.putUncachedAssumingStableStorage(map, 1L, 1, "one again");
         Assert.assertSame(map, result);
         assertEquals(1L, result.getKey(1));
         assertEquals(1L, PopNodeGen.getUncached().execute(null, map)[0]);
 
-        result = PutNode.putUncached(map, 3L, 3, "three");
+        result = PutNode.putUncachedAssumingStableStorage(map, 3L, 3, "three");
         Assert.assertNotSame(map, result);
         assertEquals(3L, result.getKey(1));
     }
@@ -223,19 +224,36 @@ public class ObjectHashMapTests {
         long[] keys = {0, 1, 6, 15, 12, 13, 2, 11, 8, 9};
         ObjectHashMap map = EconomicMapStorage.create(keys.length);
         for (long key : keys) {
-            map = PutNode.putUncached(map, key, key, key);
+            map = PutNode.putUncachedAssumingStableStorage(map, key, key, key);
         }
-        RemoveNode.removeUncached(map, 1L, 1);
+        RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map, 1L, 1);
         for (int i = keys.length - 1; i > 2; i--) {
             PopNodeGen.getUncached().execute(null, map);
         }
 
         // One dense hole remains, and the popped entries still contribute sparse dummies.
-        ObjectHashMap result = PutNode.putUncached(map, 16L, 16, 16L);
+        ObjectHashMap result = PutNode.putUncachedAssumingStableStorage(map, 16L, 16, 16L);
         Assert.assertNotSame(map, result);
         assertEquals(0L, result.getKey(0));
         assertEquals(6L, result.getKey(1));
         assertEquals(16L, result.getKey(2));
+    }
+
+    @Test
+    public void testSetBulkSubtractionCompactsIteration() {
+        for (String operation : new String[]{"s.difference_update(removed)", "s -= removed"}) {
+            context.eval("python", """
+                            s = set(range(1024))
+                            removed = set(range(1023))
+                            """);
+            context.eval("python", operation);
+            PSet set = (PSet) unwrap(context.eval("python", "s"));
+            HashingStorage storage = set.getDictStorage();
+            HashingStorageIterator iterator = HashingStorageGetIterator.executeUncached(storage);
+            assertTrue(HashingStorageIteratorNext.executeUncached(storage, iterator));
+            assertEquals(0, iterator.getState());
+            assertFalse(HashingStorageIteratorNext.executeUncached(storage, iterator));
+        }
     }
 
     @Test
@@ -245,15 +263,15 @@ public class ObjectHashMapTests {
         Object colliding = unwrap(collidingKey);
         Object key = unwrap(context.eval("python", "object()"));
         ObjectHashMap map = EconomicMapStorage.create(4);
-        Assert.assertSame(map, PutNode.putUncached(map, deleted, 1, "deleted"));
-        Assert.assertSame(map, PutNode.putUncached(map, colliding, 1, "colliding"));
-        RemoveNode.removeUncached(map, deleted, 1);
+        Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, deleted, 1, "deleted"));
+        Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, colliding, 1, "colliding"));
+        RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map, deleted, 1);
 
-        setComparisonCallback(collidingKey, () -> Assert.assertSame(map, PutNode.putUncached(map, key, 1, "inserted")));
-        Assert.assertSame(map, PutNode.putUncached(map, key, 1, "updated"));
+        setComparisonCallback(collidingKey, () -> Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, key, 1, "inserted")));
+        Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, key, 1, "updated"));
         assertTrue(collidingKey.getMember("on_compare").isNull());
         assertEquals(2, map.size());
-        assertEquals("colliding", GetNodeGen.getUncached().execute(null, null, map, colliding, 1));
+        assertEquals("colliding", GetNodeGen.getUncached().executeAssumingStableStorage(null, null, map, colliding, 1));
         assertArrayEquals(new Object[]{key, "updated"}, PopNodeGen.getUncached().execute(null, map));
     }
 
@@ -261,12 +279,12 @@ public class ObjectHashMapTests {
     public void testInsertDoesNotReopenTrimmedHoles() {
         ObjectHashMap map = EconomicMapStorage.create(9);
         for (long i = 0; i < 9; i++) {
-            map = PutNode.putUncached(map, i, i, i);
+            map = PutNode.putUncachedAssumingStableStorage(map, i, i, i);
         }
-        RemoveNode.removeUncached(map, 8L, 8);
+        RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map, 8L, 8);
         assertEquals(7L, PopNodeGen.getUncached().execute(null, map)[0]);
 
-        Assert.assertSame(map, PutNode.putUncached(map, 9L, 9, 9L));
+        Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, 9L, 9, 9L));
         assertEquals(9L, map.getKey(7));
     }
 
@@ -275,15 +293,15 @@ public class ObjectHashMapTests {
         Value comparisonKey = newComparisonKey();
         Object key = unwrap(comparisonKey);
         Object probe = unwrap(context.eval("python", "object()"));
-        ObjectHashMap map = PutNode.putUncached(EconomicMapStorage.create(4), key, 1, "original");
+        ObjectHashMap map = PutNode.putUncachedAssumingStableStorage(EconomicMapStorage.create(4), key, 1, "original");
 
         comparisonKey.putMember("equal", true);
         setComparisonCallback(comparisonKey, () -> {
             assertEquals(key, PopNodeGen.getUncached().execute(null, map)[0]);
-            Assert.assertSame(map, PutNode.putUncached(map, key, 1, "reinserted"));
+            Assert.assertSame(map, PutNode.putUncachedAssumingStableStorage(map, key, 1, "reinserted"));
         });
-        assertEquals("reinserted", RemoveNode.removeUncached(map, probe, 1));
-        ObjectHashMap result = PutNode.putUncached(map, key, 1, "updated");
+        assertEquals("reinserted", RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map, probe, 1));
+        ObjectHashMap result = PutNode.putUncachedAssumingStableStorage(map, key, 1, "updated");
         assertEquals(1, result.size());
         assertArrayEquals(new Object[]{key, "updated"}, PopNodeGen.getUncached().execute(null, result));
     }
@@ -617,7 +635,7 @@ public class ObjectHashMapTests {
         EconomicMapStorage storage = EconomicMapStorage.create(map.size());
         MapCursor cursor = map.getEntries();
         while (cursor.advance()) {
-            storage = (EconomicMapStorage) PutNode.putUncached(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue());
+            storage = (EconomicMapStorage) PutNode.putUncachedAssumingStableStorage(storage, cursor.getKey().getValue(), cursor.getKey().getPythonHash(), cursor.getValue());
         }
         return storage;
     }
@@ -631,14 +649,14 @@ public class ObjectHashMapTests {
     }
 
     private static Object get(MapReference map, Object key, long hash) {
-        return GetNodeGen.getUncached().execute(null, null, map.storage, key, hash);
+        return GetNodeGen.getUncached().executeAssumingStableStorage(null, null, map.storage, key, hash);
     }
 
     private static void remove(MapReference map, Object key, long hash) {
-        RemoveNode.removeUncached(map.storage, key, hash);
+        RemoveNodeGen.getUncached().executeAssumingStableStorage(null, null, map.storage, key, hash);
     }
 
     private static void put(MapReference map, Object key, long hash, Object value) {
-        map.storage = PutNode.putUncached(map.storage, key, hash, value);
+        map.storage = PutNode.putUncachedAssumingStableStorage(map.storage, key, hash, value);
     }
 }

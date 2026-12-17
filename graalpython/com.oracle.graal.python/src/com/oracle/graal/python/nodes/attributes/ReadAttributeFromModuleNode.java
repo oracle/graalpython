@@ -41,7 +41,7 @@
 package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemStringKey;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
@@ -74,10 +74,10 @@ public abstract class ReadAttributeFromModuleNode extends PNodeWithContext {
     static Object readModuleAttribute(PythonModule object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Cached GetDictIfExistsNode getDict,
-                    @Cached HashingStorageGetItemStringKey getItem) {
+                    @Cached PyDictGetItem getItem) {
         var dict = getDict.execute(object);
         assert object.checkDictFlags(dict);
-        Object value = getItem.execute(inliningTarget, dict.getDictStorage(), key);
+        Object value = getItem.execute(null, inliningTarget, dict, key);
         if (value == null) {
             return PNone.NO_VALUE;
         } else {

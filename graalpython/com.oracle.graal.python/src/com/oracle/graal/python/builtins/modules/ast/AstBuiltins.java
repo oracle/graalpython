@@ -67,7 +67,6 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.WarningsModuleBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -78,6 +77,7 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.types.PGenericAlias;
 import com.oracle.graal.python.builtins.objects.types.PUnionType;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.lib.PyObjectSetAttrO;
@@ -142,7 +142,7 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached SetNodes.DiscardNode discardNode,
                         @Cached PySequenceContainsNode containsNode,
                         @Cached PyObjectSetAttrO setAttrNode,
-                        @Cached HashingStorageGetItem getDictItemNode,
+                        @Cached PyDictGetItem getDictItemNode,
                         @Cached HashingStorageLen storageLenNode,
                         @Bind PythonLanguage language,
                         @Bind PythonContext context,
@@ -184,7 +184,7 @@ public final class AstBuiltins extends PythonBuiltins {
                 for (int i = 0; i < numFields; i++) {
                     Object field = getItemNode.execute(frame, fieldsObj, i);
                     if (containsNode.execute(frame, inliningTarget, remainingFields, field)) {
-                        Object fieldType = getDictItemNode.execute(frame, inliningTarget, fieldTypes.getDictStorage(), field);
+                        Object fieldType = getDictItemNode.execute(frame, inliningTarget, fieldTypes, field);
                         if (fieldType == null) {
                             warnNode.warnFormat(frame, DeprecationWarning, WARN_AST_FIELD_S_MISSING_FROM_P_FIELD_TYPES, reprNode.execute(frame, inliningTarget, field), self);
                         } else if (fieldType instanceof PUnionType) {
@@ -242,7 +242,7 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached PyObjectLookupAttr lookupAttr,
                         @Cached PySequenceSizeNode sequenceSizeNode,
                         @Cached PySequenceGetItemNode getItemNode,
-                        @Cached HashingStorageGetItem getDictItemNode,
+                        @Cached PyDictGetItem getDictItemNode,
                         @Bind PythonLanguage language) {
             Object clazz = getClassNode.execute(inliningTarget, self);
             Object dict = lookupAttr.execute(frame, inliningTarget, self, T___DICT__);
@@ -252,7 +252,7 @@ public final class AstBuiltins extends PythonBuiltins {
             int numPositionalArgs = 0;
             for (int i = 0; i < numFields; i++) {
                 Object field = getItemNode.execute(frame, fieldsObj, i);
-                if (!getDictItemNode.hasKey(frame, inliningTarget, selfDict.getDictStorage(), field)) {
+                if (getDictItemNode.execute(frame, inliningTarget, selfDict, field) == null) {
                     break;
                 }
                 numPositionalArgs++;

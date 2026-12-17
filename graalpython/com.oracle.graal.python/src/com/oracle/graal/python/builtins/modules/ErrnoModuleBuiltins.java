@@ -81,6 +81,6 @@ public final class ErrnoModuleBuiltins extends PythonBuiltins {
 
     private EconomicMapStorage addConstant(int number, TruffleString name, EconomicMapStorage storage) {
         addBuiltinConstant(name, number);
-        return storage.putUncached(number, name);
+        return storage.putUncachedAssumingStableStorage(number, name);
     }
 }

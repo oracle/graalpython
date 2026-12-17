@@ -56,6 +56,8 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetDictViewCollectionNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageForXorNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
@@ -63,8 +65,6 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetReverseIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -76,6 +76,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageTransferItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageXor;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.DictViewBuiltinsFactory.ContainedInNodeGen;
 import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictItemsView;
@@ -221,15 +222,15 @@ public final class DictViewBuiltins extends PythonBuiltins {
         @Specialization
         static boolean contains(VirtualFrame frame, PDictKeysView self, Object key,
                         @Bind Node inliningTarget,
-                        @Exclusive @Cached HashingStorageGetItem getItem) {
-            return getItem.hasKey(frame, inliningTarget, self.getWrappedStorage(), key);
+                        @Exclusive @Cached GetItemNode getItem) {
+            return getItem.hasKey(frame, inliningTarget, self.getWrappedDict(), key);
         }
 
         @Specialization(guards = "tupleCheckNode.execute(inliningTarget, key)", limit = "1")
         static boolean contains(VirtualFrame frame, PDictItemsView self, Object key,
                         @Bind Node inliningTarget,
                         @SuppressWarnings("unused") @Exclusive @Cached PyTupleCheckNode tupleCheckNode,
-                        @Exclusive @Cached HashingStorageGetItem getItem,
+                        @Exclusive @Cached GetItemNode getItem,
                         @Cached TupleNodes.GetTupleStorage getTupleStorage,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached InlinedConditionProfile tupleLenProfile,
@@ -238,8 +239,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
             if (tupleLenProfile.profile(inliningTarget, tupleStorage.length() != 2)) {
                 return false;
             }
-            HashingStorage dictStorage = self.getWrappedStorage();
-            Object value = getItem.execute(frame, inliningTarget, dictStorage, getTupleItemNode.execute(tupleStorage, 0));
+            Object value = getItem.execute(frame, inliningTarget, self.getWrappedDict(), getTupleItemNode.execute(tupleStorage, 0));
             if (value != null) {
                 return eqNode.execute(frame, inliningTarget, value, getTupleItemNode.execute(tupleStorage, 1), RichCmpOp.Py_EQ);
             } else {
@@ -428,16 +428,17 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Shared("diff") @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, self.getWrappedStorage(), other.getDictStorage());
+            HashingStorage storage = diffNode.execute(frame, inliningTarget, self.getWrappedStorage(), other);
             return PFactory.createSet(language, storage);
         }
 
         @Specialization
         static PBaseSet doKeysView(VirtualFrame frame, PDictKeysView self, PDictKeysView other,
                         @Bind Node inliningTarget,
-                        @Shared("diff") @Cached HashingStorageDiff diffNode,
+                        @Cached GetDictViewCollectionNode getCollection,
+                        @Exclusive @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, self.getWrappedStorage(), other.getWrappedStorage());
+            HashingStorage storage = diffNode.execute(frame, inliningTarget, self.getWrappedStorage(), getCollection.execute(inliningTarget, other));
             return PFactory.createSet(language, storage);
         }
 
@@ -448,7 +449,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Shared("diff") @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
             HashingStorage left = self.getWrappedStorage();
-            HashingStorage right = constructSetNode.execute(frame, other).getDictStorage();
+            PSet right = constructSetNode.execute(frame, other);
             HashingStorage storage = diffNode.execute(frame, inliningTarget, left, right);
             return PFactory.createSet(language, storage);
         }
@@ -460,7 +461,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Shared("diff") @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
             PSet selfSet = constructSetNode.execute(frame, self);
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, selfSet.getDictStorage(), other.getDictStorage());
+            HashingStorage storage = diffNode.execute(frame, inliningTarget, selfSet.getDictStorage(), other);
             return PFactory.createSet(language, storage);
         }
 
@@ -471,7 +472,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Shared("diff") @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
             HashingStorage left = constructSetNode.execute(frame, self).getDictStorage();
-            HashingStorage right = constructSetNode.execute(frame, other).getDictStorage();
+            PSet right = constructSetNode.execute(frame, other);
             HashingStorage storage = diffNode.execute(frame, inliningTarget, left, right);
             return PFactory.createSet(language, storage);
         }
@@ -479,23 +480,24 @@ public final class DictViewBuiltins extends PythonBuiltins {
 
     @GenerateInline
     @GenerateCached(false)
-    abstract static class GetStorageForBinopNode extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, Object obj);
+    abstract static class GetOperandForBinopNode extends Node {
+        public abstract PHashingCollection execute(Frame frame, Node inliningTarget, Object obj);
 
         @Specialization
-        static HashingStorage doView(PDictKeysView obj) {
-            return obj.getWrappedStorage();
+        static PHashingCollection doView(Node inliningTarget, PDictKeysView obj,
+                        @Cached GetDictViewCollectionNode getCollection) {
+            return getCollection.execute(inliningTarget, obj);
         }
 
         @Specialization
-        static HashingStorage doSet(PBaseSet obj) {
-            return obj.getDictStorage();
+        static PBaseSet doSet(PBaseSet obj) {
+            return obj;
         }
 
         @Fallback
-        static HashingStorage doOther(VirtualFrame frame, Object obj,
+        static PSet doOther(VirtualFrame frame, Object obj,
                         @Cached SetNodes.ConstructSetNode constructSetNode) {
-            return constructSetNode.execute(frame, obj).getDictStorage();
+            return constructSetNode.execute(frame, obj);
         }
     }
 
@@ -532,34 +534,37 @@ public final class DictViewBuiltins extends PythonBuiltins {
         static PBaseSet intersectKeysViews(VirtualFrame frame, PDictKeysView self, PDictKeysView other,
                         @Bind Node inliningTarget,
                         @Shared @Cached SetNodes.IntersectSmallerStorageNode intersectNode,
+                        @Shared @Cached GetDictViewCollectionNode getCollection,
                         @Bind PythonLanguage language) {
-            return PFactory.createSet(language, intersectNode.execute(frame, inliningTarget, other.getWrappedStorage(), self.getWrappedStorage()));
+            return PFactory.createSet(language, intersectNode.execute(frame, inliningTarget, getCollection.execute(inliningTarget, other), getCollection.execute(inliningTarget, self)));
         }
 
         @Specialization(guards = "isBuiltinSet(other)")
         static PBaseSet intersectKeysViewAndSet(VirtualFrame frame, PDictKeysView self, PBaseSet other,
                         @Bind Node inliningTarget,
                         @Shared @Cached SetNodes.IntersectSmallerStorageNode intersectNode,
+                        @Shared @Cached GetDictViewCollectionNode getCollection,
                         @Bind PythonLanguage language) {
-            return PFactory.createSet(language, intersectNode.execute(frame, inliningTarget, self.getWrappedStorage(), other.getDictStorage()));
+            return PFactory.createSet(language, intersectNode.execute(frame, inliningTarget, getCollection.execute(inliningTarget, self), other));
         }
 
         @Specialization(guards = "isBuiltinSet(self)")
         static PBaseSet intersectSetAndKeysView(VirtualFrame frame, PBaseSet self, PDictKeysView other,
                         @Bind Node inliningTarget,
                         @Shared @Cached SetNodes.IntersectSmallerStorageNode intersectNode,
+                        @Shared @Cached GetDictViewCollectionNode getCollection,
                         @Bind PythonLanguage language) {
-            return intersectKeysViewAndSet(frame, other, self, inliningTarget, intersectNode, language);
+            return intersectKeysViewAndSet(frame, other, self, inliningTarget, intersectNode, getCollection, language);
         }
 
         @Fallback
         static PBaseSet doGeneric(VirtualFrame frame, Object self, Object other,
                         @Bind Node inliningTarget,
-                        @Cached GetStorageForBinopNode getStorage,
+                        @Cached GetOperandForBinopNode getOperand,
                         @Cached SetNodes.IntersectKeysNode intersectNode,
                         @Bind PythonLanguage language) {
-            HashingStorage left = getStorage.execute(frame, inliningTarget, self);
-            HashingStorage right = getStorage.execute(frame, inliningTarget, other);
+            HashingStorage left = getOperand.execute(frame, inliningTarget, self).getDictStorage();
+            PHashingCollection right = getOperand.execute(frame, inliningTarget, other);
             return PFactory.createSet(language, intersectNode.execute(frame, inliningTarget, left, right));
         }
     }
@@ -619,7 +624,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
 
         @Specialization
         static DictItemsXorState doGeneric(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, DictItemsXorState state,
-                        @Cached HashingStorageGetItemWithHash getItem,
+                        @Cached ObjectHashMap.GetNode getItem,
                         @Cached ObjectHashMap.RemoveNode removeNode,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached HashingStorageSetItem setItem,
@@ -629,10 +634,10 @@ public final class DictViewBuiltins extends PythonBuiltins {
             Object key = iterKey.execute(inliningTarget, storage, it);
             long hash = iterHash.execute(frame, inliningTarget, storage, it);
             Object rightValue = iterValue.execute(inliningTarget, storage, it);
-            Object leftValue = getItem.execute(frame, inliningTarget, state.remaining, key, hash);
+            Object leftValue = getItem.executeAssumingStableStorage(frame, inliningTarget, state.remaining, key, hash);
             boolean delete = leftValue != null && eqNode.execute(frame, inliningTarget, leftValue, rightValue, RichCmpOp.Py_EQ);
             if (delete) {
-                removeNode.execute(frame, inliningTarget, state.remaining, key, hash);
+                removeNode.executeAssumingStableStorage(frame, inliningTarget, state.remaining, key, hash);
             } else {
                 PTuple pair = PFactory.createTuple(state.language, new Object[]{key, rightValue});
                 state.resultStorage = setItem.execute(frame, inliningTarget, state.resultStorage, pair, PNone.NONE);

@@ -56,7 +56,7 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
@@ -345,13 +345,13 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
                         @Cached PyObjectHashNode hashNode,
-                        @Cached HashingStorageNodes.HashingStorageGetItemWithHash getItem,
-                        @Cached HashingStorageNodes.HashingStorageSetItemWithHash setItem,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getItem,
+                        @Cached HashingCollectionNodes.SetItemWithHashNode setItem,
                         @Cached PyDictDelItem delItem) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             long hash = hashNode.execute(frame, inliningTarget, loop);
 
-            Object prevTask = getItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash);
+            Object prevTask = getItem.execute(frame, inliningTarget, currentTasks, loop, hash);
             if (prevTask == null) {
                 prevTask = PNone.NONE;
             }
@@ -360,7 +360,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                 // _PyDict_DelItem_KnownHash(currentTasks, loop, hash);
                 delItem.execute(frame, inliningTarget, currentTasks, loop);
             } else {
-                currentTasks.setDictStorage(setItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash, task));
+                setItem.execute(frame, inliningTarget, currentTasks, loop, hash, task);
             }
 
             return prevTask;

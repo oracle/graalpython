@@ -49,6 +49,7 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.SpecializedSetStringKey;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection.StorageChangedException;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
@@ -309,62 +310,76 @@ public final class DynamicObjectStorage extends HashingStorage {
     public abstract static class GetItemNode extends Node {
         /**
          * Direct string lookup ignores {@code keyHash}. The generic lookup computes the hash
-         * if {@code keyHash} equals {@code -1}.
+         * if {@code keyHash} equals {@code -1}. Pass the owner when the lookup must follow
+         * storage replacements caused by Python callbacks.
          */
-        public abstract Object execute(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash);
+        abstract Object execute(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, PHashingCollection owner) throws StorageChangedException;
 
         public static Object executeSlowPath(DynamicObjectStorage storage, TruffleString key, Object defaultValue) {
             return DynamicObject.GetNode.getUncached().execute(storage.store, key, defaultValue);
         }
 
         @Specialization
-        static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, @SuppressWarnings("unused") long keyHash,
+        static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, @SuppressWarnings("unused") long keyHash, @SuppressWarnings("unused") PHashingCollection owner,
                         @Exclusive @Cached ReadAttributeFromPythonObjectNode readKey,
                         @Exclusive @Cached InlinedConditionProfile noValueProfile) {
+            return string(inliningTarget, self, key, readKey, noValueProfile);
+        }
+
+        static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, ReadAttributeFromPythonObjectNode readKey, InlinedConditionProfile noValueProfile) {
             Object result = readKey.execute(inliningTarget, self.store, key, PNone.NO_VALUE);
             return noValueProfile.profile(inliningTarget, result == PNone.NO_VALUE) ? null : result;
         }
 
         @Fallback
         @InliningCutoff
-        static Object otherKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash,
+        static Object otherKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, PHashingCollection owner,
                         @Cached NormalizeStringKeyNode normalizeStringKeyNode,
                         @Exclusive @Cached ReadAttributeFromPythonObjectNode readKey,
                         @Exclusive @Cached InlinedConditionProfile noValueProfile,
-                        @Cached(inline = false) GetItemNoStringKeyNode getItemNoStringKeyNode) {
+                        @Cached(inline = false) GetItemNoStringKeyNode getItemNoStringKeyNode) throws StorageChangedException {
             // Avoid an O(n) scan when the builtin slots determine how the key matches.
             Object match = normalizeStringKeyNode.execute(inliningTarget, key);
             if (match instanceof TruffleString string) {
-                return string(inliningTarget, self, string, -1, readKey, noValueProfile);
+                return string(inliningTarget, self, string, readKey, noValueProfile);
             }
             if (match == PNone.NO_VALUE) {
                 return null;
             }
-            return getItemNoStringKeyNode.execute(frame, self, key, keyHash);
+            return getItemNoStringKeyNode.execute(frame, self, key, keyHash, owner);
         }
 
         @GenerateInline(false)
         @GenerateUncached
         @ImportStatic({PGuards.class, DynamicObjectStorage.class})
         abstract static class GetItemNoStringKeyNode extends Node {
-            public abstract Object execute(Frame frame, DynamicObjectStorage self, Object key, long keyHash);
+            public abstract Object execute(Frame frame, DynamicObjectStorage self, Object key, long keyHash, PHashingCollection owner) throws StorageChangedException;
 
             @Specialization(guards = {"cachedShape == self.store.getShape()", "keyList.length < EXPLODE_LOOP_SIZE_LIMIT"}, limit = "1")
             @ExplodeLoop(kind = LoopExplosionKind.FULL_UNROLL_UNTIL_RETURN)
-            static Object notString(Frame frame, DynamicObjectStorage self, Object key, long hashIn,
+            static Object notString(Frame frame, DynamicObjectStorage self, Object key, long hashIn, PHashingCollection owner,
                             @Bind Node inliningTarget,
                             @Shared("readKey") @Cached(inline = false) ReadAttributeFromPythonObjectNode readKey,
                             @Exclusive @Cached("self.store.getShape()") Shape cachedShape,
                             @Exclusive @Cached(value = "keyArray(self)", dimensions = 1) Object[] keyList,
                             @Shared("eqNode") @Cached PyObjectRichCompareBool eqNode,
                             @Shared("hashNode") @Cached PyObjectHashNode hashNode,
-                            @Shared("noValueProfile") @Cached InlinedConditionProfile noValueProfile) {
+                            @Shared("noValueProfile") @Cached InlinedConditionProfile noValueProfile) throws StorageChangedException {
                 long hash = hashIn == -1 ? hashNode.execute(frame, inliningTarget, key) : hashIn;
+                if (owner != null) {
+                    owner.checkStorage(self);
+                }
                 for (Object currentKey : keyList) {
                     if (currentKey instanceof TruffleString) {
                         long keyHash = hashNode.execute(frame, inliningTarget, currentKey);
-                        if (keyHash == hash && eqNode.executeEq(frame, inliningTarget, key, currentKey)) {
-                            return string(inliningTarget, self, (TruffleString) currentKey, -1, readKey, noValueProfile);
+                        if (keyHash == hash) {
+                            boolean equal = eqNode.executeEq(frame, inliningTarget, key, currentKey);
+                            if (owner != null) {
+                                owner.checkStorage(self);
+                            }
+                            if (equal) {
+                                return string(inliningTarget, self, (TruffleString) currentKey, -1, owner, readKey, noValueProfile);
+                            }
                         }
                     }
                 }
@@ -372,20 +387,29 @@ public final class DynamicObjectStorage extends HashingStorage {
             }
 
             @Specialization(replaces = "notString")
-            static Object notStringLoop(Frame frame, DynamicObjectStorage self, Object key, long hashIn,
+            static Object notStringLoop(Frame frame, DynamicObjectStorage self, Object key, long hashIn, PHashingCollection owner,
                             @Bind Node inliningTarget,
                             @Shared("readKey") @Cached(inline = false) ReadAttributeFromPythonObjectNode readKey,
                             @Shared("eqNode") @Cached PyObjectRichCompareBool eqNode,
                             @Shared("hashNode") @Cached PyObjectHashNode hashNode,
-                            @Shared("noValueProfile") @Cached InlinedConditionProfile noValueProfile) {
+                            @Shared("noValueProfile") @Cached InlinedConditionProfile noValueProfile) throws StorageChangedException {
                 long hash = hashIn == -1 ? hashNode.execute(frame, inliningTarget, key) : hashIn;
+                if (owner != null) {
+                    owner.checkStorage(self);
+                }
                 Iterator<Object> keys = getKeysIterator(self.store.getShape());
                 while (hasNext(keys)) {
                     Object currentKey = getNext(keys);
                     if (currentKey instanceof TruffleString) {
                         long keyHash = hashNode.execute(frame, inliningTarget, currentKey);
-                        if (keyHash == hash && eqNode.executeEq(frame, inliningTarget, key, currentKey)) {
-                            return string(inliningTarget, self, (TruffleString) currentKey, -1, readKey, noValueProfile);
+                        if (keyHash == hash) {
+                            boolean equal = eqNode.executeEq(frame, inliningTarget, key, currentKey);
+                            if (owner != null) {
+                                owner.checkStorage(self);
+                            }
+                            if (equal) {
+                                return string(inliningTarget, self, (TruffleString) currentKey, -1, owner, readKey, noValueProfile);
+                            }
                         }
                     }
                 }

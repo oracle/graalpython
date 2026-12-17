@@ -85,7 +85,6 @@ import com.oracle.graal.python.builtins.objects.code.PCode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.IndexNodes.NormalizeIndexWithBoundsCheckNode;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
@@ -151,6 +150,7 @@ import com.oracle.graal.python.builtins.objects.typing.PTypeAliasType;
 import com.oracle.graal.python.compiler.MakeTypeParamKind;
 import com.oracle.graal.python.compiler.ParserCallbacksImpl;
 import com.oracle.graal.python.lib.IteratorExhausted;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyGenFetchStopIterationValue;
 import com.oracle.graal.python.lib.PyIterCheckNode;
 import com.oracle.graal.python.lib.PyIterNextNode;
@@ -3428,7 +3428,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                     map = (EconomicMapStorage) dict.getDictStorage();
                 } else {
                     long hash = hashNode.execute(frame, inliningTarget, key);
-                    map = (EconomicMapStorage) putNode.put(frame, inliningTarget, map, key, hash, value);
+                    map = (EconomicMapStorage) putNode.putAssumingStableStorage(frame, inliningTarget, map, key, hash, value);
                     dict.setDictStorage(map);
                 }
             }
@@ -3441,8 +3441,8 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @Specialization
         public static void perform(VirtualFrame frame, PDict item, Object key, Object value,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageSetItem setItem) {
-            item.setDictStorage(setItem.execute(frame, inliningTarget, item.getDictStorage(), key, value));
+                        @Cached PyDictSetItem setItem) {
+            setItem.execute(frame, inliningTarget, item, key, value);
         }
     }
 

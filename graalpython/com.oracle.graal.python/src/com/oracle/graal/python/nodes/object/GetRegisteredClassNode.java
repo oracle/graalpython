@@ -46,10 +46,9 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.GetNode;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.PythonClass;
 import com.oracle.graal.python.nodes.BuiltinNames;
@@ -130,14 +129,14 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
     }
 
     static Object lookupUncached(Node inliningTarget, Object foreignObject, Object metaObject) {
-        return lookup(inliningTarget, InlinedConditionProfile.getUncached(), foreignObject, metaObject, InteropLibrary.getUncached(), ObjectHashMapFactory.GetNodeGen.getUncached());
+        return lookup(inliningTarget, InlinedConditionProfile.getUncached(), foreignObject, metaObject, InteropLibrary.getUncached(), GetItemWithHashNode.getUncached());
     }
 
     @Specialization(replaces = "getCachedClassLookup", guards = {"!objectLibrary.isMetaObject(foreignObject)", "objectLibrary.hasMetaObject(foreignObject)"})
     static Object getFullLookupNode(Object foreignObject,
                     @Bind Node node,
                     @Cached InlinedConditionProfile inlinedConditionProfile,
-                    @Cached ObjectHashMap.GetNode getNode,
+                    @Cached GetItemWithHashNode getNode,
                     @CachedLibrary(limit = "getCallSiteInlineCacheMaxDepth()") @Exclusive InteropLibrary objectLibrary,
                     @CachedLibrary(limit = "getCallSiteInlineCacheMaxDepth()") @Exclusive InteropLibrary classLibrary) {
         return lookup(node, inlinedConditionProfile, foreignObject, getMetaObject(objectLibrary, foreignObject), classLibrary, getNode);
@@ -148,7 +147,7 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
                     Object foreignObject,
                     Object metaObject,
                     InteropLibrary metaObjectLibrary,
-                    GetNode getNode) {
+                    GetItemWithHashNode getNode) {
         try {
             // lookup generated classes
             // For now, we assume that the keys in the InteropGeneratedClassCache and
@@ -172,7 +171,7 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
                     Object metaObject,
                     Object[] bases,
                     Node inliningTarget,
-                    PutNode putNode) throws UnsupportedMessageException {
+                    SetItemWithHashNode putNode) throws UnsupportedMessageException {
         InteropLibrary interopLibrary = InteropLibrary.getUncached(metaObject);
         var context = PythonContext.get(inliningTarget);
         String languageName;
@@ -215,7 +214,7 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
         // set module attribute for nicer debug print, but don't add it to the module to prevent
         // access to the class
         pythonClass.setAttribute(SpecialAttributeNames.T___MODULE__, module.getAttribute(SpecialAttributeNames.T___NAME__));
-        putNode.put(null, inliningTarget, context.interopGeneratedClassCache, metaObject, InteropLibrary.getUncached().identityHashCode(metaObject), pythonClass);
+        putNode.execute(null, inliningTarget, context.interopGeneratedClassCache, metaObject, InteropLibrary.getUncached().identityHashCode(metaObject), pythonClass);
         return pythonClass;
     }
 
@@ -234,7 +233,7 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
         try {
             var registry = PythonContext.get(inliningTarget).interopTypeRegistry;
             var foundClasses = new LinkedHashSet<>();
-            var getNode = ObjectHashMapFactory.GetNodeGen.getUncached();
+            var getNode = GetItemWithHashNode.getUncached();
             // Search first directly for the class as the key
             // It always return an array of python classes or null
             var possiblePythonClasses = (Object[]) getNode.execute(null,
@@ -255,7 +254,7 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
                                             metaObject,
                                             foundClasses.toArray(),
                                             inliningTarget,
-                                            ObjectHashMap.PutNode.getUncached());
+                                            SetItemWithHashNode.getUncached());
         } catch (UnsupportedMessageException | InvalidArrayIndexException e) {
             throw CompilerDirectives.shouldNotReachHere(e);
         }
@@ -263,8 +262,8 @@ public abstract class GetRegisteredClassNode extends PNodeWithContext {
 
     private static void searchAllParentClassesBfs(Object[] children,
                     LinkedHashSet<Object> foundClasses,
-                    ObjectHashMap.MutableMap registry,
-                    ObjectHashMap.GetNode getNode,
+                    PDict registry,
+                    GetItemWithHashNode getNode,
                     Node inliningTarget) throws UnsupportedMessageException, InvalidArrayIndexException {
         if (children == null || children.length == 0) {
             // branch finished

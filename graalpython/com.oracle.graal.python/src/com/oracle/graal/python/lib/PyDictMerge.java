@@ -53,6 +53,8 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageTransferItem;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageTransferItemToCollection;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.DictNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -116,6 +118,7 @@ public abstract class PyDictMerge extends PNodeWithContext {
                         @Cached DictNodes.GetDictStorageNode getStorageNode,
                         @Cached DictNodes.UpdateDictStorageNode updateStorageNode,
                         @Cached HashingStorageTransferItem transferItem,
+                        @Cached HashingStorageTransferItemToCollection transferToCollection,
                         @Cached HashingStorageGetIterator getMappingIter,
                         @Cached HashingStorageIteratorNext iterNext,
                         @Cached HashingStorageLen mappingLenNode,
@@ -134,13 +137,14 @@ public abstract class PyDictMerge extends PNodeWithContext {
                 EconomicMapStorage map = (EconomicMapStorage) targetStorage;
                 HashingStorage reserved = map.ensureCapacity((long) map.size() + initialSize);
                 updateStorageNode.execute(inliningTarget, target, targetStorage, reserved);
-                targetStorage = reserved;
             }
             HashingStorageIterator iterator = getMappingIter.execute(inliningTarget, mappingStorage);
             while (iterNext.execute(inliningTarget, mappingStorage, iterator)) {
-                HashingStorage newStorage = transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
-                updateStorageNode.execute(inliningTarget, target, targetStorage, newStorage);
-                targetStorage = newStorage;
+                if (target instanceof PHashingCollection collection) {
+                    transferToCollection.execute(frame, inliningTarget, mappingStorage, iterator, collection);
+                } else {
+                    transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
+                }
                 if (initialSize != mappingLenNode.execute(inliningTarget, mapping.getDictStorage())) {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
                 }

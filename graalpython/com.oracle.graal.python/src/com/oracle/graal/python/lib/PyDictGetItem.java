@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,11 +40,9 @@
  */
 package com.oracle.graal.python.lib;
 
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
-import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
@@ -53,7 +51,6 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
-import com.oracle.truffle.api.strings.TruffleString;
 
 /**
  * Equivalent to use for the various PyDict_GetItem* functions available in CPython. Note that these
@@ -74,24 +71,10 @@ public abstract class PyDictGetItem extends Node {
 
     public abstract Object execute(Frame frame, Node inliningTarget, PDict dict, Object item);
 
-    // We never need a frame for reading string keys
     @Specialization
-    static Object getString(Node inliningTarget, PDict dict, TruffleString item,
-                    @Shared("getItem") @Cached HashingStorageGetItem getItem) {
-        return getItem.execute(inliningTarget, dict.getDictStorage(), item);
-    }
-
-    @Specialization(replaces = "getString")
-    static Object getItemCached(VirtualFrame frame, Node inliningTarget, PDict dict, Object item,
-                    @Shared("getItem") @Cached HashingStorageGetItem getItem) {
-        return getItem.execute(frame, inliningTarget, dict.getDictStorage(), item);
-    }
-
-    @Specialization(replaces = "getItemCached")
-    @InliningCutoff
-    static Object getItem(Node inliningTarget, PDict dict, Object item,
-                    @Shared("getItem") @Cached HashingStorageGetItem getItem) {
-        return getItem.execute(null, inliningTarget, dict.getDictStorage(), item);
+    static Object getItem(Frame frame, Node inliningTarget, PDict dict, Object item,
+                    @Cached GetItemNode getItem) {
+        return getItem.execute(frame, inliningTarget, dict, item);
     }
 
     @NeverDefault

@@ -97,7 +97,7 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.io.PStringIO.PStringIOBufToStringNode;
 import com.oracle.graal.python.builtins.modules.io.TextIOWrapperNodes.FindLineEndingNode;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.StringReplaceNode;
@@ -684,7 +684,7 @@ public final class StringIOBuiltins extends PythonBuiltins {
                         @Cached GetOrCreateDictNode getDict,
                         @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
-                        @Cached HashingStorageAddAllToOther addAllToOtherNode,
+                        @Cached HashingStorageAddAllToCollection addAllToOtherNode,
                         @Cached PyTupleCheckNode tupleCheckNode,
                         @Cached PRaiseNode raiseNode) {
             if (!tupleCheckNode.execute(inliningTarget, state)) {

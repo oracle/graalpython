@@ -67,7 +67,6 @@ import com.oracle.graal.python.builtins.objects.PNotImplemented;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -275,12 +274,10 @@ public final class SimpleNamespaceBuiltins extends PythonBuiltins {
 
         @CompilerDirectives.ValueType
         protected static final class NSReprState {
-            private final HashingStorage dictStorage;
             private final ArrayList<Pair<TruffleString, TruffleString>> items;
 
             @CompilerDirectives.TruffleBoundary
-            NSReprState(HashingStorage dictStorage) {
-                this.dictStorage = dictStorage;
+            NSReprState() {
                 this.items = new ArrayList<>();
             }
 
@@ -330,11 +327,11 @@ public final class SimpleNamespaceBuiltins extends PythonBuiltins {
                             @Cached PyObjectReprAsTruffleStringNode valueReprNode,
                             @Cached CastToTruffleStringNode castStrKey,
                             @Cached HashingStorageIteratorKey itKey,
-                            @Cached HashingStorageGetItem getItem) {
+                            @Cached HashingStorageIteratorValue itValue) {
                 Object keyObj = itKey.execute(inliningTarget, storage, it);
                 if (PGuards.isString(keyObj)) {
                     TruffleString key = castStrKey.execute(inliningTarget, keyObj);
-                    TruffleString valueReprString = getReprString(frame, inliningTarget, getItem.execute(inliningTarget, state.dictStorage, key), valueReprNode);
+                    TruffleString valueReprString = getReprString(frame, inliningTarget, itValue.execute(inliningTarget, storage, it), valueReprNode);
                     appendItem(state, key, valueReprString);
                 }
                 return state;
@@ -369,7 +366,7 @@ public final class SimpleNamespaceBuiltins extends PythonBuiltins {
             }
             try {
                 HashingStorage dictStorage = getDict.execute(inliningTarget, ns).getDictStorage();
-                final NSReprState state = new NSReprState(dictStorage);
+                final NSReprState state = new NSReprState();
                 forEachNode.execute(null, inliningTarget, dictStorage, consumerNode, state);
                 state.appendToTruffleStringBuilder(sb, appendStringNode);
                 appendStringNode.execute(sb, T_RPAREN);

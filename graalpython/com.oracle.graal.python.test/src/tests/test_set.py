@@ -915,3 +915,98 @@ def test_frozenset_constructor_copies_subclass_instance():
 
     exact = frozenset([1, 2])
     assert frozenset(exact) is exact
+
+
+def test_set_retries_after_equality_replaces_storage():
+    class Key:
+        on_eq = None
+
+        def __hash__(self):
+            return -2
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return isinstance(other, Key)
+
+    for operation, present in (
+        (lambda s, key: s.update({key}), True),
+        (lambda s, key: s.symmetric_difference_update({key}), False),
+    ):
+        stored_key = Key()
+        new_key = Key()
+        s = {stored_key}
+
+        def grow():
+            s.update(range(64))
+
+        stored_key.on_eq = grow
+        operation(s, new_key)
+        assert s.issuperset(range(64))
+        assert (new_key in s) == present
+
+
+def test_set_operations_follow_storage_replaced_during_comparison():
+    class Key:
+        on_eq = None
+
+        def __hash__(self):
+            return -2
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return isinstance(other, Key)
+
+    for operation, clears_left, expected in (
+        (set.issubset, False, False),
+        (set.isdisjoint, True, True),
+        (lambda a, b: len(a & b), True, 0),
+        (lambda a, b: len(a - b), False, 1),
+    ):
+        left_key, right_key = Key(), Key()
+        left, right = {left_key}, {right_key}
+        if clears_left:
+            left_key.on_eq = left.clear
+        else:
+            right_key.on_eq = right.clear
+        assert operation(left, right) == expected
+        assert not (left if clears_left else right)
+
+    for operation in (set.difference_update, set.__isub__):
+        left_key = Key()
+        left, right = {left_key}, {Key()}
+        left_key.on_eq = lambda: left.add(42)
+        operation(left, right)
+        assert left == {42}
+
+
+def test_set_difference_update_follows_replaced_operand():
+    class Key:
+        on_eq = None
+
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            if self.on_eq is not None:
+                self.on_eq()
+            return isinstance(other, Key)
+
+    for operation in (set.difference_update, set.__isub__):
+        for replacement in ((), (0, 2)):
+            key = Key()
+            left, right = {key, 1, 2}, {Key(), 1}
+
+            def replace():
+                right.clear()
+                right.update(replacement)
+
+            key.on_eq = replace
+            operation(left, right)
+            assert right == set(replacement)
+            assert left == ({1} if replacement else {1, 2})

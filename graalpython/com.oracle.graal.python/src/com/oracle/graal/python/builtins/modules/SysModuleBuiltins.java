@@ -728,7 +728,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
     private static PFrozenSet createStdLibModulesSet(PythonLanguage language) {
         EconomicMapStorage storage = EconomicMapStorage.create(STDLIB_MODULE_NAMES.length);
         for (String s : STDLIB_MODULE_NAMES) {
-            storage = storage.putUncached(s, PNone.NONE);
+            storage = storage.putUncachedAssumingStableStorage(s, PNone.NONE);
         }
         return PFactory.createFrozenSet(language, storage);
     }
@@ -740,9 +740,9 @@ public final class SysModuleBuiltins extends PythonBuiltins {
             String javaOption = option.toJavaStringUncached();
             int equals = javaOption.indexOf('=');
             if (equals < 0) {
-                storage = storage.putUncached(option, true);
+                storage = storage.putUncachedAssumingStableStorage(option, true);
             } else {
-                storage = storage.putUncached(toTruffleStringUncached(javaOption.substring(0, equals)), toTruffleStringUncached(javaOption.substring(equals + 1)));
+                storage = storage.putUncachedAssumingStableStorage(toTruffleStringUncached(javaOption.substring(0, equals)), toTruffleStringUncached(javaOption.substring(equals + 1)));
             }
         }
         return PFactory.createDict(language, storage);
@@ -1063,7 +1063,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
             for (Thread thread : targetThreads) {
                 long key = thread.threadId();
                 long hash = PyObjectHashNode.hash(key);
-                storage = (EconomicMapStorage) ObjectHashMap.PutNode.putUncached(storage, key, hash, frames.getOrDefault(thread, PNone.NONE));
+                storage = (EconomicMapStorage) ObjectHashMap.PutNode.putUncachedAssumingStableStorage(storage, key, hash, frames.getOrDefault(thread, PNone.NONE));
             }
             return storage;
         }

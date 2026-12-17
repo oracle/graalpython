@@ -87,6 +87,118 @@ def test_storage_replacement_growth_and_churn():
     assert list(d) == list(copied)
 
 
+def test_dict_reloads_storage_after_hash():
+    class Key:
+        on_hash = None
+        hash_calls = 0
+
+        def __hash__(self):
+            self.hash_calls += 1
+            callback = self.on_hash
+            if callback is not None:
+                self.on_hash = None
+                callback()
+            return -2
+
+    key = Key()
+    for operation, expected, d in (
+        (lambda d: d[key], "inserted by hash", {}),
+        (lambda d: key in d, True, {}),
+        (lambda d: d.setdefault(key, "default"), "inserted by hash", {}),
+        (lambda d: d.pop(key), "inserted by hash", {1: 1}),
+    ):
+
+        def insert_key():
+            d[key] = "inserted by hash"
+
+        key.on_hash = insert_key
+        assert operation(d) == expected
+
+    d = {-1: "keep"}
+
+    def grow():
+        d.update((i, i) for i in range(32))
+
+    key.on_hash = grow
+    key.hash_calls = 0
+    d[key] = "assigned"
+    assert key.hash_calls == 1
+    assert d[key] == "assigned"
+    assert d[31] == 31
+    assert len(d) == 34
+
+
+def test_dict_retries_after_equality_replaces_storage():
+    class Key:
+        on_eq = None
+        hash_calls = 0
+
+        def __hash__(self):
+            self.hash_calls += 1
+            return -2
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return type(other) is Key
+
+    class Blocker:
+        def __hash__(self):
+            return -2
+
+    for operation, expected, remaining in (
+        (lambda d, key: d[key], "after", "after"),
+        (lambda d, key: d.pop(key), "after", None),
+        (lambda d, key: d.setdefault(key, "default"), "after", "after"),
+        (lambda d, key: d.__setitem__(key, "assigned"), None, "assigned"),
+    ):
+        stored_key = Key()
+        key = Key()
+        d = {Blocker(): "blocker", stored_key: "before"}
+
+        def grow():
+            for i in range(32):
+                d[i] = i
+            d[stored_key] = "after"
+
+        stored_key.on_eq = grow
+        assert operation(d, key) == expected
+        assert key.hash_calls == 1
+        assert d.get(stored_key) == remaining
+        assert d[31] == 31
+
+    stored_key = Key()
+    key = Key()
+    d = {stored_key: "before"}
+    source = {key: "merged"}
+
+    def grow():
+        for i in range(32):
+            d[i] = i
+
+    stored_key.on_eq = grow
+    d.update(source)
+    assert d[stored_key] == "merged"
+    assert d[31] == 31
+    assert len(d) == 33
+
+
+def test_dict_equality_follows_replacement_after_value_comparison():
+    class Value:
+        def __eq__(self, other):
+            if left["second"] == "same":
+                left.clear()
+                left.update(first=self, second="changed")
+            return isinstance(other, Value)
+
+    left = {"first": Value(), "second": "same"}
+    right = {"first": Value(), "second": "same"}
+    assert left != right
+    assert left["second"] == "changed"
+
+
 def test_iterators_follow_reservation_and_value_updates():
     for reverse in (False, True):
         for kind in ("keys", "values", "items"):
@@ -1291,6 +1403,28 @@ def test_setdefault():
     assert key.hash_called == 2
 
 
+def test_setdefault_inserts_after_one_probe():
+    class Key:
+        comparisons = 0
+
+        def __hash__(self):
+            return 42
+
+        def __eq__(self, other):
+            self.comparisons += 1
+            if self.comparisons == 2:
+                d.clear()
+                d[self] = "existing"
+            assert self.comparisons <= 2
+            return False
+
+    colliding_key, key = Key(), Key()
+    d = {colliding_key: "existing"}
+    assert d.setdefault(key, "default") == "default"
+    assert colliding_key.comparisons == 1
+    assert list(d.values()) == ["existing", "default"]
+
+
 def test_keys_contained():
     helper_keys_contained(lambda x: x.keys())
     helper_keys_contained(lambda x: x.items())
@@ -2040,6 +2174,32 @@ def test_hashcode_str_subclass():
     assert {42: 4, s: 1}[subclass(s)] == 1
     assert {42: 4, subclass(s): 1}[s] == 1
 
+def test_append_in_eq_during_lookup():
+    class Key:
+        def __init__(self, d, hash):
+            self.d = d
+            self.done = False
+            self.hash = hash
+        def __hash__(self):
+            return self.hash
+        def __eq__(self, other):
+            if not self.done:
+                self.done = True
+                d[self.hash] = 'expected value ' + str(self.hash)
+            return other is self
+
+    d = dict()
+    for i in range(256):
+        k = Key(d, i)
+        d[k] = 'other value ' + str(i)
+        # 1 should have the same hash as Key, the __eq__ should insert actual 1.
+        # What may happen:
+        # 1. the insertion does not cause rehashing, no side effect is detected and lookup
+        # is not restarted, but it still finds the item, because now it is in a collision chain
+        # 2. the insertion causes rehashing, the indices array is relocated, the side effect
+        # is detected and we restart the lookup
+        assert d[i] == 'expected value ' + str(i)
+
 def test_delete_in_eq_during_lookup():
     class Key:
         def __init__(self, d):
@@ -2467,3 +2627,25 @@ def test_reverse_dict_iterators_after_storage_shrinks():
     d["k0"] = 0
     for iterator in iterators:
         assert list(iterator) == []
+
+
+def test_dynamic_dict_insertion_preserves_reentrant_update():
+    class Instance:
+        pass
+
+    instance = Instance()
+    instance.foo = "foo"
+    attributes = instance.__dict__
+
+    class CollidingKey:
+        def __hash__(self):
+            return hash("foo")
+
+        def __eq__(self, other):
+            instance.bar = "bar"
+            return False
+
+    key = CollidingKey()
+    attributes[key] = "key"
+    assert instance.bar == "bar"
+    assert attributes[key] == "key"

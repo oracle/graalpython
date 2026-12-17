@@ -81,10 +81,10 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.buffer.PythonBufferAccessLibrary;
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyBufferRelease;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyObjectCheckBuffer;
 import com.oracle.graal.python.lib.PyObjectGetBuffer;
@@ -183,7 +183,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
         }
         EconomicMapStorage algos = EconomicMapStorage.create(digests.size());
         for (var digest : digests) {
-            algos = algos.putUncached(digest, PNone.NONE);
+            algos = algos.putUncachedAssumingStableStorage(digest, PNone.NONE);
         }
         self.setAttribute(tsLiteral("openssl_md_meth_names"), PFactory.createFrozenSet(language, algos));
         PDict constructors = PFactory.createDict(language, EconomicMapStorage.create());
@@ -195,7 +195,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
             PythonModule mod = module.equals(J_SHA3) ? sha3module : core.lookupBuiltinModule(toTruffleStringUncached(module));
             addDigestAlias(self, mod, readNode, constructors, DIGEST_ALIASES[i]);
         }
-        self.setModuleState(constructors.getDictStorage());
+        self.setModuleState(constructors);
     }
 
     @Builtin(name = "compare_digest", parameterNames = {"a", "b"})
@@ -297,7 +297,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
 
         @Specialization(guards = "!isString(digestmod)")
         static Object hmacNewFromFunction(VirtualFrame frame, Node inliningTarget, PythonModule self, Object key, Object msg, Object digestmod, boolean oneShot,
-                        @Cached HashingStorageNodes.HashingStorageGetItem getItemNode,
+                        @Cached PyDictGetItem getItemNode,
                         @Exclusive @Cached CastToTruffleStringNode castStr,
                         @Exclusive @Cached CastToJavaStringNode castJStr,
                         @Shared("concatStr") @Cached TruffleString.ConcatNode concatStr,
@@ -307,7 +307,7 @@ public final class HashlibModuleBuiltins extends PythonBuiltins {
                         @Exclusive @Cached PRaiseNode raiseNode,
                         @Shared @Cached PyBufferRelease releaseBuffer) {
             // cast guaranteed in our initialize
-            EconomicMapStorage constructors = self.getModuleState(EconomicMapStorage.class);
+            PDict constructors = self.getModuleState(PDict.class);
             Object name = getItemNode.execute(frame, inliningTarget, constructors, digestmod);
             if (name != null) {
                 assert name instanceof TruffleString; // guaranteed in our initialize

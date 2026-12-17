@@ -58,7 +58,7 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.list.PList;
@@ -168,13 +168,13 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PyDictDelItem delItem,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
             PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
 
-            if (getItem.hasKey(frame, inliningTarget, (dialects).getDictStorage(), nameObj)) {
+            if (getItem.hasKey(frame, inliningTarget, dialects, nameObj)) {
                 delItem.execute(frame, inliningTarget, dialects, nameObj);
             } else {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.CSVError, ErrorMessages.UNKNOWN_DIALECT);
