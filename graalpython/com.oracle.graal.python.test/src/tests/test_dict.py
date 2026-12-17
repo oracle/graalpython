@@ -186,6 +186,48 @@ def test_dict_retries_after_equality_replaces_storage():
     assert len(d) == 33
 
 
+def test_dict_probe_after_popitem_during_key_comparison():
+    class Colliding:
+        def __hash__(self):
+            return 42
+
+    class Key(Colliding):
+        on_eq = None
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return isinstance(other, Key)
+
+        __hash__ = Colliding.__hash__
+
+    for reinsert_original in (False, True):
+        deleted = Colliding()
+        stored_key = Key()
+        probe = Key()
+        replacement = stored_key if reinsert_original else Colliding()
+        d = {0: 0, 1: 1, deleted: "deleted", stored_key: "original"}
+        if reinsert_original:
+            # Reinsertion can move the same key into an earlier sparse bucket.
+            del d[deleted]
+
+        def reinsert():
+            key, value = d.popitem()
+            assert key is stored_key
+            assert value == "original"
+            d[replacement] = "reinserted"
+
+        stored_key.on_eq = reinsert
+        if reinsert_original:
+            assert d.pop(probe) == "reinserted"
+            assert list(d) == [0, 1]
+        else:
+            assert d.get(probe) is None
+            assert d[replacement] == "reinserted"
+
+
 def test_dict_equality_follows_replacement_after_value_comparison():
     class Value:
         def __eq__(self, other):

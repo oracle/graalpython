@@ -193,8 +193,6 @@ public class ObjectHashMap extends HashingStorage {
     // Number of entries inserted into this generation, including insertions that reused dummies.
     // This bounds the number of used sparse buckets and is never decremented by removal.
     private int insertions;
-    // Reentrant insertions must leave dummies in place while a probe is suspended.
-    private int suspendedProbes;
 
     public ObjectHashMap(int capacity) {
         this(capacity, false);
@@ -821,7 +819,7 @@ public class ObjectHashMap extends HashingStorage {
                         byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int indicesLen, int compactIndex, int index)
                         throws RestartLookupException, StorageChangedException {
             markCollision(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex);
-            boolean canReuseDummy = !FREE_THREADING && map.suspendedProbes == 0;
+            boolean canReuseDummy = !FREE_THREADING;
             int firstDummy = canReuseDummy && index == DUMMY_INDEX ? compactIndex : -1;
             long perturb = keyHash;
             int searchLimit = indicesLen + PERTURB_SHIFTS_COUT;
@@ -832,7 +830,11 @@ public class ObjectHashMap extends HashingStorage {
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
                     if (collisionFoundNoValue.profile(inliningTarget, index == EMPTY_INDEX)) {
-                        boolean reuseDummy = firstDummy >= 0 && map.suspendedProbes == 0;
+                        boolean reuseDummy = firstDummy >= 0;
+                        if (reuseDummy && getIndex(metadata, indicesOffset, indexByteSize, firstDummy) != DUMMY_INDEX) {
+                            // A comparison may have inserted the sought key into this bucket.
+                            throw RestartLookupException.INSTANCE;
+                        }
                         return putNew(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehash2Profile, key, keyHash, value,
                                         reuseDummy ? firstDummy : compactIndex, reuseDummy, owner, keepExisting);
                     }
@@ -1062,22 +1064,13 @@ public class ObjectHashMap extends HashingStorage {
         if (originalKey == key) {
             return true;
         }
-        boolean result;
-        if (FREE_THREADING) {
-            result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
-        } else {
-            suspendedProbes++;
-            try {
-                result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
-            } finally {
-                suspendedProbes--;
-            }
-        }
+        boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
         if (owner != null) {
             owner.checkStorage(expectedStorage);
         }
-        if (getIndex(metadata, indicesOffset, indexByteSize, compactIndex) == DUMMY_INDEX) {
-            // A pop and reinsertion can reuse the same dense slot, even for the same key.
+        // Like CPython, verify that the dense entry still holds the original key. Our callers
+        // also use the sparse bucket, which can move on reinsertion even for the same dense entry.
+        if (getKey(index) != originalKey || unwrapIndex(getIndex(metadata, indicesOffset, indexByteSize, compactIndex)) != index) {
             throw RestartLookupException.INSTANCE;
         }
         return result;
