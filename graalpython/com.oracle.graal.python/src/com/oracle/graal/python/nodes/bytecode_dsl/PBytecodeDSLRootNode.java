@@ -2319,7 +2319,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
     @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = TruffleString.class)
-    @ImportStatic({PGuards.class, TpSlots.class, PythonUtils.class, DynamicObjectStorage.class})
+    @ImportStatic({PGuards.class, TpSlots.class, PythonUtils.class, DynamicObjectStorage.class, GetClassNode.class})
     public static final class GetAttribute {
         @Idempotent
         public static boolean isBuiltinModule(Shape cachedShape) {
@@ -2546,11 +2546,6 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
                 return hasObjectOrModuleGetattro(klass.getTpSlots()) && LookupAttributeInMRONode.lookupSlowPathNoSideEffects(klass, key) == PNone.NO_VALUE;
             }
             return false;
-        }
-
-        public static PythonClass getPythonClassOrNull(Shape cachedShape) {
-            CompilerAsserts.neverPartOfCompilation();
-            return cachedShape.getDynamicType() instanceof PythonClass kls ? kls : null;
         }
 
         public static Assumption getTypeStableAssumption(PythonClass klass) {
@@ -2925,7 +2920,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
 
     @Operation(storeBytecodeIndex = false)
     @ConstantOperand(type = TruffleString.class)
-    @ImportStatic({PGuards.class, GetAttribute.class})
+    @ImportStatic({PGuards.class, GetAttribute.class, GetClassNode.class})
     public static final class SetAttribute {
         private static boolean hasObjectSetattro(TpSlots slots) {
             return slots.tp_setattro() == ObjectBuiltins.SLOTS.tp_setattro();
