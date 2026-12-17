@@ -1257,9 +1257,8 @@ public final class TypeBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached CollectKeysNode collectKeys) {
-            EconomicMapStorage map = EconomicMapStorage.create();
-            PDict dict = PFactory.createDict(language, map);
-            collectKeys.execute(frame, inliningTarget, klass, dict, map);
+            PDict dict = PFactory.createDict(language, EconomicMapStorage.create());
+            collectKeys.execute(frame, inliningTarget, klass, dict);
             return PFactory.createList(language, ((ObjectHashMap) dict.getDictStorage()).getKeys(inliningTarget));
         }
 
@@ -1272,10 +1271,10 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class CollectKeysNode extends Node {
-        public abstract void execute(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict, ObjectHashMap map);
+        public abstract void execute(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict);
 
         @Specialization
-        static void collect(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict, ObjectHashMap map,
+        static void collect(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict,
                         @Cached PyObjectLookupAttr lookupDict,
                         @Cached PyObjectLookupAttr lookupBases,
                         @Cached AddKeysToHashMap addKeysToHashMap,
@@ -1288,7 +1287,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             while (!worklist.isEmpty()) {
                 Object currentType = worklist.pop();
                 Object ns = lookupDict.execute(frame, inliningTarget, currentType, T___DICT__);
-                addKeysToHashMap.execute(frame, inliningTarget, ns, dict, (ObjectHashMap) dict.getDictStorage());
+                addKeysToHashMap.execute(frame, inliningTarget, ns, dict);
                 Object basesAttr = lookupBases.execute(frame, inliningTarget, currentType, T___BASES__);
                 if (pyTupleCheckNode.execute(inliningTarget, basesAttr)) {
                     PTuple basesTuple = constructTupleNode.execute(frame, basesAttr);
@@ -1309,8 +1308,7 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class AddKeysToHashMap extends Node {
-        public final void execute(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict, ObjectHashMap map) {
-            assert dict.getDictStorage() == map;
+        public final void execute(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict) {
             if (ns == NO_VALUE) {
                 return;
             }
@@ -1321,13 +1319,13 @@ public final class TypeBuiltins extends PythonBuiltins {
             if (mapping instanceof PDict source && source.getDictStorage() instanceof DynamicObjectStorage storage) {
                 ns = storage;
             }
-            executeImpl(frame, inliningTarget, ns, dict, map);
+            executeImpl(frame, inliningTarget, ns, dict);
         }
 
-        public abstract void executeImpl(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict, ObjectHashMap map);
+        public abstract void executeImpl(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict);
 
         @Specialization
-        static void doDynamicObjectStorage(VirtualFrame frame, Node inliningTarget, DynamicObjectStorage storage, @SuppressWarnings("unused") PDict dict, ObjectHashMap map,
+        static void doDynamicObjectStorage(VirtualFrame frame, Node inliningTarget, DynamicObjectStorage storage, PDict dict,
                         @Cached GetKeyArrayNode keyDomKeyArrayNode,
                         @Cached TruffleString.HashCodeNode hashCodeNode,
                         @Cached InlinedConditionProfile mayHaveNoValueProfile,
@@ -1337,6 +1335,7 @@ public final class TypeBuiltins extends PythonBuiltins {
                             (storage.getStore().getShape().getFlags() & HAS_NO_VALUE_PROPERTIES) != 0);
             Object[] keys = keyDomKeyArrayNode.execute(storage.getStore());
             loopProfile.profileCounted(inliningTarget, keys.length);
+            ObjectHashMap map = (ObjectHashMap) dict.getDictStorage();
             map = map.ensureCapacity((long) map.size() + keys.length);
             // The DOM access is almost always going to be polymorphic,
             // so save the cache invalidation dance and cached node footprint
@@ -1352,7 +1351,7 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Fallback
-        static void doGeneric(VirtualFrame frame, @SuppressWarnings("unused") Node inliningTarget, Object ns, PDict dict, @SuppressWarnings("unused") ObjectHashMap map,
+        static void doGeneric(VirtualFrame frame, @SuppressWarnings("unused") Node inliningTarget, Object ns, PDict dict,
                         @Cached UpdateSingleNode updateSingleNode) {
             updateSingleNode.execute(frame, dict, ns);
         }

@@ -56,6 +56,7 @@ import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.C
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 import static com.oracle.graal.python.nodes.ErrorMessages.BAD_ARG_TO_INTERNAL_FUNC;
 import static com.oracle.graal.python.nodes.ErrorMessages.HASH_MISMATCH;
+import static com.oracle.graal.python.nodes.ErrorMessages.MUTATED_DURING_UPDATE;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.T_KEYS;
 import static com.oracle.graal.python.runtime.PythonContext.NATIVE_NULL;
 import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.NULLPTR;
@@ -228,7 +229,7 @@ public final class PythonCextDictBuiltins {
                     return 0;
                 }
                 convertStorageProfile.enter(inliningTarget);
-                map = (EconomicMapStorage) copyEntries.execute(null, inliningTarget, storage, EconomicMapStorage.create(len));
+                map = (EconomicMapStorage) copyEntries.execute(null, inliningTarget, storage, dict, EconomicMapStorage.create(len));
                 dict.setDictStorage(map);
                 if (storage instanceof DynamicObjectStorage dynamicStorage &&
                                 dynamicStorage.getStore() instanceof PythonObject owner) {
@@ -812,14 +813,26 @@ public final class PythonCextDictBuiltins {
                         @Cached HashingStorageIteratorKeyHash itBKeyHash,
                         @Cached GetItemWithHashNode getAItem,
                         @Cached SetItemWithHashNode setAItem,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached PRaiseNode raiseNode,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile) {
             HashingStorage bStorage = b.getDictStorage();
+            int initialSize = lenNode.execute(inliningTarget, bStorage);
             HashingStorageIterator bIt = getBIter.execute(inliningTarget, bStorage);
             while (loopProfile.profile(inliningTarget, itBNext.execute(inliningTarget, bStorage, bIt))) {
                 Object key = itBKey.execute(inliningTarget, bStorage, bIt);
                 long hash = itBKeyHash.execute(null, inliningTarget, bStorage, bIt);
-                if (getAItem.execute(null, inliningTarget, a, key, hash) != null) {
-                    setAItem.execute(null, inliningTarget, a, key, hash, itBValue.execute(inliningTarget, bStorage, bIt));
+                Object value = itBValue.execute(inliningTarget, bStorage, bIt);
+                if (getAItem.execute(null, inliningTarget, a, key, hash) == null) {
+                    setAItem.execute(null, inliningTarget, a, key, hash, value);
+                }
+                HashingStorage current = b.getDictStorage();
+                if (initialSize != lenNode.execute(inliningTarget, current)) {
+                    throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.RuntimeError, MUTATED_DURING_UPDATE, "dict");
+                }
+                if (current != bStorage) {
+                    bIt.checkStorageTransition(bStorage, current);
+                    bStorage = current;
                 }
             }
             return 0;
@@ -838,7 +851,7 @@ public final class PythonCextDictBuiltins {
                         @Cached SetItemNode setItemA,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
                         @Cached InlinedBranchProfile noKeyProfile) {
-            Object attr = getKeys.execute(null, inliningTarget, a, T_KEYS);
+            Object attr = getKeys.execute(null, inliningTarget, b, T_KEYS);
             PList keys = listNode.execute(null, callNode.execute(null, attr));
 
             SequenceStorage keysStorage = keys.getSequenceStorage();
@@ -871,7 +884,7 @@ public final class PythonCextDictBuiltins {
                         @Cached HashingStorageNodes.HashingStorageForEach forEachNode,
                         @Cached DictTraverseCallback traverseCallback) {
             HashingStorage dictStorage = self.getDictStorage();
-            boolean res = forEachNode.execute(null, inliningTarget, dictStorage, traverseCallback, false);
+            boolean res = forEachNode.executeWithFixedStorage(null, inliningTarget, dictStorage, traverseCallback, false);
             if (CApiContext.GC_LOGGER.isLoggable(Level.FINE)) {
                 CApiContext.GC_LOGGER.fine(PythonUtils.formatJString("Maybe untrack dict %s: %s", self, res));
             }

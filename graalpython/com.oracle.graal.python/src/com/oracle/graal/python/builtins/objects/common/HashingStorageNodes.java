@@ -710,7 +710,7 @@ public class HashingStorageNodes {
             // We don't know if __eq__ on the keys has side effects and might mutate this dict so
             // assume yes
             var copy = EconomicMapStorage.createWithSideEffects();
-            return addAllToOther.execute(null, inliningTarget, self, copy);
+            return addAllToOther.executeWithFixedStorage(null, inliningTarget, self, copy);
         }
     }
 
@@ -1336,24 +1336,31 @@ public class HashingStorageNodes {
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageForEach extends Node {
         @SuppressWarnings("unchecked")
-        public static <T> T executeUncached(HashingStorage storage, HashingStorageForEachCallback<T> callback, T accumulator) {
-            return (T) HashingStorageForEachNodeGen.getUncached().executeUntyped(null, null, storage, (HashingStorageForEachCallback<Object>) callback, accumulator);
+        public static <T> T executeUncachedWithFixedStorage(HashingStorage storage, HashingStorageForEachCallback<T> callback, T accumulator) {
+            return (T) HashingStorageForEachNodeGen.getUncached().executeUntyped(null, null, storage, null, (HashingStorageForEachCallback<Object>) callback, accumulator);
         }
 
+        /** Iterate the supplied storage even if a callback replaces its owner's storage. */
+        public final <T> T executeWithFixedStorage(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageForEachCallback<T> callback, T accumulator) {
+            return execute(frame, inliningTarget, storage, null, callback, accumulator);
+        }
+
+        /** Follow the owner when a callback replaces its storage. The caller defines mutation checks. */
         @SuppressWarnings("unchecked")
-        public final <T> T execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageForEachCallback<T> callback, T accumulator) {
+        public final <T> T execute(Frame frame, Node inliningTarget, HashingStorage storage, PHashingCollection owner, HashingStorageForEachCallback<T> callback, T accumulator) {
             CompilerAsserts.partialEvaluationConstant(callback);
-            return (T) executeUntyped(frame, inliningTarget, storage, (HashingStorageForEachCallback<Object>) callback, accumulator);
+            return (T) executeUntyped(frame, inliningTarget, storage, owner, (HashingStorageForEachCallback<Object>) callback, accumulator);
         }
 
-        abstract Object executeUntyped(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageForEachCallback<Object> callback, Object accumulator);
+        abstract Object executeUntyped(Frame frame, Node inliningTarget, HashingStorage storage, PHashingCollection owner, HashingStorageForEachCallback<Object> callback, Object accumulator);
 
         @Specialization
-        static Object doIt(Frame frame, Node callbackInliningTarget, HashingStorage storage, HashingStorageForEachCallback<Object> callback, Object accumulatorIn,
+        static Object doIt(Frame frame, Node callbackInliningTarget, HashingStorage storage, PHashingCollection owner, HashingStorageForEachCallback<Object> callback, Object accumulatorIn,
                         @Bind Node inliningTarget,
                         @Cached HashingStorageGetIterator getIter,
                         @Cached HashingStorageIteratorNext iterNext,
-                        @Cached InlinedLoopConditionProfile loopProfile) {
+                        @Cached InlinedLoopConditionProfile loopProfile,
+                        @Cached InlinedBranchProfile storageChanged) {
             int loopCount = 0;
             Object accumulator = accumulatorIn;
             try {
@@ -1363,6 +1370,14 @@ public class HashingStorageNodes {
                         loopCount++;
                     }
                     accumulator = callback.execute(frame, callbackInliningTarget, storage, aIter, accumulator);
+                    if (owner != null) {
+                        HashingStorage current = owner.getDictStorage();
+                        if (current != storage) {
+                            storageChanged.enter(inliningTarget);
+                            aIter.checkStorageTransition(storage, current);
+                            storage = current;
+                        }
+                    }
                 }
             } finally {
                 if (loopCount != 0) {
@@ -1440,16 +1455,16 @@ public class HashingStorageNodes {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class HashingStorageXorIntoCollection extends Node {
-        public abstract void execute(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source);
+        public abstract void execute(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source, PHashingCollection sourceOwner);
 
         @Specialization
-        static void doIt(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source,
+        static void doIt(Frame frame, Node inliningTarget, PHashingCollection dest, HashingStorage source, PHashingCollection sourceOwner,
                         @Cached HashingStorageForEach forEach,
                         @Cached XorIntoCollectionCallback callback) {
             if (dest.getDictStorage() == source) {
                 dest.setDictStorage(EmptyStorage.INSTANCE);
             } else {
-                forEach.execute(frame, inliningTarget, source, callback, dest);
+                forEach.execute(frame, inliningTarget, source, sourceOwner, callback, dest);
             }
         }
     }
@@ -1459,18 +1474,20 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageXor extends Node {
-        abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage left, HashingStorage right, boolean leftMayBeMutated);
+        abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage left, PHashingCollection leftOwner, HashingStorage right, PHashingCollection rightOwner,
+                        boolean leftMayBeMutated);
 
-        public final HashingStorage executePreservingLeft(Frame frame, Node inliningTarget, HashingStorage left, HashingStorage right) {
-            return execute(frame, inliningTarget, left, right, false);
+        public final HashingStorage executePreservingLeft(Frame frame, Node inliningTarget, HashingStorage left, PHashingCollection leftOwner, HashingStorage right, PHashingCollection rightOwner) {
+            return execute(frame, inliningTarget, left, leftOwner, right, rightOwner, false);
         }
 
-        public final HashingStorage executeMutatingLeft(Frame frame, Node inliningTarget, HashingStorage left, HashingStorage right) {
-            return execute(frame, inliningTarget, left, right, true);
+        public final HashingStorage executeWithPrivateLeft(Frame frame, Node inliningTarget, HashingStorage left, HashingStorage right, PHashingCollection rightOwner) {
+            return execute(frame, inliningTarget, left, null, right, rightOwner, true);
         }
 
         @Specialization
-        static HashingStorage doEconomicLeft(Frame frame, Node inliningTarget, EconomicMapStorage leftStorage, HashingStorage rightStorage,
+        static HashingStorage doEconomicLeft(Frame frame, Node inliningTarget, EconomicMapStorage leftStorage, @SuppressWarnings("unused") PHashingCollection leftOwner,
+                        HashingStorage rightStorage, PHashingCollection rightOwner,
                         boolean leftMayBeMutated,
                         @Exclusive @Cached HashingStorageForEach forEachRight,
                         @Exclusive @Cached HashingStorageXorCallback callback) {
@@ -1478,11 +1495,12 @@ public class HashingStorageNodes {
                 return EmptyStorage.INSTANCE;
             }
             EconomicMapStorage result = leftMayBeMutated ? leftStorage : (EconomicMapStorage) leftStorage.copy();
-            return forEachRight.execute(frame, inliningTarget, rightStorage, callback, result);
+            return forEachRight.execute(frame, inliningTarget, rightStorage, rightOwner, callback, result);
         }
 
-        @Specialization(replaces = "doEconomicLeft")
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage leftStorage, HashingStorage rightStorage,
+        @Fallback
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage leftStorage, PHashingCollection leftOwner,
+                        HashingStorage rightStorage, PHashingCollection rightOwner,
                         @SuppressWarnings("unused") boolean leftMayBeMutated,
                         @Exclusive @Cached HashingStorageForEach forEachLeft,
                         @Exclusive @Cached HashingStorageForEach forEachRight,
@@ -1490,8 +1508,8 @@ public class HashingStorageNodes {
                         @Exclusive @Cached HashingStorageXorCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
 
-            EconomicMapStorage copiedLeft = (EconomicMapStorage) forEachLeft.execute(frame, inliningTarget, leftStorage, transferItem, result);
-            return forEachRight.execute(frame, inliningTarget, rightStorage, callback, copiedLeft);
+            EconomicMapStorage copiedLeft = (EconomicMapStorage) forEachLeft.execute(frame, inliningTarget, leftStorage, leftOwner, transferItem, result);
+            return forEachRight.execute(frame, inliningTarget, rightStorage, rightOwner, callback, copiedLeft);
         }
     }
 
@@ -1551,15 +1569,19 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic({PGuards.class})
     public abstract static class HashingStorageDiff extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b);
+        public final HashingStorage executeWithFixedStorage(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b) {
+            return execute(frame, inliningTarget, a, null, b);
+        }
+
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection aOwner, PHashingCollection b);
 
         @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b,
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection aOwner, PHashingCollection b,
                         @Cached HashingStorageForEach forEachA,
                         @Cached HashingStorageDiffCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
             ResultAndOther acc = new ResultAndOther(result, b);
-            return forEachA.execute(frame, inliningTarget, a, callback, acc).result();
+            return forEachA.execute(frame, inliningTarget, a, aOwner, callback, acc).result();
         }
     }
 
@@ -1616,7 +1638,7 @@ public class HashingStorageNodes {
                 return false;
             }
             try {
-                forEachA.execute(frame, inliningTarget, aStorage, callback, b);
+                forEachA.execute(frame, inliningTarget, aStorage, a, callback, b);
             } catch (AbortIteration ignored) {
                 return false;
             }
@@ -1674,9 +1696,9 @@ public class HashingStorageNodes {
             int bLen = bLenNode.execute(inliningTarget, bStorage);
             try {
                 if (aLen >= bLen) {
-                    forEach.execute(frame, inliningTarget, bStorage, callback, a);
+                    forEach.execute(frame, inliningTarget, bStorage, b, callback, a);
                 } else {
-                    forEach.execute(frame, inliningTarget, aStorage, callback, b);
+                    forEach.execute(frame, inliningTarget, aStorage, a, callback, b);
                 }
                 return true;
             } catch (AbortIteration ignore) {
@@ -1777,18 +1799,22 @@ public class HashingStorageNodes {
     @GenerateUncached
     @GenerateInline(inlineByDefault = true)
     public abstract static class HashingStorageAddAllToCollection extends Node {
-        public abstract void execute(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest);
+        public final void executeWithFixedStorage(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest) {
+            execute(frame, inliningTarget, source, null, dest);
+        }
 
-        public static void executeUncached(HashingStorage source, PHashingCollection dest) {
-            HashingStorageAddAllToCollectionNodeGen.getUncached().execute(null, null, source, dest);
+        public abstract void execute(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection sourceOwner, PHashingCollection dest);
+
+        public static void executeUncachedWithFixedStorage(HashingStorage source, PHashingCollection dest) {
+            HashingStorageAddAllToCollectionNodeGen.getUncached().executeWithFixedStorage(null, null, source, dest);
         }
 
         @Specialization
-        static void doIt(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection dest,
+        static void doIt(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection sourceOwner, PHashingCollection dest,
                         @Cached HashingStorageForEach forEach,
                         @Cached HashingStorageTransferItemToCollection transferItem) {
             if (source != dest.getDictStorage()) {
-                forEach.execute(frame, inliningTarget, source, transferItem, dest);
+                forEach.execute(frame, inliningTarget, source, sourceOwner, transferItem, dest);
             }
         }
     }
@@ -1800,8 +1826,8 @@ public class HashingStorageNodes {
         /**
          * The caller must use dest.setDictStorage(result)
          */
-        public static HashingStorage executeUncached(HashingStorage source, HashingStorage dest) {
-            return HashingStorageAddAllToOtherNodeGen.getUncached().execute(null, null, source, dest);
+        public static HashingStorage executeUncachedWithFixedStorage(HashingStorage source, HashingStorage dest) {
+            return HashingStorageAddAllToOtherNodeGen.getUncached().executeWithFixedStorage(null, null, source, dest);
         }
 
         @NeverDefault
@@ -1809,24 +1835,28 @@ public class HashingStorageNodes {
             return HashingStorageAddAllToOtherNodeGen.create();
         }
 
-        public final HashingStorage executeCached(Frame frame, HashingStorage source, HashingStorage dest) {
-            return execute(frame, this, source, dest);
+        public final HashingStorage executeCachedWithFixedStorage(Frame frame, HashingStorage source, HashingStorage dest) {
+            return executeWithFixedStorage(frame, this, source, dest);
+        }
+
+        public final HashingStorage executeWithFixedStorage(Frame frame, Node inliningTarget, HashingStorage source, HashingStorage dest) {
+            return execute(frame, inliningTarget, source, null, dest);
         }
 
         /** The destination is a private result. The caller must keep the returned storage. */
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage source, HashingStorage dest);
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection sourceOwner, HashingStorage dest);
 
         @Specialization(guards = "source == dest")
         @SuppressWarnings("unused")
-        static HashingStorage doIdentical(Frame frame, HashingStorage source, HashingStorage dest) {
+        static HashingStorage doIdentical(Frame frame, HashingStorage source, PHashingCollection sourceOwner, HashingStorage dest) {
             return dest;
         }
 
         @Specialization(guards = "source != dest")
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage source, HashingStorage dest,
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage source, PHashingCollection sourceOwner, HashingStorage dest,
                         @Cached HashingStorageForEach forEach,
                         @Cached HashingStorageTransferItem transferItem) {
-            return forEach.execute(frame, inliningTarget, source, transferItem, dest);
+            return forEach.execute(frame, inliningTarget, source, sourceOwner, transferItem, dest);
         }
     }
 

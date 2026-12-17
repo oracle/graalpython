@@ -336,7 +336,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached HashingStorageNodes.HashingStorageDiff diffNode,
                         @Cached CreateSetNode createSetNode) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), right);
+            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), left, right);
             return createSetNode.execute(inliningTarget, storage, left);
         }
 
@@ -377,7 +377,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Cached HashingStorageNodes.HashingStorageAddAllToOther addAllToOther,
                         @Cached CreateSetNode createSetNode) {
             HashingStorage resultStorage = copyStorage.execute(inliningTarget, self.getDictStorage());
-            resultStorage = addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), resultStorage);
+            resultStorage = addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), other, resultStorage);
             return createSetNode.execute(inliningTarget, resultStorage, self);
         }
 
@@ -398,7 +398,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached HashingStorageNodes.HashingStorageXor xorNode,
                         @Cached CreateSetNode createSetNode) {
-            HashingStorage storage = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), self.getDictStorage());
+            HashingStorage storage = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), other, self.getDictStorage(), self);
             return createSetNode.execute(inliningTarget, storage, self);
         }
 

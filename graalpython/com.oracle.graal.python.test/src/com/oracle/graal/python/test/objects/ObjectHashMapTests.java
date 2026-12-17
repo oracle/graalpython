@@ -589,7 +589,7 @@ public class ObjectHashMapTests {
 
         EconomicMapStorage storage = toEconomicMapStorage(actual);
         int[] size = new int[]{0};
-        HashingStorageForEach.executeUncached(storage, new HashingStorageForEachCallback<>() {
+        HashingStorageForEach.executeUncachedWithFixedStorage(storage, new HashingStorageForEachCallback<>() {
             @Override
             public Object execute(Frame frame, Node inliningTarget, HashingStorage s, HashingStorageIterator cbIt, Object accumulator) {
                 Object key = HashingStorageIteratorKey.executeUncached(s, cbIt);

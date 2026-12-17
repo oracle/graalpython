@@ -883,17 +883,16 @@ public final class ObjectBuiltins extends PythonBuiltins {
                         @Cached PyObjectLookupAttr lookupAttrNode,
                         @Cached PyDictCheckNode dictCheck,
                         @Bind PythonLanguage language) {
-            EconomicMapStorage map = EconomicMapStorage.create();
-            PDict names = PFactory.createDict(language, map);
+            PDict names = PFactory.createDict(language, EconomicMapStorage.create());
             Object ns = lookupAttrNode.execute(frame, inliningTarget, obj, T___DICT__);
             if (dictCheck.execute(inliningTarget, ns)) {
-                addKeys.execute(frame, inliningTarget, ns, names, map);
+                addKeys.execute(frame, inliningTarget, ns, names);
             }
             Object klass = lookupAttrNode.execute(frame, inliningTarget, obj, T___CLASS__);
             if (klass != PNone.NO_VALUE) {
-                collectKeys.execute(frame, inliningTarget, klass, names, map);
+                collectKeys.execute(frame, inliningTarget, klass, names);
             }
-            return PFactory.createList(language, map.getKeys(inliningTarget));
+            return PFactory.createList(language, ((EconomicMapStorage) names.getDictStorage()).getKeys(inliningTarget));
         }
     }
 

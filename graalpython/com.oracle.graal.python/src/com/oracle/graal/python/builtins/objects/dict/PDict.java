@@ -100,8 +100,8 @@ public class PDict extends PHashingCollection {
         return newDictStorage;
     }
 
-    public void update(PDict other) {
-        HashingStorageAddAllToCollection.executeUncached(other.getDictStorage(), this);
+    public void updateFromFixedStorage(PDict other) {
+        HashingStorageAddAllToCollection.executeUncachedWithFixedStorage(other.getDictStorage(), this);
     }
 
     @Override

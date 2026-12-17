@@ -685,7 +685,7 @@ public abstract class TypeNodes {
                 return EMPTY;
             }
             ArrayBuilder<PythonAbstractClass> list = new ArrayBuilder<>();
-            HashingStorageForEach.executeUncached(storage, new EachSubclassAdd(), list);
+            HashingStorageForEach.executeUncachedWithFixedStorage(storage, new EachSubclassAdd(), list);
             return list.isEmpty() ? EMPTY : list.toArray(EMPTY);
         }
 

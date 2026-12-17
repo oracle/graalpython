@@ -550,7 +550,7 @@ public final class BaseExceptionBuiltins extends PythonBuiltins {
                         @Cached ForEachKW forEachKW,
                         @Cached HashingStorageForEach forEachNode) {
             final HashingStorage dictStorage = state.getDictStorage();
-            forEachNode.execute(frame, inliningTarget, dictStorage, forEachKW, self);
+            forEachNode.execute(frame, inliningTarget, dictStorage, state, forEachKW, self);
             return PNone.NONE;
         }
 

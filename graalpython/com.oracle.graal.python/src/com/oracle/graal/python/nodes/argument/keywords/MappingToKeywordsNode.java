@@ -161,7 +161,7 @@ public abstract class MappingToKeywordsNode extends PNodeWithContext {
                         @Cached InlinedIntValueProfile lenProfile) {
             int profiledLen = lenProfile.profile(inliningTarget, len(inliningTarget, lenNode, storage));
             PKeyword[] keywords = PKeyword.create(profiledLen);
-            forEachNode.execute(frame, inliningTarget, storage, addKeywordNode, new CopyKeywordsState(keywords));
+            forEachNode.executeWithFixedStorage(frame, inliningTarget, storage, addKeywordNode, new CopyKeywordsState(keywords));
             return keywords;
         }
 

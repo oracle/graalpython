@@ -47,7 +47,7 @@ import com.oracle.truffle.api.nodes.Node;
 public abstract class HashingStorage {
     public final HashingStorage union(Node inliningTarget, HashingStorage other, HashingStorageCopy copyNode, HashingStorageAddAllToOther addAllToOther) {
         HashingStorage newStore = copyNode.execute(inliningTarget, this);
-        return addAllToOther.execute(null, inliningTarget, other, newStore);
+        return addAllToOther.executeWithFixedStorage(null, inliningTarget, other, newStore);
     }
 
     /**
@@ -56,6 +56,6 @@ public abstract class HashingStorage {
      */
     public final HashingStorage unionCached(HashingStorage other, HashingStorageCopy copyNode, HashingStorageAddAllToOther addAllToOther) {
         HashingStorage newStore = copyNode.executeCached(this);
-        return addAllToOther.executeCached(null, other, newStore);
+        return addAllToOther.executeCachedWithFixedStorage(null, other, newStore);
     }
 }

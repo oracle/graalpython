@@ -41,13 +41,24 @@
 package com.oracle.graal.python.nodes.frame;
 
 import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.cell.PCell;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.frame.PFrame;
+import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
+import com.oracle.graal.python.nodes.ErrorMessages;
+import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLFrameInfo;
 import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNode;
 import com.oracle.graal.python.runtime.CallerFlags;
@@ -64,6 +75,7 @@ import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedIntValueProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -94,7 +106,7 @@ public abstract class GetFrameLocalsNode extends Node {
     static Object doLoop(VirtualFrame frame, Node inliningTarget, PFrame pyFrame, boolean freshFrame,
                     @Cached CopyDSLLocalsToDict copyLocalsToDict,
                     @Cached ReadFrameNode readFrameNode,
-                    @Cached HashingStorageAddAllToCollection addAllToOther) {
+                    @Cached CopyExtraLocalsNode copyExtraLocals) {
         if (!freshFrame && pyFrame.needsRefresh(frame, CallerFlags.NEEDS_LOCALS)) {
             pyFrame = readFrameNode.refreshFrame(frame, pyFrame.getRef(), CallerFlags.NEEDS_LOCALS);
         }
@@ -102,7 +114,7 @@ public abstract class GetFrameLocalsNode extends Node {
         PDict locals = copyLocalsToDict.execute(pyFrame.getBytecodeFrame());
         PDict extraLocals = pyFrame.getExtraLocals();
         if (extraLocals != null) {
-            addAllToOther.execute(frame, inliningTarget, extraLocals.getDictStorage(), locals);
+            copyExtraLocals.execute(frame, inliningTarget, extraLocals, locals);
         }
         return locals;
     }
@@ -110,6 +122,51 @@ public abstract class GetFrameLocalsNode extends Node {
     @Specialization(guards = "pyFrame.getCustomLocals() != null")
     static Object doCustomLocals(PFrame pyFrame, @SuppressWarnings("unused") boolean freshFrame) {
         return pyFrame.getCustomLocals();
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class CopyExtraLocalsNode extends Node {
+        public abstract void execute(Frame frame, Node inliningTarget, PDict extraLocals, PDict target);
+
+        @Specialization
+        static void copy(Frame frame, Node inliningTarget, PDict extraLocals, PDict target,
+                        @Cached HashingStorageLen length,
+                        @Cached HashingStorageGetIterator getIter,
+                        @Cached HashingStorageIteratorNext next,
+                        @Cached HashingStorageIteratorKey getKey,
+                        @Cached HashingStorageIteratorKeyHash getHash,
+                        @Cached GetItemWithHashNode getItem,
+                        @Cached SetItemWithHashNode setItem,
+                        @Cached InlinedBranchProfile missing,
+                        @Cached PyObjectReprAsTruffleStringNode repr,
+                        @Cached PRaiseNode raise) {
+            // The proxy can replace extraLocals from a key comparison while inserting into target.
+            // Keep the original set of keys and look up each value in the live dictionary.
+            HashingStorage storage = extraLocals.getDictStorage();
+            int size = length.execute(inliningTarget, storage);
+            Object[] keys = new Object[size];
+            long[] hashes = new long[size];
+            HashingStorageIterator iterator = getIter.execute(inliningTarget, storage);
+            int count = 0;
+            while (next.execute(inliningTarget, storage, iterator)) {
+                keys[count] = getKey.execute(inliningTarget, storage, iterator);
+                hashes[count] = getHash.execute(frame, inliningTarget, storage, iterator);
+                count++;
+            }
+            for (int i = 0; i < count; i++) {
+                Object key = keys[i];
+                long hash = hashes[i];
+                Object value = getItem.execute(frame, inliningTarget, extraLocals, key, hash);
+                if (value == null) {
+                    missing.enter(inliningTarget);
+                    throw raise.raise(inliningTarget, PythonBuiltinClassType.KeyError, ErrorMessages.LOCAL_VARIABLE_NOT_DEFINED, repr.execute(frame, inliningTarget, key));
+                }
+                setItem.execute(frame, inliningTarget, target, key, hash, value);
+            }
+            LoopNode.reportLoopCount(inliningTarget, (int) Math.min(Integer.MAX_VALUE, 2L * count));
+        }
     }
 
     @GenerateUncached

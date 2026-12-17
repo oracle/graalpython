@@ -197,15 +197,19 @@ public abstract class SetNodes {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class IntersectKeysNode extends Node {
-        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b);
+        public final HashingStorage executeWithFixedStorage(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection b) {
+            return execute(frame, inliningTarget, a, null, b);
+        }
+
+        public abstract HashingStorage execute(Frame frame, Node inliningTarget, HashingStorage a, PHashingCollection aOwner, PHashingCollection b);
 
         @Specialization
-        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, PHashingCollection b,
+        static HashingStorage doIt(Frame frame, Node inliningTarget, HashingStorage aStorage, PHashingCollection aOwner, PHashingCollection b,
                         @Cached HashingStorageForEach forEachA,
                         @Cached IntersectKeysCallback callback) {
             final EconomicMapStorage result = EconomicMapStorage.createWithSideEffects();
             ResultAndOther acc = new ResultAndOther(result, b);
-            return forEachA.execute(frame, inliningTarget, aStorage, callback, acc).result();
+            return forEachA.execute(frame, inliningTarget, aStorage, aOwner, callback, acc).result();
         }
     }
 
@@ -224,9 +228,9 @@ public abstract class SetNodes {
             HashingStorage firstStorage = first.getDictStorage();
             HashingStorage secondStorage = second.getDictStorage();
             if (swapProfile.profile(inliningTarget, lenNode.execute(inliningTarget, firstStorage) > lenNode.execute(inliningTarget, secondStorage))) {
-                return intersectNode.execute(frame, inliningTarget, secondStorage, first);
+                return intersectNode.execute(frame, inliningTarget, secondStorage, second instanceof PBaseSet ? second : null, first);
             }
-            return intersectNode.execute(frame, inliningTarget, firstStorage, second);
+            return intersectNode.execute(frame, inliningTarget, firstStorage, first instanceof PBaseSet ? first : null, second);
         }
     }
 
@@ -270,7 +274,7 @@ public abstract class SetNodes {
             if (copyLeft) {
                 storage = copyNode.execute(inliningTarget, storage);
             }
-            return intersectNode.execute(frame, inliningTarget, storage, getOperand.execute(frame, inliningTarget, other));
+            return intersectNode.executeWithFixedStorage(frame, inliningTarget, storage, getOperand.execute(frame, inliningTarget, other));
         }
     }
 
@@ -304,14 +308,14 @@ public abstract class SetNodes {
             if (source instanceof ForeignHashingStorage) {
                 foreignStorageProfile.enter(inliningTarget);
                 // Foreign maps can contain keys that cannot be hashed by Python.
-                dest.setDictStorage(diffNode.execute(frame, inliningTarget, destStorage, other));
+                dest.setDictStorage(diffNode.execute(frame, inliningTarget, destStorage, dest, other));
                 return;
             }
             // As in CPython, restrict the removal scan when the input is much larger.
             if (lenNode.execute(inliningTarget, source) >> 3 > lenNode.execute(inliningTarget, destStorage)) {
                 largeOtherProfile.enter(inliningTarget);
-                HashingStorage intersection = intersectNode.execute(frame, inliningTarget, destStorage, other);
-                forEach.execute(frame, inliningTarget, intersection, removeIntersectionItem, dest);
+                HashingStorage intersection = intersectNode.execute(frame, inliningTarget, destStorage, dest, other);
+                forEach.executeWithFixedStorage(frame, inliningTarget, intersection, removeIntersectionItem, dest);
             } else {
                 HashingStorageIterator it = getIter.execute(inliningTarget, source);
                 int loopCount = 0;

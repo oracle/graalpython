@@ -145,8 +145,13 @@ public abstract class PyDictMerge extends PNodeWithContext {
                 } else {
                     transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
                 }
-                if (initialSize != mappingLenNode.execute(inliningTarget, mapping.getDictStorage())) {
+                HashingStorage current = mapping.getDictStorage();
+                if (initialSize != mappingLenNode.execute(inliningTarget, current)) {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
+                }
+                if (current != mappingStorage) {
+                    iterator.checkStorageTransition(mappingStorage, current);
+                    mappingStorage = current;
                 }
             }
             LoopNode.reportLoopCount(inliningTarget, initialSize);
