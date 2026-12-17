@@ -216,6 +216,8 @@ def test_repr():
 
 
 def test_slice_eq():
+    assert slice(None, 2) != slice(0, 2)
+    assert slice(1, 2) != slice(1, 2, 1)
     # Note: large numbers that do not get interned when boxed...
     assert slice(2, 10000, 10) == slice(2, 10000, 10)
     assert slice(None, 12345, 10) == slice(None, 12345, 10)
@@ -253,3 +255,72 @@ def test_slice_cmp():
 
     interned = slice(1, MyC())
     assert not (interned < interned)
+
+
+def test_subscript_slice_evaluation_order():
+    calls = []
+
+    class Receiver(list):
+        def __getitem__(self, key):
+            calls.append("getitem")
+            return key
+
+    class Index:
+        def __index__(self):
+            raise AssertionError("a custom __getitem__ receives the unmodified bound")
+
+    def record(name, value):
+        calls.append(name)
+        return value
+
+    receiver = Receiver()
+    bound = Index()
+    key = record("receiver", receiver)[record("start", bound):record("stop", 4):record("step", 0)]
+    assert calls == ["receiver", "start", "stop", "step", "getitem"]
+    assert key.start is bound
+    assert key.stop == 4
+    assert key.step == 0
+
+    calls.clear()
+    assert receiver[key] is key
+    compact_key = slice(None, 4, 0)
+    assert receiver[compact_key] is compact_key
+    for key, expected in (
+        (receiver[1:4], (1, 4, None)),
+        (receiver[:4], (None, 4, None)),
+        (receiver[1:4:0], (1, 4, 0)),
+        (receiver[:4:-1], (None, 4, -1)),
+    ):
+        assert (key.start, key.stop, key.step) == expected
+    assert calls == ["getitem"] * 6
+
+
+def test_subscript_slice_negative_step_and_omitted_bounds():
+    step = -(2**31)
+    for values, expected in (([0, 1, 2], [2]), ((0, 1, 2), (2,))):
+        assert values[::step] == expected
+        assert values[:-1:step] == expected[:0]
+        assert values[:0:step] == expected
+        assert values[slice(None, 0, step)] == expected
+
+
+def test_full_unit_step_slice():
+    values = (0, 1, 2)
+    key = slice(-100, 100, 1)
+    assert values[:] is values
+    assert values[-100:100:1] is values
+    assert values[key] is values
+    assert values[slice(None)] is values
+    assert values[slice(-(2**70), 2**70)] is values
+
+    class TupleSubclass(tuple):
+        pass
+
+    sliced = TupleSubclass(values)[slice(None)]
+    assert type(sliced) is tuple
+    assert sliced == values
+
+    items = list(values)
+    for copied in (items[:], items[-100:100:1], items[key]):
+        assert copied == items
+        assert copied is not items

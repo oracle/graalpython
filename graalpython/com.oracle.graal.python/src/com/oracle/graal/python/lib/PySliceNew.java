@@ -71,6 +71,7 @@ public abstract class PySliceNew extends PNodeWithContext {
         return PySliceNewNodeGen.getUncached().execute(null, start, stop, step);
     }
 
+    @Specialization
     @SuppressWarnings("unused")
     static PSlice doInt(int start, int stop, PNone step,
                     @Bind PythonLanguage language) {

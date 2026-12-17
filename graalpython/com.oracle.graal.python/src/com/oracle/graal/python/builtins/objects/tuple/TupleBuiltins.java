@@ -52,12 +52,17 @@ import com.oracle.graal.python.builtins.objects.PNotImplemented;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
-import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageMpSubscriptNode;
+import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.SequenceStorageMpSubscriptNoSliceNode;
 import com.oracle.graal.python.builtins.objects.iterator.PDoubleSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PIntegerSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PLongSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PObjectSequenceIterator;
 import com.oracle.graal.python.builtins.objects.iterator.PSequenceIterator;
+import com.oracle.graal.python.builtins.objects.range.RangeNodes.LenOfRangeNode;
+import com.oracle.graal.python.builtins.objects.slice.PSlice;
+import com.oracle.graal.python.builtins.objects.slice.PSlice.SliceInfo;
+import com.oracle.graal.python.builtins.objects.slice.SliceNodes.CoerceToIntSlice;
+import com.oracle.graal.python.builtins.objects.slice.SliceNodes.ComputeIndices;
 import com.oracle.graal.python.builtins.objects.tuple.TupleBuiltinsClinicProviders.IndexNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
@@ -79,6 +84,7 @@ import com.oracle.graal.python.lib.PyTupleGetItem;
 import com.oracle.graal.python.lib.PyTupleSizeNode;
 import com.oracle.graal.python.lib.RichCmpOp;
 import com.oracle.graal.python.nodes.ErrorMessages;
+import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.builtins.TupleNodes;
 import com.oracle.graal.python.nodes.builtins.TupleNodes.GetTupleStorage;
@@ -100,9 +106,11 @@ import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
+import com.oracle.truffle.api.dsl.Cached.Exclusive;
 import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
+import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
@@ -310,20 +318,40 @@ public final class TupleBuiltins extends PythonBuiltins {
     // TODO: replace calls to GetItemNode with TupleSqItem where appropriate
     @Slot(value = SlotKind.mp_subscript, isComplex = true)
     @GenerateNodeFactory
+    @ImportStatic(PGuards.class)
     public abstract static class GetItemNode extends MpSubscriptBuiltinNode {
-        @Specialization
+        @Specialization(guards = "!isPSlice(idx)")
         static Object doIt(VirtualFrame frame, Object self, Object idx,
                         @Bind Node inliningTarget,
                         @Cached InlinedConditionProfile validProfile,
                         @Cached PyIndexCheckNode indexCheckNode,
                         @Cached PRaiseNode raiseNode,
-                        @Cached GetTupleStorage getTupleStorage,
-                        @Cached SequenceStorageMpSubscriptNode subscriptNode) {
-            if (!validProfile.profile(inliningTarget, SequenceStorageMpSubscriptNode.isValidIndex(inliningTarget, idx, indexCheckNode))) {
+                        @Exclusive @Cached GetTupleStorage getTupleStorage,
+                        @Cached SequenceStorageMpSubscriptNoSliceNode noSliceNode) {
+            if (!validProfile.profile(inliningTarget, indexCheckNode.execute(inliningTarget, idx))) {
                 raiseNonIntIndex(inliningTarget, raiseNode, idx);
             }
-            return subscriptNode.execute(frame, inliningTarget, getTupleStorage.execute(inliningTarget, self), idx,
-                            ErrorMessages.TUPLE_OUT_OF_BOUNDS, PFactory::createTuple);
+            return noSliceNode.execute(frame, inliningTarget, getTupleStorage.execute(inliningTarget, self), idx, ErrorMessages.TUPLE_OUT_OF_BOUNDS);
+        }
+
+        @Specialization
+        static Object doSlice(VirtualFrame frame, Object self, PSlice slice,
+                        @Bind Node inliningTarget,
+                        @Bind PythonLanguage language,
+                        @Exclusive @Cached GetTupleStorage getTupleStorage,
+                        @Cached CoerceToIntSlice sliceCast,
+                        @Cached ComputeIndices compute,
+                        @Cached PyTupleCheckExactNode checkExact,
+                        @Cached SequenceStorageNodes.GetItemSliceNode getItemSliceNode,
+                        @Cached LenOfRangeNode sliceLen) {
+            SequenceStorage storage = getTupleStorage.execute(inliningTarget, self);
+            int length = storage.length();
+            SliceInfo info = compute.execute(frame, sliceCast.execute(inliningTarget, slice), length);
+            if (info.step == 1 && info.start == 0 && info.stop == length && checkExact.execute(inliningTarget, self)) {
+                return self;
+            }
+            SequenceStorage result = getItemSliceNode.execute(storage, info.start, info.stop, info.step, sliceLen.len(inliningTarget, info));
+            return PFactory.createTuple(language, result);
         }
 
         @InliningCutoff

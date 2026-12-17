@@ -155,13 +155,13 @@ public final class SliceBuiltins extends PythonBuiltins {
                         @Cached @Exclusive InlinedConditionProfile stepCmpProfile,
                         @Cached PRaiseNode raiseNode) {
             // Inlined tuple comparison specialized for ints
-            if (startCmpProfile.profile(inliningTarget, left.start != right.start)) {
+            if (startCmpProfile.profile(inliningTarget, left.startIsNone != right.startIsNone || (!left.startIsNone && left.start != right.start))) {
                 return cmpVal(inliningTarget, left.start, right.start, left.startIsNone, right.startIsNone, op, raiseNode);
             }
             if (stopCmpProfile.profile(inliningTarget, left.stop != right.stop)) {
                 return cmpVal(inliningTarget, left.stop, right.stop, false, false, op, raiseNode);
             }
-            if (stepCmpProfile.profile(inliningTarget, left.step != right.step)) {
+            if (stepCmpProfile.profile(inliningTarget, left.stepIsNone != right.stepIsNone || (!left.stepIsNone && left.step != right.step))) {
                 return cmpVal(inliningTarget, left.step, right.step, left.stepIsNone, right.stepIsNone, op, raiseNode);
             }
             return op.isEq() || op.isLe() || op.isGe();
