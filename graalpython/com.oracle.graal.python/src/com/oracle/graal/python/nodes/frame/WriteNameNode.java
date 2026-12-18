@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -73,9 +73,9 @@ public abstract class WriteNameNode extends PNodeWithContext implements AccessNa
 
     @Specialization(guards = "hasLocalsDict(frame)")
     protected static void writeLocalsDict(VirtualFrame frame, TruffleString attributeId, Object value,
-                    @Cached(inline = false) HashingCollectionNodes.SetItemNode setItem) {
+                    @Cached HashingCollectionNodes.CachedSetItemNode setItem) {
         PDict frameLocals = (PDict) PArguments.getSpecialArgument(frame);
-        setItem.executeCached(frame, frameLocals, attributeId, value);
+        setItem.execute(frame, frameLocals, attributeId, value);
     }
 
     @Specialization(guards = "hasLocals(frame)")

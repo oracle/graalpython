@@ -54,7 +54,6 @@ import com.oracle.graal.python.builtins.objects.cell.PCell;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -254,7 +253,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind PythonLanguage language,
                         @Cached PyObjectRichCompareBool equals,
                         @Cached HashingCollectionNodes.GetItemNode getItem,
-                        @Cached PyDictSetItem setItem,
+                        @Cached HashingCollectionNodes.SetItemNode setItem,
                         @Cached DelItemNode delItem,
                         @Cached PRaiseNode raise) {
             int slot = findSlot(frame, inliningTarget, self, key, equals);

@@ -332,15 +332,24 @@ public abstract class HashingCollectionNodes {
         }
     }
 
+    /**
+     * Equivalent to {@code PyDict_SetItem} and {@code PyDict_SetItemString} for dictionaries.
+     * CPython casts the dictionary to {@code PyDictObject} internally, so callers of these APIs
+     * can pass a {@code PDict} directly.
+     */
     @GenerateUncached
-    @GenerateInline(inlineByDefault = true)
-    @GenerateCached
+    @GenerateInline
+    @GenerateCached(false)
     @ImportStatic(PGuards.class)
     public abstract static class SetItemNode extends PNodeWithContext {
         public abstract void execute(Frame frame, Node inliningTarget, Object c, Object key, Object value);
 
-        public final void executeCached(Frame frame, Object c, Object key, Object value) {
-            execute(frame, this, c, key, value);
+        public final void execute(Node inliningTarget, PHashingCollection collection, TruffleString key, Object value) {
+            execute(null, inliningTarget, collection, key, value);
+        }
+
+        public static void executeUncached(PHashingCollection collection, Object key, Object value) {
+            getUncached().execute(null, null, collection, key, value);
         }
 
         @Specialization(guards = "isDynamicStorage(collection)")
@@ -377,13 +386,21 @@ public abstract class HashingCollectionNodes {
         }
 
         @NeverDefault
-        public static SetItemNode create() {
-            return SetItemNodeGen.create();
-        }
-
-        @NeverDefault
         public static SetItemNode getUncached() {
             return SetItemNodeGen.getUncached();
+        }
+    }
+
+    @GenerateInline(false)
+    @GenerateUncached
+    public abstract static class CachedSetItemNode extends Node {
+        public abstract void execute(Frame frame, Object collection, Object key, Object value);
+
+        @Specialization
+        static void doIt(Frame frame, Object collection, Object key, Object value,
+                        @Bind Node inliningTarget,
+                        @Cached SetItemNode setItem) {
+            setItem.execute(frame, inliningTarget, collection, key, value);
         }
     }
 

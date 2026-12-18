@@ -65,7 +65,6 @@ import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyLongCheckExactNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
@@ -137,7 +136,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached CastToTruffleStringNode nameNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached CallNode callNode,
-                        @Cached PyDictSetItem setItem,
+                        @Cached HashingCollectionNodes.SetItemNode setItem,
                         @Cached PRaiseNode raiseNode) {
             TruffleString name;
             try {

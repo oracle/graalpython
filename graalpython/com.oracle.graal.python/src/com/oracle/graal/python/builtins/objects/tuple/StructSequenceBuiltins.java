@@ -66,13 +66,13 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
@@ -240,7 +240,7 @@ public final class StructSequenceBuiltins extends PythonBuiltins {
                         @Cached GetFieldNamesNode getFieldNamesNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getSeqItem,
                         @Cached SequenceStorageNodes.GetItemSliceNode getSeqSlice,
-                        @Cached PyDictSetItem dictSetItem,
+                        @Cached SetItemNode dictSetItem,
                         @Cached PRaiseNode raiseNode,
                         @Bind PythonLanguage language) {
             SequenceStorage storage = self.getSequenceStorage();

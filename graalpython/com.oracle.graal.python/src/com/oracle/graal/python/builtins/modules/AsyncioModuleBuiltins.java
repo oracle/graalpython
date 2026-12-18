@@ -64,7 +64,6 @@ import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetNodes;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -210,7 +209,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
         public Object enterTask(VirtualFrame frame, PythonModule self, Object loop, Object task,
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
-                        @Cached PyDictSetItem set,
+                        @Cached HashingCollectionNodes.SetItemNode set,
                         @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);

@@ -83,7 +83,7 @@ public class PDict extends PHashingCollection {
     }
 
     public void setItem(Object key, Object value) {
-        SetItemNode.getUncached().execute(null, null, this, key, value);
+        SetItemNode.executeUncached(this, key, value);
     }
 
     public void delItem(Object key) {

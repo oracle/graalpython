@@ -167,6 +167,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.TpSlotWrapper.UnaryFun
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.method.PBuiltinMethod;
@@ -209,7 +210,6 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.TpSl
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotUnaryFunc.TpSlotUnaryFuncBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotNewBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotVarargsBuiltin;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
@@ -1383,7 +1383,7 @@ public record TpSlots(TpSlot nb_bool, //
                 } else {
                     throw new IllegalStateException("addOperators: unexpected object in slot " + value);
                 }
-                PyDictSetItem.executeUncached(dict, tpSlotDef.name, wrapperDescriptor);
+                SetItemNode.executeUncached(dict, tpSlotDef.name, wrapperDescriptor);
             }
         }
     }

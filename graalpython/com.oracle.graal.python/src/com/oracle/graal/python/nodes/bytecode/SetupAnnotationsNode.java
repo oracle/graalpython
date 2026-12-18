@@ -47,10 +47,10 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PArguments;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.lib.PyObjectSetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -116,7 +116,7 @@ public abstract class SetupAnnotationsNode extends PNodeWithContext {
         @Specialization(guards = "isBuiltinDict(locals)")
         static void doBuiltinDict(VirtualFrame frame, Node inliningTarget, PDict locals,
                         @Cached GetItemStringKeyNode getItem,
-                        @Cached PyDictSetItem setItem,
+                        @Cached SetItemNode setItem,
                         @Cached @Exclusive InlinedBranchProfile create) {
             Object annotations = getItem.execute(frame, inliningTarget, locals, T___ANNOTATIONS__);
             if (annotations == null) {
