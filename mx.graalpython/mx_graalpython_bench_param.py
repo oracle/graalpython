@@ -222,6 +222,7 @@ MICRO_BENCHMARKS_EXTENDED = {
 
 # Interpreter-sized inputs for the focused benchmarks run weekly in CI.
 MICRO_BENCHMARKS_EXTENDED_SMALL = {
+    'attr-slots': ITER_6 + WARMUP_2 + ['1_000_000'],
     'dict-popitem': ITER_6 + WARMUP_2 + ['4_000_000'],
     'class-value-int': ITER_6 + WARMUP_2 + ['30_000_000'],
     'class-value-object': ITER_6 + WARMUP_2 + ['36_000_000'],
