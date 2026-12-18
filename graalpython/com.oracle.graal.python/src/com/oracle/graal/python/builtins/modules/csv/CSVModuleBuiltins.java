@@ -65,7 +65,6 @@ import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyLongCheckExactNode;
@@ -199,7 +198,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
         @Specialization
         static CSVDialect get(VirtualFrame frame, PythonModule module, Object nameObj,
                         @Bind Node inliningTarget,
-                        @Cached PyDictGetItem getItemNode,
+                        @Cached HashingCollectionNodes.GetItemNode getItemNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PRaiseNode raiseNode) {
 

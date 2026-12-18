@@ -52,8 +52,8 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cell.PCell;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -141,7 +141,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         bytecodeFrame.setLocalValue(slot, value);
     }
 
-    private static Object lookup(VirtualFrame frame, Node inliningTarget, PFrameLocalsProxy self, Object key, PyObjectRichCompareBool equals, PyDictGetItem getItem) {
+    private static Object lookup(VirtualFrame frame, Node inliningTarget, PFrameLocalsProxy self, Object key, PyObjectRichCompareBool equals, HashingCollectionNodes.GetItemNode getItem) {
         int slot = findSlot(frame, inliningTarget, self, key, equals);
         if (slot >= 0) {
             Object value = getSlotValue(self, slot);
@@ -218,7 +218,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static Object get(VirtualFrame frame, PFrameLocalsProxy self, Object key,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached PyDictGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PRaiseNode raise) {
             Object value = lookup(frame, inliningTarget, self, key, equals, getItem);
             if (value != null) {
@@ -236,7 +236,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static Object get(VirtualFrame frame, PFrameLocalsProxy self, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached PyDictGetItem getItem) {
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
             Object value = lookup(frame, inliningTarget, self, key, equals, getItem);
             if (value == null) {
                 return defaultValue == PNone.NO_VALUE ? PNone.NONE : defaultValue;
@@ -253,7 +253,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached PyDictGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PyDictSetItem setItem,
                         @Cached DelItemNode delItem,
                         @Cached PRaiseNode raise) {
@@ -395,7 +395,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PFrameLocalsProxy self, Object key,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached PyDictGetItem getItem) {
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
             return lookup(frame, inliningTarget, self, key, equals, getItem) != null;
         }
     }

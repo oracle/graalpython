@@ -109,6 +109,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -128,7 +129,6 @@ import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.StringReplaceNode;
 import com.oracle.graal.python.builtins.objects.thread.PLock;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectIsTrueNode;
@@ -1973,7 +1973,7 @@ public final class PythonContext extends Python3Core {
     private void shutdownThreads() {
         LOGGER.fine("shutting down threads");
         PDict importedModules = getSysModules();
-        Object value = PyDictGetItem.executeUncached(importedModules, T_THREADING);
+        Object value = GetItemNode.executeUncached(importedModules, T_THREADING);
         if (value != null) {
             Object attrShutdown = ReadAttributeFromObjectNode.getUncached().execute(null, value, SpecialMethodNames.T_SHUTDOWN);
             if (attrShutdown == PNone.NO_VALUE) {

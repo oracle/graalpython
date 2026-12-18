@@ -67,6 +67,7 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.WarningsModuleBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -77,7 +78,6 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.types.PGenericAlias;
 import com.oracle.graal.python.builtins.objects.types.PUnionType;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.lib.PyObjectSetAttrO;
@@ -142,7 +142,7 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached SetNodes.DiscardNode discardNode,
                         @Cached PySequenceContainsNode containsNode,
                         @Cached PyObjectSetAttrO setAttrNode,
-                        @Cached PyDictGetItem getDictItemNode,
+                        @Cached GetItemNode getDictItemNode,
                         @Cached HashingStorageLen storageLenNode,
                         @Bind PythonLanguage language,
                         @Bind PythonContext context,
@@ -242,7 +242,7 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached PyObjectLookupAttr lookupAttr,
                         @Cached PySequenceSizeNode sequenceSizeNode,
                         @Cached PySequenceGetItemNode getItemNode,
-                        @Cached PyDictGetItem getDictItemNode,
+                        @Cached GetItemNode getDictItemNode,
                         @Bind PythonLanguage language) {
             Object clazz = getClassNode.execute(inliningTarget, self);
             Object dict = lookupAttr.execute(frame, inliningTarget, self, T___DICT__);

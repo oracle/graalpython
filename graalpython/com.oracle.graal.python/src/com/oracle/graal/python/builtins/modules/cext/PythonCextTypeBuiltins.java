@@ -98,6 +98,7 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -115,7 +116,6 @@ import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesNode;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyUnicodeCheckNode;
@@ -208,7 +208,7 @@ public final class PythonCextTypeBuiltins {
         CompilerAsserts.neverPartOfCompilation();
         if ((type.getFlags() & TypeFlags.HEAPTYPE) != 0) {
             PDict dict = (PDict) ReadObjectNode.getUncached().readFromObj(type, CFields.PyTypeObject__tp_dict);
-            Object module = PyDictGetItem.executeUncached(dict, T___MODULE__);
+            Object module = GetItemNode.executeUncached(dict, T___MODULE__);
             if (module == null) {
                 throw PRaiseNode.raiseStatic(null, PythonBuiltinClassType.AttributeError, T___MODULE__);
             }

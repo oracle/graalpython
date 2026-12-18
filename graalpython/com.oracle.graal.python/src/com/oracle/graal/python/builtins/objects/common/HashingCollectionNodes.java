@@ -42,6 +42,7 @@ package com.oracle.graal.python.builtins.objects.common;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.CachedGetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.DelItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetClonedHashingStorageNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetItemNodeGen;
@@ -95,6 +96,11 @@ import com.oracle.truffle.api.strings.TruffleString;
 
 public abstract class HashingCollectionNodes {
 
+    /**
+     * Equivalent to the various {@code PyDict_GetItem*} functions for dictionaries. CPython casts
+     * the dictionary to {@code PyDictObject} internally, so callers of these APIs can pass a
+     * {@code PDict} directly. Returns {@code null} when the key is not present.
+     */
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
@@ -134,6 +140,28 @@ public abstract class HashingCollectionNodes {
 
         static boolean isDynamicStorage(PHashingCollection collection) {
             return collection.getDictStorage() instanceof DynamicObjectStorage;
+        }
+    }
+
+    @GenerateInline(false)
+    @GenerateUncached
+    public abstract static class CachedGetItemNode extends Node {
+        public abstract Object execute(Frame frame, Object collection, Object key);
+
+        @Specialization
+        static Object doIt(Frame frame, Object collection, Object key,
+                        @Bind Node inliningTarget,
+                        @Cached GetItemNode getItem) {
+            return getItem.execute(frame, inliningTarget, collection, key);
+        }
+
+        @NeverDefault
+        public static CachedGetItemNode create() {
+            return CachedGetItemNodeGen.create();
+        }
+
+        public static CachedGetItemNode getUncached() {
+            return CachedGetItemNodeGen.getUncached();
         }
     }
 

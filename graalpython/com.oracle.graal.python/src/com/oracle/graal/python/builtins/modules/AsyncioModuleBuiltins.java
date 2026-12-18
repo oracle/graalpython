@@ -64,7 +64,6 @@ import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetNodes;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
@@ -212,7 +211,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
                         @Cached PyDictSetItem set,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object item = get.execute(frame, inliningTarget, currentTasks, loop);
@@ -233,7 +232,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
                         @Cached PyDictDelItem del,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object item = get.execute(frame, inliningTarget, currentTasks, loop);
@@ -321,7 +320,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object loop = argloop;

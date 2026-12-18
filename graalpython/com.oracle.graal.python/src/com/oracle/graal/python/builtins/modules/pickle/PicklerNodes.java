@@ -58,6 +58,7 @@ import com.oracle.graal.python.builtins.modules.CodecsModuleBuiltins;
 import com.oracle.graal.python.builtins.modules.CodecsModuleBuiltinsFactory;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.bytes.BytesNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.CachedGetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
@@ -72,7 +73,6 @@ import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyIterCheckNode;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyLongFromUnicodeObject;
@@ -179,7 +179,7 @@ public final class PicklerNodes {
         @Child private InlineIsBuiltinClassProfile isBuiltinClassProfile;
         @Child private HashingStorageSetItem setHashingStorageItemNode;
         @Child private PyObjectSetItem pyObjectSetItemNode;
-        @Child private PyDictGetItem getHashingStorageItemNode;
+        @Child private CachedGetItemNode getHashingStorageItemNode;
         @Child private SequenceStorageNodes.GetItemScalarNode getSeqStorageItemNode;
         @Child private PyNumberAsSizeNode asSizeNode;
         @Child private SequenceNodes.GetSequenceStorageNode getSequenceStorageNode;
@@ -532,9 +532,9 @@ public final class PicklerNodes {
         protected Object getDictItem(VirtualFrame frame, PDict dict, Object key) {
             if (getHashingStorageItemNode == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
-                getHashingStorageItemNode = insert(PyDictGetItem.create());
+                getHashingStorageItemNode = insert(CachedGetItemNode.create());
             }
-            return getHashingStorageItemNode.executeCached(frame, dict, key);
+            return getHashingStorageItemNode.execute(frame, dict, key);
         }
 
         protected void setDictItem(VirtualFrame frame, PDict dict, Object key, Object value) {

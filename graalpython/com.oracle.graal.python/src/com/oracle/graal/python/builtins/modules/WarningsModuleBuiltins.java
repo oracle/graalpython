@@ -78,6 +78,8 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.WarningsModuleBuiltinsClinicProviders.WarnBuiltinNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.modules.WarningsModuleBuiltinsFactory.WarnBuiltinNodeFactory;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.CachedGetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetSequenceStorageNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -89,7 +91,6 @@ import com.oracle.graal.python.builtins.objects.str.StringNodes;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyExceptionInstanceCheckNode;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
@@ -219,7 +220,7 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
         @Child ReadFrameNode readFrameNode;
         @Child PyObjectLookupAttr lookupAttrNode;
         @Child PyObjectCallMethodObjArgs callMethodNode;
-        @Child PyDictGetItem dictGetItemNode;
+        @Child CachedGetItemNode dictGetItemNode;
         @Child PyObjectSetItem setItemNode;
         @Child PyObjectStrAsObjectNode strNode;
         @Child CallNode callNode;
@@ -276,10 +277,10 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
             return callMethodNode;
         }
 
-        private PyDictGetItem getDictGetItemNode() {
+        private CachedGetItemNode getDictGetItemNode() {
             if (dictGetItemNode == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
-                dictGetItemNode = insert(PyDictGetItem.create());
+                dictGetItemNode = insert(CachedGetItemNode.create());
             }
             return dictGetItemNode;
         }
@@ -637,7 +638,7 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
          * warnings will be printed.
          */
         private static boolean alreadyWarnedShouldSet(PythonModule _warnings, PDict registry, Object key) {
-            return alreadyWarned(null, _warnings, registry, key, true, CachedPyObjectRichCompareBool.getUncached(), PyObjectCallMethodObjArgs.getUncached(), PyDictGetItem.getUncached(),
+            return alreadyWarned(null, _warnings, registry, key, true, CachedPyObjectRichCompareBool.getUncached(), PyObjectCallMethodObjArgs.getUncached(), CachedGetItemNode.getUncached(),
                             PyObjectSetItem.getUncached(), PyObjectIsTrueNode.getUncached());
         }
 
@@ -645,14 +646,14 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
          * Used on both fast and slow path.
          */
         private static boolean alreadyWarned(VirtualFrame frame, PythonModule _warnings, PDict registry, Object key, boolean shouldSet, CachedPyObjectRichCompareBool eqNode,
-                        PyObjectCallMethodObjArgs callMethod, PyDictGetItem getItem, PyObjectSetItem setItem, PyObjectIsTrueNode isTrueNode) {
-            Object versionObj = getItem.executeCached(frame, registry, T_VERSION);
+                        PyObjectCallMethodObjArgs callMethod, CachedGetItemNode getItem, PyObjectSetItem setItem, PyObjectIsTrueNode isTrueNode) {
+            Object versionObj = getItem.execute(frame, registry, T_VERSION);
             long stateFiltersVersion = getStateFiltersVersion(_warnings);
             if (versionObj == null || !eqNode.executeEq(frame, stateFiltersVersion, versionObj)) {
                 callMethod.executeCached(frame, registry, T_CLEAR);
                 setItem.executeCached(frame, registry, T_VERSION, stateFiltersVersion);
             } else {
-                Object alreadyWarned = getItem.executeCached(frame, registry, key);
+                Object alreadyWarned = getItem.execute(frame, registry, key);
                 if (alreadyWarned != null) {
                     return isTrueNode.execute(frame, alreadyWarned);
                 }
@@ -898,12 +899,12 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
                 }
             }
 
-            registry[0] = getDictGetItemNode().executeCached(frame, globals, T___WARNINGREGISTRY__);
+            registry[0] = getDictGetItemNode().execute(frame, globals, T___WARNINGREGISTRY__);
             if (registry[0] == null) {
                 registry[0] = PFactory.createDict(PythonLanguage.get(this));
                 getSetItemNode().executeCached(frame, globals, T___WARNINGREGISTRY__, registry[0]);
             }
-            Object moduleObj = getDictGetItemNode().executeCached(frame, globals, SpecialAttributeNames.T___NAME__);
+            Object moduleObj = getDictGetItemNode().execute(frame, globals, SpecialAttributeNames.T___NAME__);
             if (moduleObj == null) {
                 module[0] = null;
             } else {
@@ -950,11 +951,11 @@ public final class WarningsModuleBuiltins extends PythonBuiltins {
          */
         @TruffleBoundary
         private static TruffleString getSourceLine(Node node, PDict globals, int lineno) {
-            Object loader = PyDictGetItem.executeUncached(globals, T___LOADER__);
+            Object loader = GetItemNode.executeUncached(globals, T___LOADER__);
             if (loader == null) {
                 return null;
             }
-            Object moduleName = PyDictGetItem.executeUncached(globals, T___NAME__);
+            Object moduleName = GetItemNode.executeUncached(globals, T___NAME__);
             if (moduleName == null) {
                 return null;
             }
