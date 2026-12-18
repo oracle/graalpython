@@ -434,7 +434,7 @@ public final class ThreadModuleBuiltins extends PythonBuiltins {
     private static void removeDummyThread(PythonContext context, CallNode callNode) {
         Object threadingModule = PyDictGetItem.executeUncached(context.getSysModules(), T_THREADING);
         if (threadingModule != null) {
-            Object callback = ReadAttributeFromObjectNode.getUncached().execute(threadingModule, T_GRAALPY_THREAD_EXIT);
+            Object callback = ReadAttributeFromObjectNode.getUncached().execute(null, threadingModule, T_GRAALPY_THREAD_EXIT);
             if (callback != PNone.NO_VALUE) {
                 callNode.execute(null, callback);
             }

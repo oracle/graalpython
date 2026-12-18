@@ -102,11 +102,11 @@ public abstract class SetupAnnotationsNode extends PNodeWithContext {
         public abstract void execute(Frame frame, Node inliningTarget, Object locals);
 
         @Specialization
-        static void doModule(Node inliningTarget, PythonModule locals,
+        static void doModule(VirtualFrame frame, Node inliningTarget, PythonModule locals,
                         @Cached ReadAttributeFromModuleNode read,
                         @Cached(inline = false) WriteAttributeToObjectNode write,
                         @Cached @Exclusive InlinedBranchProfile create) {
-            Object annotations = read.execute(locals, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, locals, T___ANNOTATIONS__);
             if (annotations == PNone.NO_VALUE) {
                 create.enter(inliningTarget);
                 write.execute(locals, T___ANNOTATIONS__, PFactory.createDict(PythonLanguage.get(inliningTarget)));

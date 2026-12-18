@@ -108,7 +108,7 @@ public final class ManagedTypeNativeMetadata {
     }
 
     private static Object readModule(PythonManagedClass type) {
-        Object value = ReadAttributeFromObjectNode.getUncached().execute(type, T___MODULE__);
+        Object value = ReadAttributeFromObjectNode.getUncached().execute(null, type, T___MODULE__);
         if (value == PNone.NO_VALUE) {
             throw PRaiseNode.raiseStatic(null, AttributeError, T___MODULE__);
         }

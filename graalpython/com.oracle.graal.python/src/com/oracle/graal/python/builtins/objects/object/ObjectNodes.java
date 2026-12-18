@@ -526,7 +526,7 @@ public abstract class ObjectNodes {
                         @Cached PyImportImport importNode,
                         @Cached PyObjectCallMethodObjArgs callMethod,
                         @Cached PRaiseNode raiseNode) {
-            Object slotnames = read.execute(type, T___SLOTNAMES__);
+            Object slotnames = read.execute(frame, type, T___SLOTNAMES__);
             boolean hadCachedSlotnames = false;
             if (slotnames != PNone.NO_VALUE) {
                 hadCachedSlotnames = true;
@@ -780,7 +780,7 @@ public abstract class ObjectNodes {
                 return getTpName.execute(inliningTarget, cls);
             }
             Object type = cls instanceof PythonBuiltinClassType builtin ? PythonContext.get(inliningTarget).lookupType(builtin) : cls;
-            Object moduleNameObject = readAttribute.execute(type, T___MODULE__);
+            Object moduleNameObject = readAttribute.execute(null, type, T___MODULE__);
             TruffleString qualName = getQualName.execute(inliningTarget, type);
             if (!stringCheck.execute(inliningTarget, moduleNameObject)) {
                 return qualName;
@@ -896,7 +896,7 @@ public abstract class ObjectNodes {
                         @Cached InlinedBranchProfile deleteNonExistingBranchProfile,
                         @Cached PRaiseNode raiseNode) {
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = getExisting.execute(type, key);
+            Object descr = getExisting.execute(frame, type, key);
             if (hasDescriptor.profile(inliningTarget, !PGuards.isNoValue(descr))) {
                 var slots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (slots.tp_descr_set() != null) {
@@ -907,7 +907,7 @@ public abstract class ObjectNodes {
 
             boolean writeValue = true;
             if (value == PNone.NO_VALUE) {
-                Object currentValue = attrRead.execute(object, key);
+                Object currentValue = attrRead.execute(frame, object, key);
                 if (currentValue == PNone.NO_VALUE) {
                     deleteNonExistingBranchProfile.enter(inliningTarget);
                     writeValue = false;
@@ -959,7 +959,7 @@ public abstract class ObjectNodes {
                         @Cached InlinedBranchProfile changedStorageProfile,
                         @Cached(inline = false) RaiseAttributeErrorNode raiseAttributeErrorNode) {
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = getExisting.execute(type, key);
+            Object descr = getExisting.execute(frame, type, key);
             if (hasDescriptor.profile(inliningTarget, !PGuards.isNoValue(descr))) {
                 var slots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (slots.tp_descr_set() != null) {

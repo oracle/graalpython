@@ -2152,7 +2152,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
             } else {
                 objectType = getClassNode.execute(inliningTarget, object);
             }
-            Object result = lookupNode.execute(type, objectType, key);
+            Object result = lookupNode.execute(frame, type, objectType, key);
             if (result == PNone.NO_VALUE || result == LookupAttributeInMRONode.Super.NO_MRO_SUFFIX) {
                 /*
                  * Search only attributes of the proxy itself. Re-entering super.__getattribute__
@@ -3143,7 +3143,7 @@ public abstract class PBytecodeDSLRootNode extends PRootNode implements Bytecode
         @InliningCutoff
         public static Object perform(VirtualFrame frame,
                         @Cached ReadBuiltinNode readNode) {
-            return readNode.execute(NAME);
+            return readNode.execute(frame, NAME);
         }
     }
 

@@ -83,7 +83,7 @@ public abstract class LookupAndCallBinaryNode extends Node {
 
     protected final PythonBinaryBuiltinNode getBinaryBuiltin(PythonBuiltinClassType clazz) {
         CompilerAsserts.neverPartOfCompilation();
-        Object attribute = LookupAttributeInMRONode.Dynamic.getUncached().execute(clazz, name);
+        Object attribute = LookupAttributeInMRONode.Dynamic.getUncached().execute(null, clazz, name);
         if (attribute instanceof PBuiltinFunction) {
             PBuiltinFunction builtinFunction = (PBuiltinFunction) attribute;
             NodeFactory<? extends PythonBuiltinBaseNode> builtinNodeFactory = builtinFunction.getBuiltinNodeFactory();

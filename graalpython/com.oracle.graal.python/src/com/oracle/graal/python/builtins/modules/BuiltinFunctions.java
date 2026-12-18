@@ -1588,7 +1588,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
                         @Shared("callWrite") @Cached CallBinaryMethodNode callWrite,
                         @Shared("callFlush") @Cached PyObjectCallMethodObjArgs callFlush,
                         @Shared("strNode") @Cached PyObjectStrAsObjectNode strNode) {
-            Object stdout = getStdout();
+            Object stdout = getStdout(frame);
             // Allowed when stdout is not connected
             if (stdout == NONE) {
                 return NONE;
@@ -1649,7 +1649,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
 
             Object file;
             if (fileIn instanceof PNone) {
-                file = getStdout();
+                file = getStdout(frame);
                 // Allowed when stdout is not connected
                 if (file == NONE) {
                     return NONE;
@@ -1666,13 +1666,13 @@ public final class BuiltinFunctions extends PythonBuiltins {
             return printAllGiven(frame, values, sep, end, file, flush, inliningTarget, getWriteMethod, callWrite, callFlush, strNode);
         }
 
-        private Object getStdout() {
+        private Object getStdout(VirtualFrame frame) {
             PythonModule sys = getContext().getSysModule();
             if (readStdout == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 readStdout = insert(ReadAttributeFromModuleNode.create());
             }
-            Object stdout = readStdout.execute(sys, T_STDOUT);
+            Object stdout = readStdout.execute(frame, sys, T_STDOUT);
             if (stdout == NO_VALUE) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw PRaiseNode.raiseStatic(this, RuntimeError, ErrorMessages.LOST_SYSSTDOUT);
@@ -1828,7 +1828,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
                 }
                 PDict sysModules = getContext().getSysModules();
                 Object sysModule = getItem.execute(frame, inliningTarget, sysModules, T_SYS);
-                Object breakpointhook = getBreakpointhookNode.execute(sysModule, T_BREAKPOINTHOOK);
+                Object breakpointhook = getBreakpointhookNode.execute(frame, sysModule, T_BREAKPOINTHOOK);
                 if (breakpointhook == PNone.NO_VALUE) {
                     throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.RuntimeError, ErrorMessages.LOST_SYSBREAKPOINTHOOK);
                 }

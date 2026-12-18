@@ -183,12 +183,12 @@ public final class AbstractFunctionBuiltins extends PythonBuiltins {
                         @Cached ReadAttributeFromObjectNode readGlobals,
                         @Cached PyObjectGetItem getItem,
                         @Cached.Shared("writeObject") @Cached WriteAttributeToObjectNode writeObject) {
-            Object module = readObject.execute(self, T___MODULE__);
+            Object module = readObject.execute(frame, self, T___MODULE__);
             if (module == PNone.NO_VALUE) {
                 PythonObject globals = self.getGlobals();
                 // __module__: If module name is in globals, use it. Otherwise, use None.
                 if (globals instanceof PythonModule) {
-                    module = readGlobals.execute(globals, T___NAME__);
+                    module = readGlobals.execute(frame, globals, T___NAME__);
                     if (module == PNone.NO_VALUE) {
                         module = PNone.NONE;
                     }
@@ -230,12 +230,12 @@ public final class AbstractFunctionBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class GetAnnotationsNode extends PythonBuiltinNode {
         @Specialization(guards = {"!isBuiltinFunction(self)", "isNoValue(none)"})
-        static Object getModule(PFunction self, @SuppressWarnings("unused") PNone none,
+        static Object getModule(VirtualFrame frame, PFunction self, @SuppressWarnings("unused") PNone none,
                         @Bind Node inliningTarget,
                         @Cached ReadAttributeFromObjectNode readObject,
                         @Shared @Cached WriteAttributeToObjectNode writeObject,
                         @Cached InlinedBranchProfile createAnnotations) {
-            Object annotations = readObject.execute(self, T___ANNOTATIONS__);
+            Object annotations = readObject.execute(frame, self, T___ANNOTATIONS__);
             if (annotations == PNone.NO_VALUE) {
                 createAnnotations.enter(inliningTarget);
                 annotations = PFactory.createDict(PythonLanguage.get(inliningTarget));
@@ -264,10 +264,10 @@ public final class AbstractFunctionBuiltins extends PythonBuiltins {
     @ImportStatic(PGuards.class)
     abstract static class GetTypeParamsNode extends PythonBuiltinNode {
         @Specialization(guards = {"!isBuiltinFunction(self)", "isNoValue(none)"})
-        static Object getTypeParams(PFunction self, @SuppressWarnings("unused") PNone none,
+        static Object getTypeParams(VirtualFrame frame, PFunction self, @SuppressWarnings("unused") PNone none,
                         @Bind PythonLanguage language,
                         @Cached ReadAttributeFromObjectNode readObject) {
-            Object typeParams = readObject.execute(self, T___TYPE_PARAMS__);
+            Object typeParams = readObject.execute(frame, self, T___TYPE_PARAMS__);
             if (typeParams == PNone.NO_VALUE) {
                 return PFactory.createEmptyTuple(language);
             }
@@ -337,11 +337,11 @@ public final class AbstractFunctionBuiltins extends PythonBuiltins {
     public abstract static class TextSignatureNode extends PythonBinaryBuiltinNode {
 
         @Specialization(guards = {"!isBuiltinFunction(self)", "isNoValue(none)"})
-        static Object getFunction(PFunction self, @SuppressWarnings("unused") PNone none,
+        static Object getFunction(VirtualFrame frame, PFunction self, @SuppressWarnings("unused") PNone none,
                         @Bind Node inliningTarget,
                         @Cached ReadAttributeFromObjectNode readNode,
                         @Cached PRaiseNode raiseNode) {
-            Object signature = readNode.execute(self, T___TEXT_SIGNATURE__);
+            Object signature = readNode.execute(frame, self, T___TEXT_SIGNATURE__);
             if (signature == PNone.NO_VALUE) {
                 throw raiseNode.raise(inliningTarget, AttributeError, ErrorMessages.OBJ_S_HAS_NO_ATTR_S, "function", "__text_signature__");
             }
@@ -359,7 +359,7 @@ public final class AbstractFunctionBuiltins extends PythonBuiltins {
         @TruffleBoundary
         static Object getBuiltin(PBuiltinFunction self, @SuppressWarnings("unused") PNone none,
                         @Bind Node inliningTarget) {
-            Object storedSignature = ReadAttributeFromObjectNode.getUncached().execute(self, T___TEXT_SIGNATURE__);
+            Object storedSignature = ReadAttributeFromObjectNode.getUncached().execute(null, self, T___TEXT_SIGNATURE__);
             if (storedSignature != PNone.NO_VALUE) {
                 return storedSignature;
             }

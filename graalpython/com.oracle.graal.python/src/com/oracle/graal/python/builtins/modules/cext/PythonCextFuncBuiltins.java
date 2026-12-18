@@ -203,11 +203,11 @@ public final class PythonCextFuncBuiltins {
     @CApiBuiltin(ret = PyObject, args = {PyObject}, call = Direct, retConversion = ToNativeBorrowedNode.class, argConversions = {NativeToPythonNode.class})
     static long GraalPyFunction_GET_MODULE(long functionPtr) {
         PFunction function = (PFunction) NativeToPythonInternalNode.executeUncached(functionPtr, false);
-        Object module = ReadAttributeFromObjectNode.getUncached().execute(function, T___MODULE__);
+        Object module = ReadAttributeFromObjectNode.getUncached().execute(null, function, T___MODULE__);
         if (module == PNone.NO_VALUE) {
             Object globals = function.getGlobals();
             if (globals instanceof PythonModule) {
-                module = ReadAttributeFromObjectNode.getUncached().execute(globals, T___NAME__);
+                module = ReadAttributeFromObjectNode.getUncached().execute(null, globals, T___NAME__);
                 if (module == PNone.NO_VALUE) {
                     module = PNone.NONE;
                 }
@@ -249,7 +249,7 @@ public final class PythonCextFuncBuiltins {
     @CApiBuiltin(ret = PyObject, args = {PyObject}, call = Direct, retConversion = ToNativeBorrowedNode.class, argConversions = {NativeToPythonNode.class})
     static long GraalPyFunction_GET_ANNOTATIONS(long functionPtr) {
         PFunction function = (PFunction) NativeToPythonInternalNode.executeUncached(functionPtr, false);
-        Object annotations = ReadAttributeFromObjectNode.getUncached().execute(function, T___ANNOTATIONS__);
+        Object annotations = ReadAttributeFromObjectNode.getUncached().execute(null, function, T___ANNOTATIONS__);
         return annotations != PNone.NO_VALUE ? ToNativeBorrowedNode.executeUncached(annotations) : NULLPTR;
     }
 

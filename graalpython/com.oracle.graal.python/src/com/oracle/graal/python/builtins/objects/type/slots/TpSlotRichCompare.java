@@ -207,12 +207,12 @@ public abstract class TpSlotRichCompare {
 
         @Override
         public TpSlotPython forNewType(Object klass) {
-            Object newLt = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___LT__));
-            Object newLe = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___LE__));
-            Object newEq = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___EQ__));
-            Object newNe = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___NE__));
-            Object newGt = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___GT__));
-            Object newGe = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___GE__));
+            Object newLt = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___LT__));
+            Object newLe = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___LE__));
+            Object newEq = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___EQ__));
+            Object newNe = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___NE__));
+            Object newGt = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___GT__));
+            Object newGe = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___GE__));
             if (klass != safeGet(type) || newLt != safeGet(lt) || newLe != safeGet(le) ||
                             newEq != safeGet(eq) || newNe != safeGet(ne) || newGt != safeGet(gt) || newGe != safeGet(ge)) {
                 return new TpSlotRichCmpPython(klass, newLt, newLe, newEq, newNe, newGt, newGe);

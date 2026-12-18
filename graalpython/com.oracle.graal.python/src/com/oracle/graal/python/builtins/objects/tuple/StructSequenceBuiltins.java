@@ -150,7 +150,7 @@ public final class StructSequenceBuiltins extends PythonBuiltins {
         static int doGeneric(VirtualFrame frame, Node inliningTarget, Object type, TruffleString key,
                         @Shared @Cached ReadAttributeFromObjectNode read,
                         @Shared @Cached PyNumberAsSizeNode asSizeNode) {
-            return asSizeNode.executeExact(frame, inliningTarget, read.execute(type, key));
+            return asSizeNode.executeExact(frame, inliningTarget, read.execute(frame, type, key));
         }
     }
 

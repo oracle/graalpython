@@ -969,15 +969,15 @@ public abstract class TypeNodes {
 
             // instead of child->tp_basicsize == parent->tp_basicsize
             // the assumption is made that a different "allocator" => different basic size, hm
-            Object childNewMethod = getLookupNewNode().execute(child);
-            Object parentNewMethod = getLookupNewNode().execute(parent);
+            Object childNewMethod = getLookupNewNode().execute(frame, child);
+            Object parentNewMethod = getLookupNewNode().execute(frame, parent);
             if (childNewMethod != parentNewMethod) {
                 return false;
             }
 
             // instead of child->tp_itemsize == parent->tp_itemsize
-            Object childSlots = getSlotsFromType(child);
-            Object parentSlots = getSlotsFromType(parent);
+            Object childSlots = getSlotsFromType(frame, child);
+            Object parentSlots = getSlotsFromType(frame, parent);
             if (childSlots == null && parentSlots == null) {
                 return true;
             }
@@ -992,8 +992,8 @@ public abstract class TypeNodes {
             if (PGuards.isKindOfBuiltinClass(a) || PGuards.isKindOfBuiltinClass(b)) {
                 return false;
             }
-            Object aSlots = getSlotsFromType(a);
-            Object bSlots = getSlotsFromType(b);
+            Object aSlots = getSlotsFromType(frame, a);
+            Object bSlots = getSlotsFromType(frame, b);
             return compareSlots(frame, a, b, aSlots, bSlots);
         }
 
@@ -1009,15 +1009,15 @@ public abstract class TypeNodes {
                 return compareSortedSlots(aSlots, bSlots);
             }
 
-            aSlots = getLookupSlots().execute(aType);
-            bSlots = getLookupSlots().execute(bType);
+            aSlots = getLookupSlots().execute(frame, aType);
+            bSlots = getLookupSlots().execute(frame, bType);
             int aSize = aSlots != PNone.NO_VALUE ? getSizeNode().executeCached(frame, aSlots) : 0;
             int bSize = bSlots != PNone.NO_VALUE ? getSizeNode().executeCached(frame, bSlots) : 0;
             return aSize == bSize;
         }
 
-        private Object getSlotsFromType(Object type) {
-            Object slots = getReadAttr().execute(type, T___SLOTS__);
+        private Object getSlotsFromType(VirtualFrame frame, Object type) {
+            Object slots = getReadAttr().execute(frame, type, T___SLOTS__);
             return slots != PNone.NO_VALUE ? slots : null;
         }
 
@@ -1104,21 +1104,21 @@ public abstract class TypeNodes {
     @GenerateCached(false)
     @GenerateUncached
     abstract static class InstancesOfTypeHaveWeakrefsNode extends PNodeWithContext {
-        public abstract boolean execute(Node inliningTarget, Object type);
+        public abstract boolean execute(VirtualFrame frame, Node inliningTarget, Object type);
 
         public static boolean executeUncached(Object type) {
-            return InstancesOfTypeHaveWeakrefsNodeGen.getUncached().execute(null, type);
+            return InstancesOfTypeHaveWeakrefsNodeGen.getUncached().execute(null, null, type);
         }
 
         @Specialization
-        static boolean check(Node inliningTarget, Object type,
+        static boolean check(VirtualFrame frame, Node inliningTarget, Object type,
                         @Cached NeedsNativeAllocationNode needsNativeAllocationNode,
                         @Cached ReadAttributeFromObjectNode read,
                         @Cached GetWeakListOffsetNode getWeakListOffsetNode) {
             if (needsNativeAllocationNode.execute(inliningTarget, type)) {
                 return getWeakListOffsetNode.execute(inliningTarget, type) != 0;
             } else {
-                return read.execute(type, T___WEAKREF__) != PNone.NO_VALUE;
+                return read.execute(frame, type, T___WEAKREF__) != PNone.NO_VALUE;
             }
         }
     }
@@ -1228,8 +1228,8 @@ public abstract class TypeNodes {
             if (typeSlots != null && length(typeSlots) != 0) {
                 return true;
             }
-            Object typeNewMethod = LookupAttributeInMRONode.lookup(T___NEW__, GetMroStorageNode.executeUncached(type), ReadAttributeFromObjectNode.getUncached(), true);
-            Object baseNewMethod = LookupAttributeInMRONode.lookup(T___NEW__, GetMroStorageNode.executeUncached(base), ReadAttributeFromObjectNode.getUncached(), true);
+            Object typeNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(type), ReadAttributeFromObjectNode.getUncached(), true);
+            Object baseNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(base), ReadAttributeFromObjectNode.getUncached(), true);
             return typeNewMethod != baseNewMethod;
         }
 
@@ -1259,7 +1259,7 @@ public abstract class TypeNodes {
         }
 
         private static Object getSlotsFromType(Object type, ReadAttributeFromObjectNode readAttr) {
-            Object slots = readAttr.execute(type, T___SLOTS__);
+            Object slots = readAttr.execute(null, type, T___SLOTS__);
             return slots != PNone.NO_VALUE ? slots : null;
         }
     }
@@ -1780,7 +1780,7 @@ public abstract class TypeNodes {
             PythonClass newType = typeMetaclass.execute(frame, name, bases, namespace, metaclass);
 
             // set '__module__' attribute
-            Object moduleAttr = ensureReadAttrNode().execute(newType, SpecialAttributeNames.T___MODULE__);
+            Object moduleAttr = ensureReadAttrNode().execute(frame, newType, SpecialAttributeNames.T___MODULE__);
             if (moduleAttr == PNone.NO_VALUE) {
                 PythonObject globals = getGlobals.execute(frame, inliningTarget);
                 if (globals != null) {
@@ -1893,7 +1893,7 @@ public abstract class TypeNodes {
         private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
             Object nameAttr;
             if (globals instanceof PythonModule) {
-                nameAttr = ensureReadAttrNode().execute(globals, SpecialAttributeNames.T___NAME__);
+                nameAttr = ensureReadAttrNode().execute(frame, globals, SpecialAttributeNames.T___NAME__);
             } else if (globals instanceof PDict) {
                 nameAttr = getItem.execute(frame, inliningTarget, (PDict) globals, SpecialAttributeNames.T___NAME__);
             } else {
@@ -2011,7 +2011,7 @@ public abstract class TypeNodes {
             ctx.mayAddDict = dictOffsetNode.execute(inliningTarget, base) == 0;
             // may_add_weak = base->tp_weaklistoffset == 0 && base->tp_itemsize == 0
             boolean hasItemSize = getItemSize.execute(inliningTarget, base) != 0;
-            ctx.mayAddWeak = !hasWeakrefsNode.execute(inliningTarget, base) && !hasItemSize;
+            ctx.mayAddWeak = !hasWeakrefsNode.execute(frame, inliningTarget, base) && !hasItemSize;
 
             if (ctx.slotsObject == null) {
                 if (ctx.mayAddDict) {
@@ -2564,8 +2564,8 @@ public abstract class TypeNodes {
             assert IsTypeNode.executeUncached(left);
             assert IsTypeNode.executeUncached(right);
 
-            Object leftNew = leftNewProfile.profile(inliningTarget, lookupNew.execute(left, T___NEW__));
-            Object rightNew = rightNewProfile.profile(inliningTarget, lookupNew.execute(right, T___NEW__));
+            Object leftNew = leftNewProfile.profile(inliningTarget, lookupNew.execute(null, left, T___NEW__));
+            Object rightNew = rightNewProfile.profile(inliningTarget, lookupNew.execute(null, right, T___NEW__));
             return leftNew == rightNew;
         }
     }

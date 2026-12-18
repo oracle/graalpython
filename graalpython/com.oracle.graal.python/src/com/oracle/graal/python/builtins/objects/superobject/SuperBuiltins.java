@@ -525,7 +525,7 @@ public final class SuperBuiltins extends PythonBuiltins {
             }
 
             Object type = getType.executeCached(self);
-            Object res = lookupNode.execute(type, startType, stringAttr);
+            Object res = lookupNode.execute(frame, type, startType, stringAttr);
             if (res == LookupAttributeInMRONode.Super.NO_MRO_SUFFIX) {
                 return genericGetAttr(frame, self, stringAttr);
             }

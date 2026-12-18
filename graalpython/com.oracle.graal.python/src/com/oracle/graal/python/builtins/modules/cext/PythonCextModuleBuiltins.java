@@ -197,7 +197,7 @@ public final class PythonCextModuleBuiltins {
              * object returned from this function is still kept alive by the module's dict after a
              * decref, see PyModule_GetName. So we have to store the promoted string.
              */
-            Object nameAttr = read.execute(module, T___NAME__);
+            Object nameAttr = read.execute(null, module, T___NAME__);
             if (!pyUnicodeCheckNode.execute(inliningTarget, nameAttr)) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw PRaiseNode.raiseStatic(inliningTarget, SystemError, ErrorMessages.NAMELESS_MODULE);
@@ -364,7 +364,7 @@ public final class PythonCextModuleBuiltins {
                         @Cached ReadAttributeFromModuleNode read,
                         @Cached PyUnicodeCheckNode check,
                         @Cached PRaiseNode raiseNode) {
-            Object file = read.execute(module, T___FILE__);
+            Object file = read.execute(null, module, T___FILE__);
             if (file != PNone.NO_VALUE && check.execute(inliningTarget, file)) {
                 return file;
             }

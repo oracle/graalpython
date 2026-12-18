@@ -1629,7 +1629,7 @@ public record TpSlots(TpSlot nb_bool, //
             // dynamic lookup.
             for (int i = 0; i < defs.length; i++) {
                 TruffleString name = defs[i].name();
-                Object descr = lookup.execute(klass, name);
+                Object descr = lookup.execute(null, klass, name);
                 genericCallables[i] = descr;
                 genericCallablesNames[i] = name;
                 if (descr == PNone.NO_VALUE) {
@@ -1778,7 +1778,7 @@ public record TpSlots(TpSlot nb_bool, //
         var readAttr = ReadAttributeFromObjectNode.getUncached();
         PythonBuiltinClass typeObj = core.lookupType(type);
         for (TruffleString name : SPECIAL2SLOT.keySet()) {
-            assert !PythonOptions.detailedAssertionsEnabled() || readAttr.execute(typeObj, name) == PNone.NO_VALUE : type.name() + ":" + name;
+            assert !PythonOptions.detailedAssertionsEnabled() || readAttr.execute(null, typeObj, name) == PNone.NO_VALUE : type.name() + ":" + name;
         }
         return true;
     }

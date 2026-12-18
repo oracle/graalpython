@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -80,7 +80,7 @@ public abstract class LookupSpecialMethodNode extends PNodeWithContext {
                     @Bind Node inliningTarget,
                     @Cached(parameters = "name") LookupAttributeInMRONode lookupMethod,
                     @Cached MaybeBindDescriptorNode bind) {
-        return bind.execute(frame, inliningTarget, lookupMethod.execute(type), receiver, type);
+        return bind.execute(frame, inliningTarget, lookupMethod.execute(frame, type), receiver, type);
     }
 
     @GenerateUncached
@@ -98,7 +98,7 @@ public abstract class LookupSpecialMethodNode extends PNodeWithContext {
         static Object lookup(VirtualFrame frame, Node inliningTarget, Object type, TruffleString name, Object receiver,
                         @Cached MaybeBindDescriptorNode bind,
                         @Cached(inline = false) LookupAttributeInMRONode.Dynamic lookupAttr) {
-            Object descriptor = lookupAttr.execute(type, name);
+            Object descriptor = lookupAttr.execute(frame, type, name);
             return bind.execute(frame, inliningTarget, descriptor, receiver, type);
         }
     }

@@ -250,12 +250,12 @@ public final class TypeBuiltins extends PythonBuiltins {
         @Specialization(guards = {"isNoValue(value)", "!isPythonBuiltinClass(self)"})
         static Object getDoc(VirtualFrame frame, PythonClass self, @SuppressWarnings("unused") PNone value,
                         @Bind Node inliningTarget,
-                        @Cached ReadAttributeFromObjectNode read,
+                        @Shared("read") @Cached ReadAttributeFromObjectNode read,
                         @Cached GetClassNode getClassNode,
                         @Cached GetCachedTpSlotsNode getSlots,
                         @Cached CallSlotDescrGet callGet) {
             // see type.c#type_get_doc()
-            Object res = read.execute(self, T___DOC__);
+            Object res = read.execute(frame, self, T___DOC__);
             if (res == NO_VALUE) {
                 return PNone.NONE;
             }
@@ -268,8 +268,9 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Specialization
-        static Object getDoc(PythonAbstractNativeObject self, @SuppressWarnings("unused") PNone value) {
-            return ReadAttributeFromObjectNode.getUncached().execute(self, T___DOC__);
+        static Object getDoc(VirtualFrame frame, PythonAbstractNativeObject self, @SuppressWarnings("unused") PNone value,
+                        @Shared("read") @Cached ReadAttributeFromObjectNode read) {
+            return read.execute(frame, self, T___DOC__);
         }
 
         @Specialization(guards = {"!isNoValue(value)", "!isDeleteMarker(value)", "!isPythonBuiltinClass(self)"})
@@ -594,7 +595,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(type, key);
+            Object descr = lookup.execute(frame, type, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -609,7 +610,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = readAttributeOfClass(object, key);
+            Object value = readAttributeOfClass(frame, object, key);
             if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 var valueGet = getValueSlotsNode.execute(inliningTarget, value).tp_descr_get();
                 if (valueGet == null) {
@@ -631,12 +632,12 @@ public final class TypeBuiltins extends PythonBuiltins {
             throw raiseNode.raiseAttributeError(inliningTarget, ErrorMessages.TYPE_N_HAS_NO_ATTR, object, key);
         }
 
-        private Object readAttributeOfClass(Object object, TruffleString key) {
+        private Object readAttributeOfClass(VirtualFrame frame, Object object, TruffleString key) {
             if (lookupAsClass == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 lookupAsClass = insert(LookupAttributeInMRONode.Dynamic.create());
             }
-            return lookupAsClass.execute(object, key);
+            return lookupAsClass.execute(frame, object, key);
         }
 
         private Object dispatchDescrGet(VirtualFrame frame, Object object, Object type, Object descr, TpSlot getSlot) {
@@ -989,11 +990,11 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isNoValue(value)")
-        static Object getModule(PythonClass cls, @SuppressWarnings("unused") PNone value,
+        static Object getModule(VirtualFrame frame, PythonClass cls, @SuppressWarnings("unused") PNone value,
                         @Bind Node inliningTarget,
                         @Shared @Cached ReadAttributeFromObjectNode readAttrNode,
                         @Shared @Cached PRaiseNode raiseNode) {
-            Object module = readAttrNode.execute(cls, T___MODULE__);
+            Object module = readAttrNode.execute(frame, cls, T___MODULE__);
             if (module == NO_VALUE) {
                 throw raiseNode.raise(inliningTarget, AttributeError);
             }
@@ -1009,7 +1010,7 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isNoValue(value)")
-        static Object getModule(PythonAbstractNativeObject cls, @SuppressWarnings("unused") PNone value,
+        static Object getModule(VirtualFrame frame, PythonAbstractNativeObject cls, @SuppressWarnings("unused") PNone value,
                         @Bind Node inliningTarget,
                         @Shared @Cached ReadAttributeFromObjectNode readAttrNode,
                         @Cached CStructAccess.ReadCharPtrNode getTpNameNode,
@@ -1020,7 +1021,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             // see function 'typeobject.c: type_module'
             assert IsTypeNode.executeUncached(cls);
             if ((cls.getFlags() & TypeFlags.HEAPTYPE) != 0) {
-                Object module = readAttrNode.execute(cls, T___MODULE__);
+                Object module = readAttrNode.execute(frame, cls, T___MODULE__);
                 if (module == NO_VALUE) {
                     throw raiseNode.raise(inliningTarget, AttributeError);
                 }
@@ -1191,14 +1192,14 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class AbstractMethodsNode extends PythonBinaryBuiltinNode {
         @Specialization(guards = "isNoValue(none)")
-        static Object get(Object self, @SuppressWarnings("unused") PNone none,
+        static Object get(VirtualFrame frame, Object self, @SuppressWarnings("unused") PNone none,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached IsSameTypeNode isSameTypeNode,
                         @Exclusive @Cached ReadAttributeFromObjectNode readAttributeFromObjectNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             // Avoid returning this descriptor
             if (!isSameTypeNode.execute(inliningTarget, self, PythonBuiltinClassType.PythonClass)) {
-                Object result = readAttributeFromObjectNode.execute(self, T___ABSTRACTMETHODS__);
+                Object result = readAttributeFromObjectNode.execute(frame, self, T___ABSTRACTMETHODS__);
                 if (result != NO_VALUE) {
                     return result;
                 }
@@ -1222,14 +1223,14 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "!isNoValue(value)")
-        static Object delete(PythonClass self, @SuppressWarnings("unused") DescriptorDeleteMarker value,
+        static Object delete(VirtualFrame frame, PythonClass self, @SuppressWarnings("unused") DescriptorDeleteMarker value,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached IsSameTypeNode isSameTypeNode,
                         @Exclusive @Cached ReadAttributeFromObjectNode readAttributeFromObjectNode,
                         @Exclusive @Cached WriteAttributeToObjectNode writeAttributeToObjectNode,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             if (!isSameTypeNode.execute(inliningTarget, self, PythonBuiltinClassType.PythonClass)) {
-                if (readAttributeFromObjectNode.execute(self, T___ABSTRACTMETHODS__) != NO_VALUE) {
+                if (readAttributeFromObjectNode.execute(frame, self, T___ABSTRACTMETHODS__) != NO_VALUE) {
                     writeAttributeToObjectNode.execute(self, T___ABSTRACTMETHODS__, NO_VALUE);
                     self.setAbstractClass(false);
                     return PNone.NONE;
@@ -1371,13 +1372,13 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class AnnotationsNode extends PythonBinaryBuiltinNode {
         @Specialization(guards = "isNoValue(value)")
-        static Object get(Object self, @SuppressWarnings("unused") Object value,
+        static Object get(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Cached InlinedBranchProfile createDict,
                         @Shared("read") @Cached ReadAttributeFromObjectNode read,
                         @Shared("write") @Cached WriteAttributeToObjectNode write,
                         @Exclusive @Cached PRaiseNode raiseNode) {
-            Object annotations = read.execute(self, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, self, T___ANNOTATIONS__);
             if (annotations == NO_VALUE) {
                 createDict.enter(inliningTarget);
                 annotations = PFactory.createDict(PythonLanguage.get(inliningTarget));
@@ -1391,12 +1392,12 @@ public final class TypeBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isDeleteMarker(value)")
-        static Object delete(Object self, @SuppressWarnings("unused") Object value,
+        static Object delete(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Shared("read") @Cached ReadAttributeFromObjectNode read,
                         @Shared("write") @Cached WriteAttributeToObjectNode write,
                         @Shared @Cached PRaiseNode raiseNode) {
-            Object annotations = read.execute(self, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, self, T___ANNOTATIONS__);
             try {
                 write.execute(self, T___ANNOTATIONS__, NO_VALUE);
             } catch (PException e) {
@@ -1426,7 +1427,7 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class TypeParamsNode extends PythonBinaryBuiltinNode {
         @Specialization(guards = "isNoValue(value)")
-        static Object get(Object self, @SuppressWarnings("unused") Object value,
+        static Object get(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached ReadAttributeFromObjectNode read,
@@ -1434,7 +1435,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             if (isBuiltinClassProfile.profileClass(inliningTarget, self, PythonBuiltinClassType.PythonClass)) {
                 return PFactory.createEmptyTuple(language);
             }
-            Object typeParams = read.execute(self, T___TYPE_PARAMS__);
+            Object typeParams = read.execute(frame, self, T___TYPE_PARAMS__);
             if (typeParams == NO_VALUE) {
                 return PFactory.createEmptyTuple(language);
             }

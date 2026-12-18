@@ -1975,7 +1975,7 @@ public final class PythonContext extends Python3Core {
         PDict importedModules = getSysModules();
         Object value = PyDictGetItem.executeUncached(importedModules, T_THREADING);
         if (value != null) {
-            Object attrShutdown = ReadAttributeFromObjectNode.getUncached().execute(value, SpecialMethodNames.T_SHUTDOWN);
+            Object attrShutdown = ReadAttributeFromObjectNode.getUncached().execute(null, value, SpecialMethodNames.T_SHUTDOWN);
             if (attrShutdown == PNone.NO_VALUE) {
                 LOGGER.fine("threading module has no member " + SpecialMethodNames.T_SHUTDOWN);
                 return;

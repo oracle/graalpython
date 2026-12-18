@@ -124,7 +124,7 @@ public abstract class PyObjectGetMethod extends Node {
                     @Cached InlinedBranchProfile returnUnboundMethod,
                     @Cached InlinedBranchProfile returnBoundDescr) {
         boolean methodFound = false;
-        Object descr = lookupNode.execute(lazyClass, name);
+        Object descr = lookupNode.execute(frame, lazyClass, name);
         TpSlot getMethod = null;
         if (descr != PNone.NO_VALUE) {
             hasDescr.enter(inliningTarget);
@@ -142,7 +142,7 @@ public abstract class PyObjectGetMethod extends Node {
         }
         if (receiver instanceof PythonAbstractObject) {
             // readAttr acts as branch profile here
-            Object attr = readAttr.execute(receiver, name);
+            Object attr = readAttr.execute(frame, receiver, name);
             if (attr != PNone.NO_VALUE) {
                 returnAttr.enter(inliningTarget);
                 return new BoundDescriptor(attr);

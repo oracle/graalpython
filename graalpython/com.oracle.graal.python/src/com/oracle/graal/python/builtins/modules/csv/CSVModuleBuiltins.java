@@ -150,7 +150,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
             Object result = callNode.execute(frame, PythonBuiltinClassType.CSVDialect, new Object[]{dialectObj}, keywords);
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
             setItem.execute(frame, inliningTarget, dialects, name, result);
 
@@ -172,7 +172,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
             if (getItem.hasKey(frame, inliningTarget, dialects, nameObj)) {
                 delItem.execute(frame, inliningTarget, dialects, nameObj);
@@ -204,7 +204,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
             CSVDialect dialect = (CSVDialect) getItemNode.execute(frame, inliningTarget, dialects, nameObj);
 
@@ -225,7 +225,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached ListNodes.ConstructListNode constructListNode) {
 
-            Object dialects = readNode.execute(module, T__DIALECTS);
+            Object dialects = readNode.execute(frame, module, T__DIALECTS);
             return constructListNode.execute(frame, dialects);
         }
     }

@@ -289,23 +289,23 @@ public final class ModuleBuiltins extends PythonBuiltins {
                         @Cached CastToTruffleStringNode castNameToStringNode,
                         @Cached PRaiseNode raiseNode) {
             e.expect(inliningTarget, PythonBuiltinClassType.AttributeError, isAttrError);
-            Object getAttr = readGetattr.execute(self, T___GETATTR__);
+            Object getAttr = readGetattr.execute(frame, self, T___GETATTR__);
             if (customGetAttr.profile(inliningTarget, getAttr != PNone.NO_VALUE)) {
                 return callNode.execute(frame, getAttr, key);
             } else {
                 TruffleString moduleName;
                 try {
-                    moduleName = castNameToStringNode.execute(inliningTarget, readName.execute(self, T___NAME__));
+                    moduleName = castNameToStringNode.execute(inliningTarget, readName.execute(frame, self, T___NAME__));
                 } catch (CannotCastException ce) {
                     // we just don't have the module name
                     moduleName = null;
                 }
                 if (moduleName != null) {
-                    Object moduleSpec = readSpec.execute(self, T___SPEC__);
+                    Object moduleSpec = readSpec.execute(frame, self, T___SPEC__);
                     if (moduleSpec != PNone.NO_VALUE) {
-                        Object isInitializing = readInitializing.execute(moduleSpec, T__INITIALIZING);
+                        Object isInitializing = readInitializing.execute(frame, moduleSpec, T__INITIALIZING);
                         if (isInitializing != PNone.NO_VALUE && castToBooleanNode.execute(frame, isInitializing)) {
-                            Object origin = readOrigin.execute(moduleSpec, T_ORIGIN);
+                            Object origin = readOrigin.execute(frame, moduleSpec, T_ORIGIN);
                             try {
                                 TruffleString originString = castNameToStringNode.execute(inliningTarget, origin);
                                 throw raiseNode.raise(inliningTarget, AttributeError, ErrorMessages.MODULE_PARTIALLY_INITIALIZED_S_FROM_S_HAS_NO_ATTR_S, moduleName, originString, key);
@@ -343,12 +343,12 @@ public final class ModuleBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class AnnotationsNode extends PythonBinaryBuiltinNode {
         @Specialization(guards = "isNoValue(value)")
-        static Object get(Object self, @SuppressWarnings("unused") Object value,
+        static Object get(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Shared("read") @Cached ReadAttributeFromObjectNode read,
                         @Shared("write") @Cached WriteAttributeToObjectNode write,
                         @Cached InlinedBranchProfile createAnnotations) {
-            Object annotations = read.execute(self, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, self, T___ANNOTATIONS__);
             if (annotations == PNone.NO_VALUE) {
                 createAnnotations.enter(inliningTarget);
                 annotations = PFactory.createDict(PythonLanguage.get(inliningTarget));
@@ -358,12 +358,12 @@ public final class ModuleBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isDeleteMarker(value)")
-        static Object delete(Object self, @SuppressWarnings("unused") Object value,
+        static Object delete(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Shared("read") @Cached ReadAttributeFromObjectNode read,
                         @Shared("write") @Cached WriteAttributeToObjectNode write,
                         @Cached PRaiseNode raiseNode) {
-            Object annotations = read.execute(self, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, self, T___ANNOTATIONS__);
             if (annotations == PNone.NO_VALUE) {
                 throw raiseNode.raise(inliningTarget, AttributeError, new Object[]{T___ANNOTATIONS__});
             }

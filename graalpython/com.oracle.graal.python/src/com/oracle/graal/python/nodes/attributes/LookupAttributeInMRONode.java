@@ -73,6 +73,7 @@ import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.NonIdempotent;
 import com.oracle.truffle.api.dsl.ReportPolymorphism.Megamorphic;
 import com.oracle.truffle.api.dsl.Specialization;
+import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.nodes.EncapsulatingNodeReference;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.ExplodeLoop.LoopExplosionKind;
@@ -84,9 +85,9 @@ import com.oracle.truffle.api.strings.TruffleString;
 @ImportStatic(PythonOptions.class)
 public abstract class LookupAttributeInMRONode extends PNodeWithContext {
 
-    public final Object execute(Object klass) {
+    public final Object execute(Frame frame, Object klass) {
         try {
-            return executeInternal(klass);
+            return executeInternal(frame, klass);
         } catch (MROChangedException e) {
             // This exception can occur only during specialization
             CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -94,27 +95,27 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         }
     }
 
-    protected abstract Object executeInternal(Object klass) throws MROChangedException;
+    protected abstract Object executeInternal(Frame frame, Object klass) throws MROChangedException;
 
     @ImportStatic(PythonUtils.class)
     @GenerateUncached
     @GenerateInline(false)
     public abstract static class Dynamic extends PNodeWithContext {
-        public abstract Object execute(Object klass, TruffleString key);
+        public abstract Object execute(Frame frame, Object klass, TruffleString key);
 
         @Specialization(guards = "equalNode.execute(key, cachedKey, TS_ENCODING)", limit = "2")
-        static Object lookupConstantMROEquals(Object klass, TruffleString key,
+        static Object lookupConstantMROEquals(Frame frame, Object klass, TruffleString key,
                         @Bind Node inliningTarget,
                         @Cached("key") TruffleString cachedKey,
                         @Cached @Shared TruffleString.EqualNode equalNode,
                         @Cached("create(cachedKey)") LookupAttributeInMRONode lookup) {
-            return lookup.execute(klass);
+            return lookup.execute(frame, klass);
         }
 
         // Merged PythonBuiltinClassType and generic cases to have single @InliningCutoff
         @InliningCutoff
         @Specialization(replaces = "lookupConstantMROEquals")
-        static Object lookupGeneric(Object klass, TruffleString key,
+        static Object lookupGeneric(Frame frame, Object klass, TruffleString key,
                         @Bind Node inliningTarget,
                         @Cached InlinedConditionProfile pbctProfile,
                         @Cached(inline = false) ReadAttributeFromPythonObjectNode readPBCTAttrNode,
@@ -123,7 +124,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
             if (pbctProfile.profile(inliningTarget, klass instanceof PythonBuiltinClassType)) {
                 return findAttr(PythonContext.get(inliningTarget), (PythonBuiltinClassType) klass, key, readPBCTAttrNode);
             } else {
-                return lookup(key, getMroNode.execute(inliningTarget, klass), readAttrNode, false);
+                return lookup(frame, key, getMroNode.execute(inliningTarget, klass), readAttrNode, false);
             }
         }
 
@@ -150,9 +151,9 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         /** Distinguish an empty suffix from a searched suffix with a missing attribute. */
         public static final Object NO_MRO_SUFFIX = new Object();
 
-        public final Object execute(Object type, Object objectType, TruffleString key) {
+        public final Object execute(Frame frame, Object type, Object objectType, TruffleString key) {
             try {
-                return executeInternal(type, objectType, key);
+                return executeInternal(frame, type, objectType, key);
             } catch (MROChangedException e) {
                 // This exception can occur only during specialization
                 CompilerDirectives.transferToInterpreterAndInvalidate();
@@ -160,16 +161,16 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
             }
         }
 
-        protected abstract Object executeInternal(Object type, Object objectType, TruffleString key) throws MROChangedException;
+        protected abstract Object executeInternal(Frame frame, Object type, Object objectType, TruffleString key) throws MROChangedException;
 
         @Specialization(guards = {"isSingleContext()", "type == cachedType", "objectType == cachedObjectType", "key == cachedKey",
                         "cachedResult != null", "result != null"}, assumptions = {"cachedResult.mroStable", "cachedResult.attributeStable"}, limit = "3")
-        static Object cached(Object type, Object objectType, TruffleString key,
+        static Object cached(Frame frame, Object type, Object objectType, TruffleString key,
                         @Bind Node inliningTarget,
                         @Cached(value = "type", weak = true) Object cachedType,
                         @Cached(value = "objectType", weak = true) Object cachedObjectType,
                         @Cached("key") TruffleString cachedKey,
-                        @Cached("createCache(inliningTarget, cachedType, cachedObjectType, cachedKey)") SuperLookupResult cachedResult,
+                        @Cached("createCache(frame, inliningTarget, cachedType, cachedObjectType, cachedKey)") SuperLookupResult cachedResult,
                         @Bind("getCachedValue(cachedResult)") Object result) {
             return result;
         }
@@ -180,7 +181,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         }
 
         @Specialization(replaces = "cached")
-        static Object generic(Object type, Object objectType, TruffleString key,
+        static Object generic(Frame frame, Object type, Object objectType, TruffleString key,
                         @Bind Node inliningTarget,
                         @Cached GetMroStorageNode getMroNode,
                         @Cached IsSameTypeNode isSameTypeNode,
@@ -195,7 +196,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                 return NO_MRO_SUFFIX;
             }
             for (i++; i < mro.length; i++) {
-                Object value = readAttrNode.execute(mro[i], key);
+                Object value = readAttrNode.execute(frame, mro[i], key);
                 if (value != PNone.NO_VALUE) {
                     return value;
                 }
@@ -215,7 +216,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
             }
         }
 
-        static SuperLookupResult createCache(Node node, Object type, Object objectType, TruffleString key) throws MROChangedException {
+        static SuperLookupResult createCache(Frame frame, Node node, Object type, Object objectType, TruffleString key) throws MROChangedException {
             CompilerAsserts.neverPartOfCompilation();
             MroSequenceStorage mro = GetMroStorageNode.executeUncached(objectType);
             PythonAbstractClass[] classes = mro.getInternalClassArray();
@@ -243,7 +244,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
             if (!mroStable.isValid()) {
                 return null;
             }
-            MroSequenceStorage.FinalAttributeAssumptionPair attribute = findAttrAndAssumptionInMRO(node, classes[start], key, false);
+            MroSequenceStorage.FinalAttributeAssumptionPair attribute = findAttrAndAssumptionInMRO(frame, node, classes[start], key, false);
             if (attribute.getAssumption() == null) {
                 return null;
             }
@@ -330,12 +331,13 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         }
     }
 
-    MroSequenceStorage.FinalAttributeAssumptionPair findAttrAndAssumptionInMRO(Object klass) throws MROChangedException {
-        return findAttrAndAssumptionInMRO(this, klass, key, skipNonStaticBases);
+    MroSequenceStorage.FinalAttributeAssumptionPair findAttrAndAssumptionInMRO(Frame frame, Object klass) throws MROChangedException {
+        return findAttrAndAssumptionInMRO(frame, this, klass, key, skipNonStaticBases);
     }
 
     @NeverDefault
-    static MroSequenceStorage.FinalAttributeAssumptionPair findAttrAndAssumptionInMRO(Node n, Object klass, TruffleString key, boolean skipNonStaticBases) throws MROChangedException {
+    static MroSequenceStorage.FinalAttributeAssumptionPair findAttrAndAssumptionInMRO(Frame frame, Node n, Object klass, TruffleString key, boolean skipNonStaticBases)
+                    throws MROChangedException {
         CompilerAsserts.neverPartOfCompilation();
         // Regarding potential side effects to MRO caused by __eq__ of the keys in the dicts that we
         // search through: CPython seems to read the MRO once and then compute the result also
@@ -359,7 +361,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                 if (skipNonStaticBase(clsObj, skipNonStaticBases)) {
                     continue;
                 }
-                Object value = ReadAttributeFromObjectNode.getUncached().execute(clsObj, key);
+                Object value = ReadAttributeFromObjectNode.getUncached().execute(frame, clsObj, key);
                 if (value != PNone.NO_VALUE) {
                     result = value;
                     break;
@@ -382,11 +384,11 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
     @Specialization(guards = {"isSingleContext()", "!skipNonStaticBases", "isSameTypeNode.execute(inliningTarget, cachedKlass, klass)", "cachedAttrInMROInfo.getAssumption() != null"}, //
                     limit = "getAttributeAccessInlineCacheMaxDepth()", //
                     assumptions = "cachedAttrInMROInfo.getAssumption()")
-    static Object lookupConstantMROCached(Object klass,
+    static Object lookupConstantMROCached(Frame frame, Object klass,
                     @Bind Node inliningTarget,
                     @Cached(value = "klass", weak = true) Object cachedKlass,
                     @Cached IsSameTypeNode isSameTypeNode,
-                    @Cached("findAttrAndAssumptionInMRO(cachedKlass)") MroSequenceStorage.FinalAttributeAssumptionPair cachedAttrInMROInfo) {
+                    @Cached("findAttrAndAssumptionInMRO(frame, cachedKlass)") MroSequenceStorage.FinalAttributeAssumptionPair cachedAttrInMROInfo) {
         return cachedAttrInMROInfo.getValue();
     }
 
@@ -394,16 +396,16 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
     // the fast path
     @InliningCutoff
     @Specialization(replaces = {"lookupPBCTCached", "lookupConstantMROCached"})
-    Object lookupSlowPath(Object klass,
+    Object lookupSlowPath(Frame frame, Object klass,
                     @Cached SlowPath slowPathNode) {
-        return slowPathNode.execute(klass, key, skipNonStaticBases);
+        return slowPathNode.execute(frame, klass, key, skipNonStaticBases);
     }
 
     public abstract static class SlowPath extends PNodeWithContext {
 
         @Child private GetMroStorageNode getMroNode;
 
-        public abstract Object execute(Object klass, TruffleString key, boolean skipNonStaticBases);
+        public abstract Object execute(Frame frame, Object klass, TruffleString key, boolean skipNonStaticBases);
 
         static PythonBuiltinClassType findOwnerInMro(Python3Core core, PythonBuiltinClassType klass, TruffleString key) {
             PythonBuiltinClassType current = klass;
@@ -461,7 +463,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                         replaces = "lookupConstantMROShape", //
                         assumptions = "lookupStable")
         @ExplodeLoop(kind = LoopExplosionKind.FULL_UNROLL_UNTIL_RETURN)
-        static Object lookupConstantMRO(Object klass, TruffleString key, boolean skipNonStaticBases,
+        static Object lookupConstantMRO(Frame frame, Object klass, TruffleString key, boolean skipNonStaticBases,
                         @Bind Node inliningTarget,
                         @Cached("klass") Object cachedKlass,
                         @Cached IsSameTypeNode isSameTypeNode,
@@ -474,7 +476,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                 if (skipNonStaticBase(kls, skipNonStaticBases)) {
                     continue;
                 }
-                Object value = readAttrNodes[i].execute(kls, key);
+                Object value = readAttrNodes[i].execute(frame, kls, key);
                 if (value != PNone.NO_VALUE) {
                     return value;
                 }
@@ -487,7 +489,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                         replaces = "lookupConstantMRO", //
                         limit = "getAttributeAccessInlineCacheMaxDepth()")
         @ExplodeLoop(kind = LoopExplosionKind.FULL_UNROLL_UNTIL_RETURN)
-        Object lookupCachedLen(Object klass, TruffleString key, boolean skipNonStaticBases,
+        Object lookupCachedLen(Frame frame, Object klass, TruffleString key, boolean skipNonStaticBases,
                         @Bind("getMro(klass)") MroSequenceStorage mro,
                         @Bind("mro.length()") int mroLength,
                         @Cached("mro.length()") int cachedMroLength,
@@ -497,7 +499,7 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
                 if (skipNonStaticBase(kls, skipNonStaticBases)) {
                     continue;
                 }
-                Object value = readAttrNodes[i].execute(kls, key);
+                Object value = readAttrNodes[i].execute(frame, kls, key);
                 if (value != PNone.NO_VALUE) {
                     return value;
                 }
@@ -509,9 +511,9 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
         @Specialization(replaces = {"lookupConstantMRO", "lookupCachedLen"})
         @Megamorphic
         @InliningCutoff
-        Object lookupGeneric(Object klass, TruffleString key, boolean skipNonStaticBases,
+        Object lookupGeneric(Frame frame, Object klass, TruffleString key, boolean skipNonStaticBases,
                         @Cached ReadAttributeFromObjectNode readAttrNode) {
-            return lookup(key, getMro(klass), readAttrNode, skipNonStaticBases);
+            return lookup(frame, key, getMro(klass), readAttrNode, skipNonStaticBases);
         }
 
         public MroShapeLookupResult lookupInMroShape(MroShape shape, Object klass, TruffleString key) {
@@ -539,16 +541,16 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
 
     @TruffleBoundary
     public static Object lookupSlowPath(Object klass, TruffleString key) {
-        return lookup(key, GetMroStorageNode.executeUncached(klass), ReadAttributeFromObjectNode.getUncached(), false);
+        return lookup(null, key, GetMroStorageNode.executeUncached(klass), ReadAttributeFromObjectNode.getUncached(), false);
     }
 
-    public static Object lookup(TruffleString key, MroSequenceStorage mro, ReadAttributeFromObjectNode readTypeAttrNode, boolean skipNonStaticBases) {
+    public static Object lookup(Frame frame, TruffleString key, MroSequenceStorage mro, ReadAttributeFromObjectNode readTypeAttrNode, boolean skipNonStaticBases) {
         for (int i = 0; i < mro.length(); i++) {
             Object kls = mro.getPythonClassItemNormalized(i);
             if (skipNonStaticBase(kls, skipNonStaticBases)) {
                 continue;
             }
-            Object value = readTypeAttrNode.execute(kls, key);
+            Object value = readTypeAttrNode.execute(frame, kls, key);
             if (value != PNone.NO_VALUE) {
                 return value;
             }

@@ -394,7 +394,7 @@ public abstract class PyTraceBackPrint {
 
         if (tbObj instanceof PTraceback tb) {
             long limit = TRACEBACK_LIMIT;
-            final Object limitv = ReadAttributeFromObjectNode.getUncached().execute(sys, BuiltinNames.T_TRACEBACKLIMIT);
+            final Object limitv = ReadAttributeFromObjectNode.getUncached().execute(null, sys, BuiltinNames.T_TRACEBACKLIMIT);
             if (PyLongCheckNode.executeUncached(limitv)) {
                 limit = longAsLongAndOverflow(limitv, MAXSIZE);
                 if (limit <= 0) {

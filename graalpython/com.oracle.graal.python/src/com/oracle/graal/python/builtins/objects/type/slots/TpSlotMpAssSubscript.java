@@ -153,8 +153,8 @@ public final class TpSlotMpAssSubscript {
 
         @Override
         public TpSlotPython forNewType(Object klass) {
-            Object newSet = normalizeLookupResult(LookupAttributeInMRONode.Dynamic.getUncached().execute(klass, T___SETITEM__));
-            Object newDel = normalizeLookupResult(LookupAttributeInMRONode.Dynamic.getUncached().execute(klass, T___DELITEM__));
+            Object newSet = normalizeLookupResult(LookupAttributeInMRONode.Dynamic.getUncached().execute(null, klass, T___SETITEM__));
+            Object newDel = normalizeLookupResult(LookupAttributeInMRONode.Dynamic.getUncached().execute(null, klass, T___DELITEM__));
             if (newSet != getSetitem() || newDel != getDelitem()) {
                 return new TpSlotMpAssSubscriptPython(newSet, newDel, getType());
             }

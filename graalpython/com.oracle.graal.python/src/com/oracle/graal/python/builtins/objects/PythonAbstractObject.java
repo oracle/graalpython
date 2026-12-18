@@ -1171,7 +1171,7 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                     PythonAbstractClass c = mro[i];
                     // n.b. we need to use a different node because it makes a difference if the
                     // type is native
-                    attr = readTypeAttrNode.execute(c, attrKeyName);
+                    attr = readTypeAttrNode.execute(null, c, attrKeyName);
                     if (attr != PNone.NO_VALUE) {
                         owner = c;
                         break;
@@ -1179,7 +1179,7 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                 }
                 LoopNode.reportLoopCount(inliningTarget, i);
                 if (attr == PNone.NO_VALUE) {
-                    attr = readObjectAttrNode.execute(owner, attrKeyName);
+                    attr = readObjectAttrNode.execute(null, owner, attrKeyName);
                 }
                 Object dynamicAttr = PNone.NO_VALUE;
                 if (attr == PNone.NO_VALUE && (type == READABLE || type == INVOCABLE)) {
@@ -1483,7 +1483,7 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
             TruffleString result = null;
             PythonModule builtins = context.getBuiltins();
             if (toStringUsed.profile(inliningTarget, builtins != null)) {
-                toStrAttr = readStr.execute(builtins, names);
+                toStrAttr = readStr.execute(null, builtins, names);
                 try {
                     result = castStr.execute(inliningTarget, callNode.executeWithoutFrame(toStrAttr, receiver));
                 } catch (CannotCastException e) {

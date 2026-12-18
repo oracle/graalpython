@@ -420,7 +420,7 @@ public final class BufferedReaderMixinBuiltins extends AbstractBufferedIOBuiltin
                 self.resetRead(); // _bufferedreader_reset_buf
 
                 Object clazz = getClassNode.execute(inliningTarget, self.getRaw());
-                Object readall = readallAttr.execute(clazz);
+                Object readall = readallAttr.execute(frame, clazz);
                 if (hasReadallProfile.profile(inliningTarget, readall != PNone.NO_VALUE)) {
                     Object tmp = dispatchGetattribute.executeObject(frame, readall, self.getRaw());
                     if (tmp != PNone.NONE && !(tmp instanceof PBytes)) {

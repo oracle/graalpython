@@ -168,7 +168,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
     public static Object readBuiltinFromStorage(VirtualFrame frame, TruffleString attributeId,
                     @Cached("getGlobalsStorageShapeIfPropMissing(frame, attributeId)") Shape cachedGlobalsShape,
                     @Shared("readFromBuiltinsNode") @Cached ReadBuiltinNode readFromBuiltinsNode) {
-        return readFromBuiltinsNode.execute(attributeId);
+        return readFromBuiltinsNode.execute(frame, attributeId);
     }
 
     public static Object readFastFromGlobalStore(VirtualFrame frame, TruffleString name, ReadAttributeFromPythonObjectNode readNode) {
@@ -251,7 +251,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
             wasReadFromModule.enter(inliningTarget);
             return result;
         } else {
-            return readFromBuiltinsNode.execute(attributeId);
+            return readFromBuiltinsNode.execute(frame, attributeId);
         }
     }
 

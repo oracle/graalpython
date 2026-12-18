@@ -174,7 +174,7 @@ public final class MethodBuiltins extends PythonBuiltins {
                         @Cached PyObjectGetAttr getAttrNode) {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
             Object type = getClassNode.execute(inliningTarget, self);
-            Object descr = lookup.execute(type, key);
+            Object descr = lookup.execute(frame, type, key);
             if (!PGuards.isNoValue(descr)) {
                 TpSlots descrSlots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (descrSlots.tp_descr_get() != null) {

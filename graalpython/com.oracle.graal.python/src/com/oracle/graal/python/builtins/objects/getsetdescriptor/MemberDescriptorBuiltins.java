@@ -106,11 +106,11 @@ public final class MemberDescriptorBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class MemberDescriptorReduceNode extends PythonUnaryBuiltinNode {
         @Specialization
-        Object doGeneric(GetSetDescriptor descr,
+        Object doGeneric(VirtualFrame frame, GetSetDescriptor descr,
                         @Cached ReadAttributeFromModuleNode readAttributeFromObjectNode,
                         @Cached GetIdNode getIdNode,
                         @Bind PythonLanguage language) {
-            Object getattr = readAttributeFromObjectNode.execute(getContext().getBuiltins(), BuiltinNames.T_GETATTR);
+            Object getattr = readAttributeFromObjectNode.execute(frame, getContext().getBuiltins(), BuiltinNames.T_GETATTR);
             Object id = getIdNode.execute(getattr);
             return PFactory.createTuple(language, new Object[]{id, PFactory.createTuple(language, new Object[]{descr.getType(), descr.getName()})});
         }

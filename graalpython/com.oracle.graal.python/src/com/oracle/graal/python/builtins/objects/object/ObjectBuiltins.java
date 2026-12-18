@@ -274,7 +274,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
                             @Cached CastToTruffleStringNode cast,
                             @Cached ListNodes.ConstructListNode constructListNode,
                             @Cached PRaiseNode raiseNode) {
-                PList list = constructListNode.execute(frame, readAttributeFromObjectNode.execute(type, T___ABSTRACTMETHODS__));
+                PList list = constructListNode.execute(frame, readAttributeFromObjectNode.execute(frame, type, T___ABSTRACTMETHODS__));
                 int methodCount = sizeNode.execute(frame, inliningTarget, list);
                 callSort.execute(frame, inliningTarget, list, T_SORT);
                 TruffleString joined = cast.execute(inliningTarget, callJoin.execute(frame, inliningTarget, T_SINGLE_QUOTE_COMMA_SPACE, T_JOIN, list));
@@ -552,7 +552,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(type, key);
+            Object descr = lookup.execute(frame, type, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -567,7 +567,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = readAttributeOfObject(object, key);
+            Object value = readAttributeOfObject(frame, object, key);
             if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 return value;
             }
@@ -583,12 +583,12 @@ public final class ObjectBuiltins extends PythonBuiltins {
             throw raiseNode.raiseAttributeError(inliningTarget, ErrorMessages.OBJ_P_HAS_NO_ATTR_S, object, key);
         }
 
-        private Object readAttributeOfObject(Object object, TruffleString key) {
+        private Object readAttributeOfObject(VirtualFrame frame, Object object, TruffleString key) {
             if (attrRead == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 attrRead = insert(ReadAttributeFromObjectNode.create());
             }
-            return attrRead.execute(object, key);
+            return attrRead.execute(frame, object, key);
         }
 
         private Object dispatchDescrGet(VirtualFrame frame, Object object, Object type, Object descr, TpSlot getSlot) {
@@ -652,7 +652,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
                         @Cached GetOrCreateDictNode getDict,
                         @Exclusive @Cached InlinedBranchProfile branchProfile) {
             // typeobject.c#subtype_getdict()
-            Object func = getDescrFromBuiltinBase(inliningTarget, selfClass, getBaseNode, getDescrNode);
+            Object func = getDescrFromBuiltinBase(frame, inliningTarget, selfClass, getBaseNode, getDescrNode);
             if (func != null) {
                 branchProfile.enter(inliningTarget);
                 return getNode.execute(frame, func, self);
@@ -675,7 +675,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
                         @Cached SetDictNode setDict,
                         @Exclusive @Cached InlinedBranchProfile branchProfile) {
             // typeobject.c#subtype_setdict()
-            Object func = getDescrFromBuiltinBase(inliningTarget, getClassNode.execute(inliningTarget, self), getBaseNode, getDescrNode);
+            Object func = getDescrFromBuiltinBase(frame, inliningTarget, getClassNode.execute(inliningTarget, self), getBaseNode, getDescrNode);
             if (func != null) {
                 branchProfile.enter(inliningTarget);
                 return setNode.execute(frame, func, self, dict);
@@ -695,7 +695,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
                         @Cached DeleteDictNode deleteDictNode,
                         @Exclusive @Cached InlinedBranchProfile branchProfile) {
             // typeobject.c#subtype_setdict()
-            Object func = getDescrFromBuiltinBase(inliningTarget, getClassNode.execute(inliningTarget, self), getBaseNode, getDescrNode);
+            Object func = getDescrFromBuiltinBase(frame, inliningTarget, getClassNode.execute(inliningTarget, self), getBaseNode, getDescrNode);
             if (func != null) {
                 branchProfile.enter(inliningTarget);
                 return deleteNode.execute(frame, func, self);
@@ -707,12 +707,12 @@ public final class ObjectBuiltins extends PythonBuiltins {
         /**
          * see typeobject.c#get_builtin_base_with_dict()
          */
-        private static Object getDescrFromBuiltinBase(Node inliningTarget, Object type, GetBaseClassNode getBaseNode, LookupAttributeInMRONode getDescrNode) {
+        private static Object getDescrFromBuiltinBase(VirtualFrame frame, Node inliningTarget, Object type, GetBaseClassNode getBaseNode, LookupAttributeInMRONode getDescrNode) {
             Object t = type;
             Object base = getBaseNode.execute(inliningTarget, t);
             while (base != null) {
                 if (t instanceof PythonBuiltinClass) {
-                    Object func = getDescrNode.execute(t);
+                    Object func = getDescrNode.execute(frame, t);
                     if (func != PNone.NO_VALUE) {
                         return func;
                     }
