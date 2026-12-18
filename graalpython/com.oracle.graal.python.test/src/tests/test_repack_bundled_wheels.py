@@ -37,6 +37,9 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
+import base64
+import csv
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -47,6 +50,8 @@ from zipfile import ZipFile
 from tests.util import skip_if_sandboxed
 
 
+REPO_ROOT = Path(__file__).resolve().parents[4]
+BUNDLED_DIR = REPO_ROOT / "graalpython/lib-python/3/ensurepip/_bundled"
 MSG = "Bundled wheel mismatched from rebuilt wheel. Did you forget to run scripts/repack-bundled-wheels.py?"
 
 # A test that can catch possible tampering with the vendored pip wheel. It will
@@ -56,24 +61,40 @@ class RepackBundledWheelsTest(unittest.TestCase):
     @unittest.skipIf(sys.platform == "win32", "Repacking should be done on Linux/Mac")
     @skip_if_sandboxed("requires external git and patch executables")
     def test_repack_preserves_bundled_wheel(self):
-        repo_root = Path(__file__).resolve().parents[4]
-        bundled_dir = repo_root / "graalpython/lib-python/3/ensurepip/_bundled"
-
         with tempfile.TemporaryDirectory(prefix="test-repack-bundled-wheels-") as tmp:
             output_dir = Path(tmp)
             subprocess.run(
-                [sys.executable, str(repo_root / "scripts/repack-bundled-wheels.py"), "--output-dir", tmp],
+                [sys.executable, str(REPO_ROOT / "scripts/repack-bundled-wheels.py"), "--output-dir", tmp],
                 check=True,
             )
             self.assertEqual(
                 sorted(wheel.name for wheel in output_dir.glob("*.whl")),
-                sorted(wheel.name for wheel in bundled_dir.glob("*.whl")),
+                sorted(wheel.name for wheel in BUNDLED_DIR.glob("*.whl")),
             )
             for repacked in output_dir.glob("*.whl"):
                 with self.subTest(wheel=repacked.name):
                     # Compression output can differ between zlib implementations.
-                    with ZipFile(repacked) as rebuilt, ZipFile(bundled_dir / repacked.name) as bundled:
+                    with ZipFile(repacked) as rebuilt, ZipFile(BUNDLED_DIR / repacked.name) as bundled:
                         self.assertEqual(sorted(rebuilt.namelist()), sorted(bundled.namelist()), MSG)
                         for name in rebuilt.namelist():
                             with self.subTest(entry=name):
                                 self.assertEqual(rebuilt.read(name), bundled.read(name), MSG)
+
+    def test_bundled_wheel_record_matches_contents(self):
+        wheels = list(BUNDLED_DIR.glob("*.whl"))
+        self.assertTrue(wheels)
+        for wheel in wheels:
+            with self.subTest(wheel=wheel.name), ZipFile(wheel) as archive:
+                [record_name] = [
+                    name for name in archive.namelist() if name.count("/") == 1 and name.endswith(".dist-info/RECORD")
+                ]
+                rows = list(csv.reader(archive.read(record_name).decode("utf-8").splitlines()))
+                self.assertEqual(sorted(row[0] for row in rows), sorted(archive.namelist()))
+                for name, file_hash, size in rows:
+                    with self.subTest(entry=name):
+                        if name == record_name:
+                            self.assertEqual((file_hash, size), ("", ""))
+                            continue
+                        data = archive.read(name)
+                        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode("ascii")
+                        self.assertEqual((file_hash, size), (f"sha256={digest}", str(len(data))))
