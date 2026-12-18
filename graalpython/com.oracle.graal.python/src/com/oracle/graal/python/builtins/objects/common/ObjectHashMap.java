@@ -343,7 +343,15 @@ public class ObjectHashMap extends HashingStorage {
         }
 
         public DictKey getKey() {
-            return new DictKey(ObjectHashMap.this.getKey(index), ObjectHashMap.this.getHash(index));
+            return new DictKey(getKeyObject(), getKeyHash());
+        }
+
+        public Object getKeyObject() {
+            return ObjectHashMap.this.getKey(index);
+        }
+
+        public long getKeyHash() {
+            return ObjectHashMap.this.getHash(index);
         }
 
         public Object getValue() {
@@ -928,9 +936,14 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached PyObjectRichCompareBool eqNode) {
             while (true) {
                 try {
-                    return doRemove(frame, inliningTarget, map, key, keyHash, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
-                                    collisionFoundNoValue, collisionFoundEqKey, compactProfile,
-                                    eqNode);
+                    Object result = doRemove(frame, inliningTarget, map, key, keyHash, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
+                                    collisionFoundNoValue, collisionFoundEqKey, eqNode);
+                    // A missed lookup must not move entries underneath live iterators.
+                    if (result != null && CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, map.needsCompaction(entryCapacity))) {
+                        compactProfile.enter(inliningTarget);
+                        map.compact();
+                    }
+                    return result;
                 } catch (RestartLookupException ignore) {
                     lookupRestart.enter(inliningTarget);
                     entryCapacity = map.getEntryCapacity();
@@ -944,14 +957,8 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        InlinedBranchProfile compactProfile,
                         PyObjectRichCompareBool eqNode) throws RestartLookupException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
-            // TODO: move this to the point after we find the value to remove?
-            if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, map.needsCompaction(entryCapacity))) {
-                compactProfile.enter(inliningTarget);
-                map.compact();
-            }
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
             int indicesOffset = getIndicesOffset(entryCapacity);
@@ -1014,8 +1021,7 @@ public class ObjectHashMap extends HashingStorage {
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
             }
-            // all values are dummies? Not possible, since we should have compacted the
-            // hashes/keysAndValues arrays at the top
+            // The map always has at least one empty bucket, so the lookup must terminate.
             throw CompilerDirectives.shouldNotReachHere();
         }
     }

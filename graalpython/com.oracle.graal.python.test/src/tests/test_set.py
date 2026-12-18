@@ -246,6 +246,98 @@ def test_difference_update():
             assert s == set('efghih')
 
 
+def test_small_difference_update_uses_stored_hashes():
+    class Key:
+        def __hash__(self):
+            if not hashing_allowed:
+                raise AssertionError("set keys must use their stored hashes")
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, Key)
+
+    hashing_allowed = True
+    key = Key()
+    active = {key, 1, 2, 3}
+    other = {Key()}
+    hashing_allowed = False
+
+    copy = active.difference()
+    active.difference_update(other, iter([1]))
+    assert active == {2, 3}
+    assert len(copy) == 4
+
+    alias = copy
+    copy -= other
+    assert copy is alias
+    assert copy == {1, 2, 3}
+    copy.difference_update(copy)
+    assert copy == set()
+
+
+def test_small_difference_update_during_comparison():
+    class Key:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            active.__init__([2, 3, 4])
+            return True
+
+    active = {Key(), 1, 2}
+    active.difference_update({0, 3})
+    assert active == {2, 4}
+
+
+def test_difference_update_intersection_cutoff():
+    class LeftKey:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            return isinstance(other, RightKey)
+
+    class RightKey:
+        def __hash__(self):
+            return 0
+
+        def __eq__(self, other):
+            return False
+
+    for size, remaining in ((15, 0), (16, 1)):
+        right = set(range(1, size))
+        right.add(RightKey())
+        left = {LeftKey()}
+        left.difference_update(right)
+        assert len(left) == remaining
+
+        left = {LeftKey()}
+        left -= frozenset(right)
+        assert len(left) == remaining
+
+
+def test_large_difference_update_finishes_comparisons_before_removing():
+    class RightKey:
+        def __init__(self, value):
+            self.value = value
+
+        def __hash__(self):
+            return self.value
+
+        def __eq__(self, other):
+            observations.append(left.copy())
+            if len(observations) == 2:
+                raise ValueError('comparison failed')
+            return self.value == other
+
+    observations = []
+    left = {0, 1}
+    right = set(range(2, 24)) | {RightKey(0), RightKey(1)}
+    assert_raises(ValueError, left.difference_update, right)
+    assert observations == [{0, 1}, {0, 1}]
+    assert left == {0, 1}
+
+
 def test_sub_and_super():
     for thetype in [set, frozenset]:
         p, q, r = map(thetype, ['ab', 'abcde', 'def'])
