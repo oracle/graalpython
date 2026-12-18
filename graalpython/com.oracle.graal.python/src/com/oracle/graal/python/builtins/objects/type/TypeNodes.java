@@ -116,6 +116,7 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
@@ -1746,8 +1747,8 @@ public abstract class TypeNodes {
                         @Cached GetCachedTpSlotsNode getNamespaceSlots,
                         @Cached PyDictMerge mergeNamespace,
                         @Cached InlinedConditionProfile hasBuiltinDictIter,
-                        @Cached PyDictGetItem getItemGlobals,
-                        @Cached PyDictGetItem getItemNamespace,
+                        @Cached GetItemStringKeyNode getItemGlobals,
+                        @Cached GetItemStringKeyNode getItemNamespace,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext itNext,
                         @Cached HashingStorageIteratorKey itKey,
@@ -1889,7 +1890,7 @@ public abstract class TypeNodes {
             return newType;
         }
 
-        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, PyDictGetItem getItem) {
+        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
             Object nameAttr;
             if (globals instanceof PythonModule) {
                 nameAttr = ensureReadAttrNode().execute(globals, SpecialAttributeNames.T___NAME__);

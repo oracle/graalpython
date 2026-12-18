@@ -120,6 +120,8 @@ public class HashingStorageNodes {
         }
 
         @Specialization
+        // Most callers have a fast-path for DynamicObjectStorage and string keys or they deal mostly with economic maps, so this should be fairly uncommon
+        @InliningCutoff
         static Object dom(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object key, long keyHash, PHashingCollection owner,
                         @Cached DynamicObjectStorage.GetItemNode getNode) throws StorageChangedException {
             return getNode.execute(frame, inliningTarget, self, key, keyHash, owner);

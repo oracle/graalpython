@@ -46,6 +46,7 @@ import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -55,7 +56,6 @@ import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -126,7 +126,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     }
 
     @Ignore
-    private Object readMember(Node inliningTarget, String member, PyDictGetItem getItem, TruffleString.FromJavaStringNode fromJavaStringNode) {
+    private Object readMember(Node inliningTarget, String member, GetItemStringKeyNode getItem, TruffleString.FromJavaStringNode fromJavaStringNode) {
         PDict localDict = getThreadLocalDict();
         return localDict == null ? null : getItem.execute(null, inliningTarget, localDict, fromJavaStringNode.execute(member, TS_ENCODING));
     }
@@ -134,7 +134,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean isMemberReadable(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode) {
         return readMember(inliningTarget, member, getItem, fromJavaStringNode) != null;
     }
@@ -142,7 +142,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean isMemberModifiable(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode) {
         return readMember(inliningTarget, member, getItem, fromJavaStringNode) != null;
     }
@@ -150,7 +150,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean isMemberInsertable(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode) {
         return !isMemberReadable(member, inliningTarget, getItem, fromJavaStringNode);
     }
@@ -158,7 +158,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean isMemberInvocable(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode) {
         PDict localDict = getThreadLocalDict();
         return localDict != null && PGuards.isCallable(getItem.execute(null, inliningTarget, localDict, fromJavaStringNode.execute(member, TS_ENCODING)));
@@ -167,7 +167,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean isMemberRemovable(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode) {
         return isMemberReadable(member, inliningTarget, getItem, fromJavaStringNode);
     }
@@ -175,7 +175,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean hasMemberReadSideEffects(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode,
                     @Shared @Cached GetObjectSlotsNode getSlotsNode) {
         Object attr = readMember(inliningTarget, member, getItem, fromJavaStringNode);
@@ -185,7 +185,7 @@ public final class PThreadLocal extends PythonBuiltinObject {
     @ExportMessage
     public boolean hasMemberWriteSideEffects(String member,
                     @Bind Node inliningTarget,
-                    @Shared("getItem") @Cached PyDictGetItem getItem,
+                    @Shared("getItem") @Cached GetItemStringKeyNode getItem,
                     @Shared("js2ts") @Cached TruffleString.FromJavaStringNode fromJavaStringNode,
                     @Shared @Cached GetObjectSlotsNode getSlotsNode) {
         Object attr = readMember(inliningTarget, member, getItem, fromJavaStringNode);

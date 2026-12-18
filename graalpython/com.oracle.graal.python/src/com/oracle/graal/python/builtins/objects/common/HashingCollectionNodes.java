@@ -98,6 +98,7 @@ public abstract class HashingCollectionNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
+    @ImportStatic(PGuards.class)
     public abstract static class GetItemNode extends Node {
         public abstract Object execute(Frame frame, Node inliningTarget, Object collection, Object key);
 
@@ -116,7 +117,7 @@ public abstract class HashingCollectionNodes {
             return DynamicObjectStorage.GetItemNode.string(inliningTarget, (DynamicObjectStorage) collection.getDictStorage(), key, readKey, noValueProfile);
         }
 
-        @Specialization
+        @Specialization(guards = "!isDynamicStorage(collection) || !isTruffleString(key)")
         static Object doManaged(Frame frame, Node inliningTarget, PHashingCollection collection, Object key,
                         @Cached PyObjectHashNode hashNode,
                         @Cached GetItemWithHashNode getItem) {
@@ -133,6 +134,32 @@ public abstract class HashingCollectionNodes {
 
         static boolean isDynamicStorage(PHashingCollection collection) {
             return collection.getDictStorage() instanceof DynamicObjectStorage;
+        }
+    }
+
+    /**
+     * Keep attribute reads small enough for host inlining. String hashing cannot call Python,
+     * but key comparison can replace the storage, so the hashed lookup still needs the owner.
+     */
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    @ImportStatic(GetItemNode.class)
+    public abstract static class GetItemStringKeyNode extends Node {
+        public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, TruffleString key);
+
+        @Specialization(guards = "isDynamicStorage(collection)")
+        static Object doDynamicString(Node inliningTarget, PHashingCollection collection, TruffleString key,
+                        @Cached ReadAttributeFromPythonObjectNode readKey,
+                        @Cached InlinedConditionProfile noValueProfile) {
+            return GetItemNode.doDynamicString(inliningTarget, collection, key, readKey, noValueProfile);
+        }
+
+        @Fallback
+        static Object doHashed(Frame frame, Node inliningTarget, PHashingCollection collection, TruffleString key,
+                        @Cached TruffleString.HashCodeNode hashCodeNode,
+                        @Cached GetItemWithHashNode getItem) {
+            return getItem.execute(frame, inliningTarget, collection, key, PyObjectHashNode.hash(key, hashCodeNode));
         }
     }
 

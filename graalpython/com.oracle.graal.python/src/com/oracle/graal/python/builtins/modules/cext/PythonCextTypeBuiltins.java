@@ -98,6 +98,7 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
@@ -262,7 +263,7 @@ public final class PythonCextTypeBuiltins {
                         @Cached GetDictIfExistsNode getDictIfExistsNode,
                         @Cached DynamicObject.GetNode getNode,
                         @Cached DynamicObject.PutNode putNode,
-                        @Cached PyDictGetItem getItem,
+                        @Cached GetItemStringKeyNode getItem,
                         @Cached PyDictSetItem setItem) {
             TruffleString key = castToTruffleStringNode.castKnownString(inliningTarget, name);
             MroSequenceStorage mro = getMroStorageNode.execute(inliningTarget, type);

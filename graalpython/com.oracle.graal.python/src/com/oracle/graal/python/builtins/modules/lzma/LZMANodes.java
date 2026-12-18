@@ -95,12 +95,12 @@ import org.graalvm.shadowed.org.tukaani.xz.check.Check;
 import com.oracle.graal.python.builtins.modules.lzma.LZMAObject.LZMACompressor;
 import com.oracle.graal.python.builtins.modules.lzma.LZMAObject.LZMADecompressor;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
-import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.lib.PyObjectSizeNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
@@ -343,8 +343,8 @@ public class LZMANodes {
                         @Bind Node inliningTarget,
                         @Cached CastToJavaLongLossyNode toLong,
                         @Cached GetOptionsDict getOptionsDict,
-                        @Cached PyDictGetItem getId,
-                        @Cached PyDictGetItem getOption,
+                        @Cached GetItemStringKeyNode getId,
+                        @Cached GetItemStringKeyNode getOption,
                         @Cached HashingStorageLen lenNode,
                         @Cached InlinedLoopConditionProfile optionLoop,
                         @Cached InlinedBranchProfile missingId,

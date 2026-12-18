@@ -42,7 +42,7 @@ package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
-import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.nodes.PGuards;
@@ -108,7 +108,7 @@ public abstract class ReadAttributeFromObjectNode extends PNodeWithContext {
                     @Shared @Cached InlinedConditionProfile profileHasDict,
                     @Cached GetDictIfMaterializedNode getDict,
                     @Shared @Cached(inline = true) ReadAttributeFromPythonObjectNode readAttributeFromPythonObjectNode,
-                    @Shared @Cached PyDictGetItem getItem) {
+                    @Shared @Cached GetItemStringKeyNode getItem) {
         var dict = getDict.execute(object);
         assert object.checkDictFlags(dict);
         if (profileHasDict.profile(inliningTarget, dict == null)) {
@@ -127,7 +127,7 @@ public abstract class ReadAttributeFromObjectNode extends PNodeWithContext {
     static Object readNativeObject(PythonAbstractNativeObject object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Cached GetDictIfExistsNode getDict,
-                    @Shared @Cached PyDictGetItem getItem) {
+                    @Shared @Cached GetItemStringKeyNode getItem) {
         PDict dict = getDict.execute(object);
         if (dict != null) {
             Object result = getItem.execute(null, inliningTarget, dict, key);

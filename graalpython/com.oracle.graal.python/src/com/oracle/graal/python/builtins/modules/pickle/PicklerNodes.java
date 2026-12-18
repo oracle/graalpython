@@ -58,6 +58,7 @@ import com.oracle.graal.python.builtins.modules.CodecsModuleBuiltins;
 import com.oracle.graal.python.builtins.modules.CodecsModuleBuiltinsFactory;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.bytes.BytesNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -122,7 +123,7 @@ public final class PicklerNodes {
         static PythonModule doImport(VirtualFrame frame, PythonContext context, TruffleString name,
                         @Bind Node inliningTarget,
                         @Cached ImportName importNameNode,
-                        @Cached PyDictGetItem getItemNode,
+                        @Cached GetItemStringKeyNode getItemNode,
                         @Cached PRaiseNode raiseNode) {
             // ImportName checks initialization for cached modules and honors custom import hooks.
             // With an empty fromlist, a dotted import returns the top-level package, so look up
