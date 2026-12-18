@@ -463,6 +463,9 @@
             "vm_name:graalpython_enterprise_interpreter"                : {"linux:amd64:jdk-latest" : weekly     + t("02:00:00")},
             "vm_name:cpython"                                           : {"linux:amd64:jdk-latest" : weekly     + t("02:00:00")},
         }),
+        "micro-extended-small": bench_task("micro-extended-small") + platform_spec(no_jobs) + bench_variants({
+            "vm_name:graalvm_ee_default_interpreter"                    : {"linux:amd64:jdk-latest" : weekly     + t("02:00:00") + need_pgo},
+        }),
         "meso_small": bench_task("meso_small") + platform_spec(no_jobs) + bench_variants({
             "vm_name:graalvm_ee_default_interpreter"                    : {"linux:amd64:jdk-latest" : daily      + t("02:00:00") + need_pgo},
             "vm_name:graalvm_ee_default_interpreter_uncached"           : {"linux:amd64:jdk-latest" : daily      + t("02:00:00") + need_pgo},

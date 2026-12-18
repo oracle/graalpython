@@ -48,6 +48,7 @@ import com.oracle.graal.python.builtins.objects.type.MroShape;
 import com.oracle.graal.python.builtins.objects.type.MroShape.MroShapeLookupResult;
 import com.oracle.graal.python.builtins.objects.type.PythonAbstractClass;
 import com.oracle.graal.python.builtins.objects.type.PythonClass;
+import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetMroStorageNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsSameTypeNode;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -561,10 +562,10 @@ public abstract class LookupAttributeInMRONode extends PNodeWithContext {
      */
     public static Object lookupSlowPathNoSideEffects(Object klass, TruffleString key) {
         CompilerAsserts.neverPartOfCompilation();
-        if (!(klass instanceof PythonClass pythonClass) || !pythonClass.isMROInitialized()) {
+        if (!(klass instanceof PythonManagedClass managedClass) || !managedClass.isMROInitialized()) {
             return null;
         }
-        MroSequenceStorage mro = pythonClass.getMethodResolutionOrder();
+        MroSequenceStorage mro = managedClass.getMethodResolutionOrder();
         for (int i = 0; i < mro.length(); i++) {
             PythonAbstractClass kls = mro.getPythonClassItemNormalized(i);
             Object value = ReadAttributeFromObjectNoSideEffects.readFromMroEntry(kls, key);
