@@ -253,7 +253,7 @@ public final class SuperBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached @Exclusive PRaiseNode raiseNode) {
             if (!ensureIsTypeNode().executeCached(cls)) {
-                throw raiseNode.raise(inliningTarget, PythonErrorType.TypeError, ErrorMessages.FIRST_ARGUMENT_MUST_BE_A_TYPE_OBJECT_NOT_P, cls);
+                throw raiseNode.raise(inliningTarget, PythonErrorType.TypeError, ErrorMessages.SUPER_ARG_1_MUST_BE_A_TYPE_NOT_P, cls);
             }
             if (!(obj instanceof PNone)) {
                 Object type = supercheck(frame, inliningTarget, cls, obj, raiseNode);
@@ -416,7 +416,9 @@ public final class SuperBuiltins extends PythonBuiltins {
                     // error is ignored
                 }
 
-                throw raiseNode.raise(inliningTarget, PythonErrorType.TypeError, ErrorMessages.SUPER_OBJ_MUST_BE_INST_SUB_OR_TYPE);
+                boolean isType = ensureIsTypeNode().executeCached(object);
+                throw raiseNode.raise(inliningTarget, PythonErrorType.TypeError, ErrorMessages.SUPER_OBJ_S_N_IS_NOT_INST_OR_SUBTYPE_OF_N, isType ? "type" : "instance of",
+                                isType ? object : objectType, cls);
             }
         }
     }
