@@ -123,7 +123,7 @@ import com.oracle.graal.python.nodes.SpecialMethodNames;
 import com.oracle.graal.python.nodes.argument.keywords.MappingToKeywordsNode;
 import com.oracle.graal.python.nodes.argument.keywords.NonMappingException;
 import com.oracle.graal.python.nodes.argument.keywords.SameDictKeyException;
-import com.oracle.graal.python.nodes.attributes.LookupInheritedAttributeNode;
+import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromModuleNode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
 import com.oracle.graal.python.nodes.call.CallNode;
@@ -1151,9 +1151,10 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                         @Cached ReadAttributeFromObjectNode readTypeAttrNode,
                         @Cached ReadAttributeFromObjectNode readObjectAttrNode,
                         @Cached PyCallableCheckNode callableCheck,
-                        @Cached LookupInheritedAttributeNode.Dynamic getGetNode,
-                        @Cached LookupInheritedAttributeNode.Dynamic getSetNode,
-                        @Cached LookupInheritedAttributeNode.Dynamic getDeleteNode,
+                        @Cached GetClassNode getAttrClassNode,
+                        @Cached LookupAttributeInMRONode.Dynamic getGetNode,
+                        @Cached LookupAttributeInMRONode.Dynamic getSetNode,
+                        @Cached LookupAttributeInMRONode.Dynamic getDeleteNode,
                         @Cached GetClassNode getClassNode,
                         @Cached IsImmutable isImmutable,
                         @Cached GetMroNode getMroNode,
@@ -1198,12 +1199,10 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                             if (owner == object) {
                                 // can only modify if the object is not immutable
                                 return !isImmutable.execute(inliningTarget, owner);
-                            } else if (getSetNode.execute(inliningTarget, attr, T___SET__) == PNone.NO_VALUE) {
-                                // an inherited attribute may be overridable unless it's a setter
-                                return !isImmutable.execute(inliningTarget, object);
-                            } else if (getSetNode.execute(inliningTarget, attr, T___SET__) != PNone.NO_VALUE) {
-                                return true;
                             }
+                            // An inherited attribute without a setter can be overridden on a mutable object.
+                            Object attrClass = getAttrClassNode.execute(inliningTarget, attr);
+                            return getSetNode.execute(null, attrClass, T___SET__) != PNone.NO_VALUE || !isImmutable.execute(inliningTarget, object);
                         }
                         return false;
                     case INVOCABLE:
@@ -1214,7 +1213,7 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                                     // for other attributes, we look for a __call__ method later
                                     return true;
                                 }
-                                if (getGetNode.execute(inliningTarget, attr, T___GET__) != PNone.NO_VALUE) {
+                                if (getGetNode.execute(null, getAttrClassNode.execute(inliningTarget, attr), T___GET__) != PNone.NO_VALUE) {
                                     // is a getter, read may have side effects, we cannot tell if
                                     // the result will be invocable
                                     return false;
@@ -1230,14 +1229,15 @@ public abstract class PythonAbstractObject extends DynamicObject implements Truf
                         if (attr != PNone.NO_VALUE && owner != object && !(attr instanceof PFunction || attr instanceof PBuiltinFunction)) {
                             // attr is inherited and might be a descriptor object other than a
                             // function
-                            return getGetNode.execute(inliningTarget, attr, T___GET__) != PNone.NO_VALUE;
+                            return getGetNode.execute(null, getAttrClassNode.execute(inliningTarget, attr), T___GET__) != PNone.NO_VALUE;
                         }
                         return false;
                     case WRITE_SIDE_EFFECTS:
                         if (attr != PNone.NO_VALUE && owner != object && !(attr instanceof PFunction || attr instanceof PBuiltinFunction)) {
                             // attr is inherited and might be a descriptor object other than a
                             // function
-                            return getSetNode.execute(inliningTarget, attr, T___SET__) != PNone.NO_VALUE || getDeleteNode.execute(inliningTarget, attr, T___DELETE__) != PNone.NO_VALUE;
+                            Object attrClass = getAttrClassNode.execute(inliningTarget, attr);
+                            return getSetNode.execute(null, attrClass, T___SET__) != PNone.NO_VALUE || getDeleteNode.execute(null, attrClass, T___DELETE__) != PNone.NO_VALUE;
                         }
                         return false;
                     default:
