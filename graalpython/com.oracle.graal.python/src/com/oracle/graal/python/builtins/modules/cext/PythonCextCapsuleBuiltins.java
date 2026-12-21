@@ -236,7 +236,7 @@ public final class PythonCextCapsuleBuiltins {
                 // noBlock has no effect anymore since 3.3
                 object = AbstractImportNode.importModuleBoundary(trace);
             } else {
-                object = ReadAttributeFromObjectNode.getUncached().execute(object, trace);
+                object = ReadAttributeFromObjectNode.getUncached().execute(null, object, trace);
             }
             trace = dot;
         }

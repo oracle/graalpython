@@ -62,7 +62,7 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.exception.PBaseException;
@@ -432,9 +432,9 @@ public final class ThreadModuleBuiltins extends PythonBuiltins {
     }
 
     private static void removeDummyThread(PythonContext context, CallNode callNode) {
-        Object threadingModule = HashingStorageGetItem.executeUncached(context.getSysModules().getDictStorage(), T_THREADING);
+        Object threadingModule = GetItemNode.executeUncached(context.getSysModules(), T_THREADING);
         if (threadingModule != null) {
-            Object callback = ReadAttributeFromObjectNode.getUncached().execute(threadingModule, T_GRAALPY_THREAD_EXIT);
+            Object callback = ReadAttributeFromObjectNode.getUncached().execute(null, threadingModule, T_GRAALPY_THREAD_EXIT);
             if (callback != PNone.NO_VALUE) {
                 callNode.execute(null, callback);
             }

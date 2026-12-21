@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -46,11 +46,11 @@ import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___ANNOTATION
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PArguments;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
-import com.oracle.graal.python.lib.PyDictGetItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.lib.PyObjectSetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -102,11 +102,11 @@ public abstract class SetupAnnotationsNode extends PNodeWithContext {
         public abstract void execute(Frame frame, Node inliningTarget, Object locals);
 
         @Specialization
-        static void doModule(Node inliningTarget, PythonModule locals,
+        static void doModule(VirtualFrame frame, Node inliningTarget, PythonModule locals,
                         @Cached ReadAttributeFromModuleNode read,
                         @Cached(inline = false) WriteAttributeToObjectNode write,
                         @Cached @Exclusive InlinedBranchProfile create) {
-            Object annotations = read.execute(locals, T___ANNOTATIONS__);
+            Object annotations = read.execute(frame, locals, T___ANNOTATIONS__);
             if (annotations == PNone.NO_VALUE) {
                 create.enter(inliningTarget);
                 write.execute(locals, T___ANNOTATIONS__, PFactory.createDict(PythonLanguage.get(inliningTarget)));
@@ -115,8 +115,8 @@ public abstract class SetupAnnotationsNode extends PNodeWithContext {
 
         @Specialization(guards = "isBuiltinDict(locals)")
         static void doBuiltinDict(VirtualFrame frame, Node inliningTarget, PDict locals,
-                        @Cached PyDictGetItem getItem,
-                        @Cached PyDictSetItem setItem,
+                        @Cached GetItemStringKeyNode getItem,
+                        @Cached SetItemNode setItem,
                         @Cached @Exclusive InlinedBranchProfile create) {
             Object annotations = getItem.execute(frame, inliningTarget, locals, T___ANNOTATIONS__);
             if (annotations == null) {

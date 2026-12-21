@@ -67,7 +67,11 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.functools.LruCacheObject.WrapperType;
 import com.oracle.graal.python.builtins.modules.functools.LruCacheWrapperBuiltinsClinicProviders.LruCacheNewNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.PopItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
@@ -171,7 +175,6 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
             obj.root.next = obj.root;
             obj.wrapper = wrapper;
             obj.typed = typed ? 1 : 0;
-            // obj.cache = new ObjectHashMap();
 
             obj.func = func;
             obj.misses = obj.hits = 0;
@@ -191,9 +194,11 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
     public abstract static class CacheInfoNode extends PythonUnaryBuiltinNode {
         @Specialization
         static Object info(VirtualFrame frame, LruCacheObject self,
+                        @Bind Node inliningTarget,
+                        @Cached HashingStorageLen lenNode,
                         @Cached CallNode callNode) {
             Object maxsize = self.maxsize == -1 ? PNone.NONE : self.maxsize;
-            return callNode.execute(frame, self.cacheInfoType, self.hits, self.misses, maxsize, self.cache.size());
+            return callNode.execute(frame, self.cacheInfoType, self.hits, self.misses, maxsize, lenNode.execute(inliningTarget, self.cache.getDictStorage()));
         }
     }
 
@@ -212,7 +217,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
         Object clear(LruCacheObject self) {
             LruListElemObject list = ClearNode.lruCacheUnlinkList(self);
             self.hits = self.misses = 0;
-            self.cache.clear();
+            self.cache.setDictStorage(EmptyStorage.INSTANCE);
             lruCacheClearList(list);
             return PNone.NONE;
         }
@@ -332,7 +337,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
                         Object key,
                         long hash,
                         Object cachedItem,
-                        ObjectHashMap.PutNode setItem,
+                        SetItemWithHashNode setItem,
                         CallNode callNode) {
             Object result = cachedItem;
             if (result != null) {
@@ -341,7 +346,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
             }
             self.misses++;
             result = callNode.execute(frame, self.func, args, kwds);
-            setItem.put(frame, inliningTarget, self.cache, key, hash, result);
+            setItem.execute(frame, inliningTarget, self.cache, key, hash, result);
             return result;
         }
 
@@ -404,9 +409,10 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
                         Object key,
                         long hash,
                         Object cachedItem,
-                        ObjectHashMap.GetNode getItem,
-                        ObjectHashMap.PutNode setItem,
-                        ObjectHashMap.RemoveNode popItem,
+                        GetItemWithHashNode getItem,
+                        SetItemWithHashNode setItem,
+                        PopItemWithHashNode popItem,
+                        HashingStorageLen lenNode,
                         CallNode callNode) {
             if (cachedItem != null) {
                 assert cachedItem instanceof LruListElemObject : "cachedItem should be an LruListElemObject";
@@ -433,7 +439,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
              */
 
             assert (self.maxsize > 0);
-            if (self.cache.size() < self.maxsize || self.root.next == self.root) {
+            if (lenNode.execute(inliningTarget, self.cache.getDictStorage()) < self.maxsize || self.root.next == self.root) {
                 /* Cache is not full, so put the result in a new link */
                 LruListElemObject link = new LruListElemObject();
 
@@ -446,7 +452,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
                  * setitem call will update the cache dict with this new link, leaving the old link
                  * as an orphan (i.e. not having a cache dict entry that refers to it).
                  */
-                setItem.put(frame, inliningTarget, self.cache, key, hash, link);
+                setItem.execute(frame, inliningTarget, self.cache, key, hash, link);
                 lruCacheAppendLink(self, link);
                 return result;
             }
@@ -500,7 +506,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
              * adding the link to the linked list. Otherwise, the potentially reentrant __eq__ call
              * could cause the then orphan link to be visited.
              */
-            setItem.put(frame, inliningTarget, self.cache, key, hash, link);
+            setItem.execute(frame, inliningTarget, self.cache, key, hash, link);
             lruCacheAppendLink(self, link);
             return result;
         }
@@ -510,12 +516,13 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Shared @Cached CallNode callNode,
                         @Cached PyObjectHashNode hashNode,
-                        @Cached ObjectHashMap.GetNode getItem,
-                        @Cached ObjectHashMap.PutNode setItem,
+                        @Cached GetItemWithHashNode getItem,
+                        @Cached SetItemWithHashNode setItem,
                         @Cached GetClassNode getClassNode,
                         @Cached PyUnicodeCheckExactNode unicodeCheckExact,
                         @Cached PyLongCheckExactNode longCheckExact,
-                        @Cached ObjectHashMap.RemoveNode popItem,
+                        @Cached PopItemWithHashNode popItem,
+                        @Cached HashingStorageLen lenNode,
                         @Cached InlinedConditionProfile profile) {
             Object key = lruCacheMakeKey(self.kwdMark, args, kwds, self.typed,
                             inliningTarget, getClassNode, unicodeCheckExact, longCheckExact);
@@ -524,7 +531,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
             if (profile.profile(inliningTarget, self.isInfinite())) {
                 return infiniteLruCacheWrapper(frame, self, args, kwds, inliningTarget, key, hash, cached, setItem, callNode);
             }
-            return boundedLruCacheWrapper(frame, inliningTarget, self, args, kwds, key, hash, cached, getItem, setItem, popItem, callNode);
+            return boundedLruCacheWrapper(frame, inliningTarget, self, args, kwds, key, hash, cached, getItem, setItem, popItem, lenNode, callNode);
         }
     }
 
@@ -547,7 +554,7 @@ public final class LruCacheWrapperBuiltins extends PythonBuiltins {
         @Specialization
         Object clear(LruCacheObject self) {
             LruListElemObject list = lruCacheUnlinkList(self);
-            self.cache.clear();
+            self.cache.setDictStorage(EmptyStorage.INSTANCE);
             self.func = null;
             self.kwdMark = null;
             // self.lru_list_elem_type = null;

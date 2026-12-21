@@ -53,17 +53,17 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddKeywords;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageClear;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageEq;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetReverseIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStoragePop;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.dict.DictBuiltinsFactory.DispatchMissingNodeGen;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
@@ -160,7 +160,7 @@ public final class DictBuiltins extends PythonBuiltins {
                         @Cached TypeNodes.GetInstanceShape getInstanceShape) {
             Shape shape = getInstanceShape.execute(cls);
             if (orderedProfile.profile(inliningTarget, isSubtypeNode.execute(cls, PythonBuiltinClassType.POrderedDict))) {
-                return PFactory.createOrderedDict(cls, shape);
+                return PFactory.createOrderedDict(PythonLanguage.get(inliningTarget), cls, shape);
             }
             PDict newDict = PFactory.createDict(cls, shape, EmptyStorage.INSTANCE);
             if (needsNativeAllocationNode.execute(inliningTarget, cls)) {
@@ -182,15 +182,11 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = {"args.length == 1"})
         static Object doVarargs(VirtualFrame frame, Object self, Object[] args, PKeyword[] kwargs,
                         @Bind Node inliningTarget,
-                        @Shared @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Shared @Cached DictNodes.UpdateDictStorageNode updateDictStorageNode,
                         @Shared @Cached HashingStorageAddKeywords addKeywordsNode,
                         @Cached DictNodes.UpdateNode updateNode) {
             updateNode.execute(frame, self, args[0]);
             if (kwargs.length > 0) {
-                var storage = getStorageNode.execute(inliningTarget, self);
-                var newStorage = addKeywordsNode.execute(frame, inliningTarget, kwargs, storage);
-                updateDictStorageNode.execute(inliningTarget, self, storage, newStorage);
+                addKeywordsNode.execute(frame, inliningTarget, kwargs, self);
             }
             return PNone.NONE;
         }
@@ -198,12 +194,8 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = {"args.length == 0", "kwargs.length > 0"})
         static Object doKeywords(VirtualFrame frame, Object self, @SuppressWarnings("unused") Object[] args, PKeyword[] kwargs,
                         @Bind Node inliningTarget,
-                        @Shared @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Shared @Cached DictNodes.UpdateDictStorageNode updateDictStorageNode,
                         @Shared @Cached HashingStorageAddKeywords addKeywordsNode) {
-            var storage = getStorageNode.execute(inliningTarget, self);
-            var newStorage = addKeywordsNode.execute(frame, inliningTarget, kwargs, storage);
-            updateDictStorageNode.execute(inliningTarget, self, storage, newStorage);
+            addKeywordsNode.execute(frame, inliningTarget, kwargs, self);
             return PNone.NONE;
         }
 
@@ -245,12 +237,10 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static Object popDefault(VirtualFrame frame, Object dict, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
                         @Cached InlinedConditionProfile hasKeyProfile,
-                        @Cached HashingStorageDelItem delItem,
+                        @Cached DelItemNode delItem,
                         @Cached PRaiseNode raiseNode) {
-            var storage = getStorageNode.execute(inliningTarget, dict);
-            Object retVal = delItem.executePop(frame, inliningTarget, storage, key, dict);
+            Object retVal = delItem.executePop(frame, inliningTarget, dict, key);
             if (hasKeyProfile.profile(inliningTarget, retVal != null)) {
                 return retVal;
             } else {
@@ -327,10 +317,8 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static Object doWithDefault(VirtualFrame frame, Object self, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached HashingStorageGetItem getItem) {
-            var storage = getStorageNode.execute(inliningTarget, self);
-            final Object value = getItem.execute(frame, inliningTarget, storage, key);
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+            final Object value = getItem.execute(frame, inliningTarget, self, key);
             return value != null ? value : (defaultValue == PNone.NO_VALUE ? PNone.NONE : defaultValue);
         }
     }
@@ -343,12 +331,10 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         Object getItem(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
                         @Cached InlinedConditionProfile notFoundProfile,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PRaiseNode raiseNode) {
-            var storage = getStorageNode.execute(inliningTarget, self);
-            final Object result = getItem.execute(frame, inliningTarget, storage, key);
+            final Object result = getItem.execute(frame, inliningTarget, self, key);
             if (notFoundProfile.profile(inliningTarget, result == null)) {
                 return handleMissing(frame, inliningTarget, self, key, raiseNode);
             }
@@ -400,11 +386,9 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = "isNoValue(value)")
         static void run(VirtualFrame frame, Object self, Object key, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached HashingStorageDelItem delItem,
+                        @Cached DelItemNode delItem,
                         @Cached PRaiseNode raiseNode) {
-            var storage = getStorageNode.execute(inliningTarget, self);
-            if (!delItem.execute(frame, inliningTarget, storage, key, self)) {
+            if (!delItem.execute(frame, inliningTarget, self, key)) {
                 throw raiseNode.raise(inliningTarget, KeyError, new Object[]{key});
             }
         }
@@ -448,7 +432,7 @@ public final class DictBuiltins extends PythonBuiltins {
         static Object doDictDict(VirtualFrame frame, PDict self, PDict other, RichCmpOp op,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached HashingStorageEq eqNode) {
-            return eqNode.execute(frame, inliningTarget, self.getDictStorage(), other.getDictStorage()) == op.isEq();
+            return eqNode.execute(frame, inliningTarget, self, other) == op.isEq();
         }
 
         @Fallback
@@ -456,11 +440,13 @@ public final class DictBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached PyDictCheckNode isDictNode,
                         @Exclusive @Cached HashingStorageEq eqNode,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode) {
+                        @Cached DictNodes.GetDictStorageNode getStorage) {
             if (op.isEqOrNe() && isDictNode.execute(inliningTarget, other)) {
-                var selfStorage = getStorageNode.execute(inliningTarget, self);
-                var otherStorage = getStorageNode.execute(inliningTarget, other);
-                return eqNode.execute(frame, inliningTarget, selfStorage, otherStorage) == op.isEq();
+                HashingStorage aStorage = getStorage.execute(inliningTarget, self);
+                HashingStorage bStorage = getStorage.execute(inliningTarget, other);
+                PHashingCollection aOwner = self instanceof PHashingCollection collection ? collection : null;
+                PHashingCollection bOwner = other instanceof PHashingCollection collection ? collection : null;
+                return eqNode.execute(frame, inliningTarget, aStorage, aOwner, bStorage, bOwner) == op.isEq();
             } else {
                 return PNotImplemented.NOT_IMPLEMENTED;
             }
@@ -474,10 +460,8 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static boolean run(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached HashingStorageGetItem getItem) {
-            var storage = getStorageNode.execute(inliningTarget, self);
-            return getItem.hasKey(frame, inliningTarget, storage, key);
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+            return getItem.hasKey(frame, inliningTarget, self, key);
         }
     }
 
@@ -568,16 +552,12 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = {"args.length <= 1", "kwargs.length > 0"})
         static Object update(VirtualFrame frame, Object self, Object[] args, PKeyword[] kwargs,
                         @Bind Node inliningTarget,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached DictNodes.UpdateDictStorageNode updateDictStorageNode,
                         @Shared("updateNode") @Cached DictNodes.UpdateNode updateNode,
                         @Cached HashingStorageAddKeywords addKeywordsNode) {
             if (args.length > 0) {
                 updateNode.execute(frame, self, args[0]);
             }
-            var storage = getStorageNode.execute(inliningTarget, self);
-            var newStorage = addKeywordsNode.execute(frame, inliningTarget, kwargs, storage);
-            updateDictStorageNode.execute(inliningTarget, self, storage, newStorage);
+            addKeywordsNode.execute(frame, inliningTarget, kwargs, self);
             return PNone.NONE;
         }
 

@@ -169,8 +169,8 @@ public class TpSlotSetAttr {
 
         @Override
         public TpSlotPython forNewType(Object klass) {
-            Object newSet = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___SETATTR__));
-            Object newDel = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___DELATTR__));
+            Object newSet = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___SETATTR__));
+            Object newDel = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___DELATTR__));
             if (newSet != getSetattr() || newDel != getDelattr()) {
                 return new TpSlotSetAttrPython(newSet, newDel, getType());
             }

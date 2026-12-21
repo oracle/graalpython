@@ -58,7 +58,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.decimal.DecimalUtils.Value;
 import com.oracle.graal.python.builtins.objects.decimal.PDecimal.Kind;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -286,7 +286,7 @@ final class DecimalFormatting {
     }
 
     private static String overrideString(PDict dict, TruffleString key, String defaultValue) {
-        Object value = HashingStorageGetItem.executeUncached(dict.getDictStorage(), key);
+        Object value = GetItemNode.executeUncached(dict, key);
         if (value == null) {
             return defaultValue;
         }

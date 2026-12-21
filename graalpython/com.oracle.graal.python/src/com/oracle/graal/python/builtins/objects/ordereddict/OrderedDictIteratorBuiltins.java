@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -54,7 +54,7 @@ import com.oracle.graal.python.annotations.Slot.SlotKind;
 import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
@@ -101,11 +101,11 @@ public class OrderedDictIteratorBuiltins extends PythonBuiltins {
         static Object next(VirtualFrame frame, POrderedDictIterator self,
                         @Bind Node inliningTarget,
                         @Cached PRaiseNode raiseNode,
-                        @Cached HashingStorageNodes.HashingStorageGetItemWithHash getItem) {
+                        @Cached GetItemWithHashNode getItem) {
             if (self.current == null) {
                 throw iteratorExhausted();
             }
-            if (self.size != self.dict.nodes.size()) {
+            if (self.size != self.dict.getNodeCount()) {
                 throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, "OrderedDict");
             }
             Object result;
@@ -113,7 +113,7 @@ public class OrderedDictIteratorBuiltins extends PythonBuiltins {
             if (self.type == POrderedDictIterator.IteratorType.KEYS) {
                 result = key;
             } else {
-                Object value = getItem.execute(frame, inliningTarget, self.dict.getDictStorage(), key, self.current.hash);
+                Object value = getItem.execute(frame, inliningTarget, self.dict, key, self.current.hash);
                 if (value == null) {
                     throw raiseNode.raise(inliningTarget, KeyError, new Object[]{key});
                 }

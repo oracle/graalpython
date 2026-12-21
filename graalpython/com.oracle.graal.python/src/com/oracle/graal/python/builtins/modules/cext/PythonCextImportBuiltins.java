@@ -64,8 +64,8 @@ import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodes.
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CharPtrToPythonStrictNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
@@ -113,10 +113,10 @@ public final class PythonCextImportBuiltins {
         static Object addModule(TruffleString name,
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
-                        @Cached HashingStorageGetItem getItemNode,
+                        @Cached GetItemStringKeyNode getItemNode,
                         @Cached SetItemNode setItemNode) {
             PDict modules = context.getSysModules();
-            Object module = getItemNode.execute(null, inliningTarget, modules.getDictStorage(), name);
+            Object module = getItemNode.execute(null, inliningTarget, modules, name);
             if (module instanceof PythonModule) {
                 return module;
             }

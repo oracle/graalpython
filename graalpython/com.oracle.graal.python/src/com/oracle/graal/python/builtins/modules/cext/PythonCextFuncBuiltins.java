@@ -66,7 +66,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonTransferNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.function.PFunction;
@@ -203,16 +203,16 @@ public final class PythonCextFuncBuiltins {
     @CApiBuiltin(ret = PyObject, args = {PyObject}, call = Direct, retConversion = ToNativeBorrowedNode.class, argConversions = {NativeToPythonNode.class})
     static long GraalPyFunction_GET_MODULE(long functionPtr) {
         PFunction function = (PFunction) NativeToPythonInternalNode.executeUncached(functionPtr, false);
-        Object module = ReadAttributeFromObjectNode.getUncached().execute(function, T___MODULE__);
+        Object module = ReadAttributeFromObjectNode.getUncached().execute(null, function, T___MODULE__);
         if (module == PNone.NO_VALUE) {
             Object globals = function.getGlobals();
             if (globals instanceof PythonModule) {
-                module = ReadAttributeFromObjectNode.getUncached().execute(globals, T___NAME__);
+                module = ReadAttributeFromObjectNode.getUncached().execute(null, globals, T___NAME__);
                 if (module == PNone.NO_VALUE) {
                     module = PNone.NONE;
                 }
             } else if (globals instanceof PDict dict) {
-                module = HashingStorageGetItem.executeUncached(dict.getDictStorage(), T___NAME__);
+                module = GetItemNode.executeUncached(dict, T___NAME__);
                 if (module == null) {
                     module = PNone.NONE;
                 }
@@ -249,7 +249,7 @@ public final class PythonCextFuncBuiltins {
     @CApiBuiltin(ret = PyObject, args = {PyObject}, call = Direct, retConversion = ToNativeBorrowedNode.class, argConversions = {NativeToPythonNode.class})
     static long GraalPyFunction_GET_ANNOTATIONS(long functionPtr) {
         PFunction function = (PFunction) NativeToPythonInternalNode.executeUncached(functionPtr, false);
-        Object annotations = ReadAttributeFromObjectNode.getUncached().execute(function, T___ANNOTATIONS__);
+        Object annotations = ReadAttributeFromObjectNode.getUncached().execute(null, function, T___ANNOTATIONS__);
         return annotations != PNone.NO_VALUE ? ToNativeBorrowedNode.executeUncached(annotations) : NULLPTR;
     }
 

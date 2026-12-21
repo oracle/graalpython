@@ -58,15 +58,13 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictGetItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyLongCheckExactNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
@@ -138,7 +136,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached CastToTruffleStringNode nameNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached CallNode callNode,
-                        @Cached PyDictSetItem setItem,
+                        @Cached HashingCollectionNodes.SetItemNode setItem,
                         @Cached PRaiseNode raiseNode) {
             TruffleString name;
             try {
@@ -150,7 +148,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
             Object result = callNode.execute(frame, PythonBuiltinClassType.CSVDialect, new Object[]{dialectObj}, keywords);
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
             setItem.execute(frame, inliningTarget, dialects, name, result);
 
@@ -168,13 +166,13 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PyDictDelItem delItem,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
-            if (getItem.hasKey(frame, inliningTarget, (dialects).getDictStorage(), nameObj)) {
+            if (getItem.hasKey(frame, inliningTarget, dialects, nameObj)) {
                 delItem.execute(frame, inliningTarget, dialects, nameObj);
             } else {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.CSVError, ErrorMessages.UNKNOWN_DIALECT);
@@ -199,12 +197,12 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
         @Specialization
         static CSVDialect get(VirtualFrame frame, PythonModule module, Object nameObj,
                         @Bind Node inliningTarget,
-                        @Cached PyDictGetItem getItemNode,
+                        @Cached HashingCollectionNodes.GetItemNode getItemNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
-            PDict dialects = (PDict) readNode.execute(module, T__DIALECTS);
+            PDict dialects = (PDict) readNode.execute(frame, module, T__DIALECTS);
 
             CSVDialect dialect = (CSVDialect) getItemNode.execute(frame, inliningTarget, dialects, nameObj);
 
@@ -225,7 +223,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached ListNodes.ConstructListNode constructListNode) {
 
-            Object dialects = readNode.execute(module, T__DIALECTS);
+            Object dialects = readNode.execute(frame, module, T__DIALECTS);
             return constructListNode.execute(frame, dialects);
         }
     }

@@ -115,19 +115,20 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKeyHash;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItemWithHash;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes.GetInternalObjectArrayNode;
@@ -629,7 +630,7 @@ public abstract class TypeNodes {
             CompilerAsserts.neverPartOfCompilation();
             PDict dict = executeUncached(base);
             drainQueue(dict);
-            Object removed = HashingStorageDelItem.executePopUncached(dict.getDictStorage(), getSubclassKey(null, subclass), dict);
+            Object removed = DelItemNode.executePopUncached(dict, getSubclassKey(null, subclass));
             if (removed instanceof PReferenceType ref) {
                 ref.clearRef();
             }
@@ -685,7 +686,7 @@ public abstract class TypeNodes {
                 return EMPTY;
             }
             ArrayBuilder<PythonAbstractClass> list = new ArrayBuilder<>();
-            HashingStorageForEach.executeUncached(storage, new EachSubclassAdd(), list);
+            HashingStorageForEach.executeUncachedWithFixedStorage(storage, new EachSubclassAdd(), list);
             return list.isEmpty() ? EMPTY : list.toArray(EMPTY);
         }
 
@@ -968,15 +969,15 @@ public abstract class TypeNodes {
 
             // instead of child->tp_basicsize == parent->tp_basicsize
             // the assumption is made that a different "allocator" => different basic size, hm
-            Object childNewMethod = getLookupNewNode().execute(child);
-            Object parentNewMethod = getLookupNewNode().execute(parent);
+            Object childNewMethod = getLookupNewNode().execute(frame, child);
+            Object parentNewMethod = getLookupNewNode().execute(frame, parent);
             if (childNewMethod != parentNewMethod) {
                 return false;
             }
 
             // instead of child->tp_itemsize == parent->tp_itemsize
-            Object childSlots = getSlotsFromType(child);
-            Object parentSlots = getSlotsFromType(parent);
+            Object childSlots = getSlotsFromType(frame, child);
+            Object parentSlots = getSlotsFromType(frame, parent);
             if (childSlots == null && parentSlots == null) {
                 return true;
             }
@@ -991,8 +992,8 @@ public abstract class TypeNodes {
             if (PGuards.isKindOfBuiltinClass(a) || PGuards.isKindOfBuiltinClass(b)) {
                 return false;
             }
-            Object aSlots = getSlotsFromType(a);
-            Object bSlots = getSlotsFromType(b);
+            Object aSlots = getSlotsFromType(frame, a);
+            Object bSlots = getSlotsFromType(frame, b);
             return compareSlots(frame, a, b, aSlots, bSlots);
         }
 
@@ -1008,15 +1009,15 @@ public abstract class TypeNodes {
                 return compareSortedSlots(aSlots, bSlots);
             }
 
-            aSlots = getLookupSlots().execute(aType);
-            bSlots = getLookupSlots().execute(bType);
+            aSlots = getLookupSlots().execute(frame, aType);
+            bSlots = getLookupSlots().execute(frame, bType);
             int aSize = aSlots != PNone.NO_VALUE ? getSizeNode().executeCached(frame, aSlots) : 0;
             int bSize = bSlots != PNone.NO_VALUE ? getSizeNode().executeCached(frame, bSlots) : 0;
             return aSize == bSize;
         }
 
-        private Object getSlotsFromType(Object type) {
-            Object slots = getReadAttr().execute(type, T___SLOTS__);
+        private Object getSlotsFromType(VirtualFrame frame, Object type) {
+            Object slots = getReadAttr().execute(frame, type, T___SLOTS__);
             return slots != PNone.NO_VALUE ? slots : null;
         }
 
@@ -1103,21 +1104,21 @@ public abstract class TypeNodes {
     @GenerateCached(false)
     @GenerateUncached
     abstract static class InstancesOfTypeHaveWeakrefsNode extends PNodeWithContext {
-        public abstract boolean execute(Node inliningTarget, Object type);
+        public abstract boolean execute(VirtualFrame frame, Node inliningTarget, Object type);
 
         public static boolean executeUncached(Object type) {
-            return InstancesOfTypeHaveWeakrefsNodeGen.getUncached().execute(null, type);
+            return InstancesOfTypeHaveWeakrefsNodeGen.getUncached().execute(null, null, type);
         }
 
         @Specialization
-        static boolean check(Node inliningTarget, Object type,
+        static boolean check(VirtualFrame frame, Node inliningTarget, Object type,
                         @Cached NeedsNativeAllocationNode needsNativeAllocationNode,
                         @Cached ReadAttributeFromObjectNode read,
                         @Cached GetWeakListOffsetNode getWeakListOffsetNode) {
             if (needsNativeAllocationNode.execute(inliningTarget, type)) {
                 return getWeakListOffsetNode.execute(inliningTarget, type) != 0;
             } else {
-                return read.execute(type, T___WEAKREF__) != PNone.NO_VALUE;
+                return read.execute(frame, type, T___WEAKREF__) != PNone.NO_VALUE;
             }
         }
     }
@@ -1227,8 +1228,8 @@ public abstract class TypeNodes {
             if (typeSlots != null && length(typeSlots) != 0) {
                 return true;
             }
-            Object typeNewMethod = LookupAttributeInMRONode.lookup(T___NEW__, GetMroStorageNode.executeUncached(type), ReadAttributeFromObjectNode.getUncached(), true);
-            Object baseNewMethod = LookupAttributeInMRONode.lookup(T___NEW__, GetMroStorageNode.executeUncached(base), ReadAttributeFromObjectNode.getUncached(), true);
+            Object typeNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(type), ReadAttributeFromObjectNode.getUncached(), true);
+            Object baseNewMethod = LookupAttributeInMRONode.lookup(null, T___NEW__, GetMroStorageNode.executeUncached(base), ReadAttributeFromObjectNode.getUncached(), true);
             return typeNewMethod != baseNewMethod;
         }
 
@@ -1258,7 +1259,7 @@ public abstract class TypeNodes {
         }
 
         private static Object getSlotsFromType(Object type, ReadAttributeFromObjectNode readAttr) {
-            Object slots = readAttr.execute(type, T___SLOTS__);
+            Object slots = readAttr.execute(null, type, T___SLOTS__);
             return slots != PNone.NO_VALUE ? slots : null;
         }
     }
@@ -1746,13 +1747,13 @@ public abstract class TypeNodes {
                         @Cached GetCachedTpSlotsNode getNamespaceSlots,
                         @Cached PyDictMerge mergeNamespace,
                         @Cached InlinedConditionProfile hasBuiltinDictIter,
-                        @Cached HashingStorageGetItem getItemGlobals,
-                        @Cached HashingStorageGetItem getItemNamespace,
+                        @Cached GetItemStringKeyNode getItemGlobals,
+                        @Cached GetItemStringKeyNode getItemNamespace,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext itNext,
                         @Cached HashingStorageIteratorKey itKey,
                         @Cached HashingStorageIteratorValue itValue,
-                        @Cached HashingStorageDelItem delItemNamespace,
+                        @Cached DelItemNode delItemNamespace,
                         @Cached PyUnicodeCheckNode stringCheck,
                         @Cached GetClassNode getClassNode,
                         @Cached("create(T___SET_NAME__)") LookupSpecialMethodNode getSetNameNode,
@@ -1779,11 +1780,11 @@ public abstract class TypeNodes {
             PythonClass newType = typeMetaclass.execute(frame, name, bases, namespace, metaclass);
 
             // set '__module__' attribute
-            Object moduleAttr = ensureReadAttrNode().execute(newType, SpecialAttributeNames.T___MODULE__);
+            Object moduleAttr = ensureReadAttrNode().execute(frame, newType, SpecialAttributeNames.T___MODULE__);
             if (moduleAttr == PNone.NO_VALUE) {
                 PythonObject globals = getGlobals.execute(frame, inliningTarget);
                 if (globals != null) {
-                    Object moduleName = getModuleNameFromGlobals(inliningTarget, globals, getItemGlobals);
+                    Object moduleName = getModuleNameFromGlobals(frame, inliningTarget, globals, getItemGlobals);
                     if (moduleName != null) {
                         newType.setAttribute(SpecialAttributeNames.T___MODULE__, moduleName);
                     }
@@ -1791,7 +1792,7 @@ public abstract class TypeNodes {
             }
 
             // delete __qualname__ from namespace
-            delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), T___QUALNAME__, namespace);
+            delItemNamespace.execute(inliningTarget, namespace, T___QUALNAME__);
 
             // initialize '__doc__' attribute
             if (newType.getAttribute(SpecialAttributeNames.T___DOC__) == PNone.NO_VALUE) {
@@ -1799,25 +1800,25 @@ public abstract class TypeNodes {
             }
 
             // set __class__ cell contents
-            Object classcell = getItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSCELL__);
+            Object classcell = getItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
             if (classcell != null) {
                 if (classcell instanceof PCell) {
                     ((PCell) classcell).setRef(newType);
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSCELL__, namespace);
+                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
             }
 
             // set __classdict__ cell contents
-            Object classdictcell = getItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSDICTCELL__);
+            Object classdictcell = getItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
             if (classdictcell != null) {
                 if (classdictcell instanceof PCell cell) {
                     cell.setRef(getOrCreateDictNode.execute(inliningTarget, newType));
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classdictcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace.getDictStorage(), SpecialAttributeNames.T___CLASSDICTCELL__, namespace);
+                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
             }
 
             // Initialization of the type slots:
@@ -1889,12 +1890,12 @@ public abstract class TypeNodes {
             return newType;
         }
 
-        private Object getModuleNameFromGlobals(Node inliningTarget, PythonObject globals, HashingStorageGetItem getItem) {
+        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
             Object nameAttr;
             if (globals instanceof PythonModule) {
-                nameAttr = ensureReadAttrNode().execute(globals, SpecialAttributeNames.T___NAME__);
+                nameAttr = ensureReadAttrNode().execute(frame, globals, SpecialAttributeNames.T___NAME__);
             } else if (globals instanceof PDict) {
-                nameAttr = getItem.execute(inliningTarget, ((PDict) globals).getDictStorage(), SpecialAttributeNames.T___NAME__);
+                nameAttr = getItem.execute(frame, inliningTarget, (PDict) globals, SpecialAttributeNames.T___NAME__);
             } else {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw new IllegalStateException("invalid globals object");
@@ -1927,7 +1928,7 @@ public abstract class TypeNodes {
         static PythonClass typeMetaclass(VirtualFrame frame, TruffleString name, PTuple bases, PDict namespace, Object metaclass,
                         @Bind Node inliningTarget,
                         @Cached("createFor($node)") BoundaryCallData boundaryCallData,
-                        @Cached HashingStorageSetItemWithHash setHashingStorageItem,
+                        @Cached SetItemWithHashNode setHashingStorageItem,
                         @Cached GetOrCreateDictNode getOrCreateDictNode,
                         @Cached HashingStorageGetIterator getHashingStorageIterator,
                         @Cached HashingStorageIteratorNext hashingStorageItNext,
@@ -2010,7 +2011,7 @@ public abstract class TypeNodes {
             ctx.mayAddDict = dictOffsetNode.execute(inliningTarget, base) == 0;
             // may_add_weak = base->tp_weaklistoffset == 0 && base->tp_itemsize == 0
             boolean hasItemSize = getItemSize.execute(inliningTarget, base) != 0;
-            ctx.mayAddWeak = !hasWeakrefsNode.execute(inliningTarget, base) && !hasItemSize;
+            ctx.mayAddWeak = !hasWeakrefsNode.execute(frame, inliningTarget, base) && !hasItemSize;
 
             if (ctx.slotsObject == null) {
                 if (ctx.mayAddDict) {
@@ -2240,7 +2241,7 @@ public abstract class TypeNodes {
         }
 
         private static void copyDictSlots(VirtualFrame frame, Node inliningTarget, PythonLanguage language, TypeNewContext ctx, PythonClass pythonClass, PDict namespace,
-                        HashingStorageSetItemWithHash setHashingStorageItem,
+                        SetItemWithHashNode setHashingStorageItem,
                         HashingStorageGetIterator getHashingStorageIterator, HashingStorageIteratorNext hashingStorageItNext, HashingStorageIteratorKey hashingStorageItKey,
                         HashingStorageIteratorKeyHash hashingStorageItKeyHash, HashingStorageIteratorValue hashingStorageItValue,
                         PConstructAndRaiseNode.Lazy constructAndRaiseNode, PRaiseNode raise, IsValidNode isValidNode,
@@ -2318,8 +2319,7 @@ public abstract class TypeNodes {
                 typeDict = getOrCreateDictNode.execute(inliningTarget, pythonClass);
                 // Writing a non string key converts DynamicObjectStorage to EconomicMapStorage
                 long keyHash = hashingStorageItKeyHash.execute(frame, inliningTarget, namespaceStorage, it);
-                HashingStorage updatedStore = setHashingStorageItem.execute(frame, inliningTarget, typeDict.getDictStorage(), keyObj, keyHash, value);
-                typeDict.setDictStorage(updatedStore);
+                setHashingStorageItem.execute(frame, inliningTarget, typeDict, keyObj, keyHash, value);
             }
         }
 
@@ -2350,7 +2350,7 @@ public abstract class TypeNodes {
                 // Passing 'null' frame is fine because the caller already transfers the exception
                 // state to the context.
                 if (!T___CLASSCELL__.equalsUncached(slotName, TS_ENCODING) && !T___CLASSDICTCELL__.equalsUncached(slotName, TS_ENCODING) && !T___QUALNAME__.equalsUncached(slotName, TS_ENCODING) &&
-                                HashingStorageGetItem.hasKeyUncached(namespace.getDictStorage(), slotName)) {
+                                GetItemNode.executeUncached(namespace, slotName) != null) {
                     // __qualname__, __classcell__ and __classdictcell__ will be deleted later
                     throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.S_S_CONFLICTS_WITH_CLASS_VARIABLE, slotName, "__slots__");
                 }
@@ -2564,8 +2564,8 @@ public abstract class TypeNodes {
             assert IsTypeNode.executeUncached(left);
             assert IsTypeNode.executeUncached(right);
 
-            Object leftNew = leftNewProfile.profile(inliningTarget, lookupNew.execute(left, T___NEW__));
-            Object rightNew = rightNewProfile.profile(inliningTarget, lookupNew.execute(right, T___NEW__));
+            Object leftNew = leftNewProfile.profile(inliningTarget, lookupNew.execute(null, left, T___NEW__));
+            Object rightNew = rightNewProfile.profile(inliningTarget, lookupNew.execute(null, right, T___NEW__));
             return leftNew == rightNew;
         }
     }

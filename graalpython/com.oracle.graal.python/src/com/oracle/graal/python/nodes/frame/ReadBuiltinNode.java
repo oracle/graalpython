@@ -63,6 +63,7 @@ import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.NonIdempotent;
 import com.oracle.truffle.api.dsl.Specialization;
+import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.PropertyGetter;
 import com.oracle.truffle.api.object.Shape;
@@ -73,7 +74,7 @@ import com.oracle.truffle.api.strings.TruffleString;
 @GenerateInline(false)       // footprint reduction 40 -> 21
 @ImportStatic({GetDictIfExistsNode.class, DynamicObjectStorage.class, PGuards.class, PythonUtils.class})
 public abstract class ReadBuiltinNode extends PNodeWithContext {
-    public abstract Object execute(TruffleString attributeId);
+    public abstract Object execute(VirtualFrame frame, TruffleString attributeId);
 
     @NonIdempotent
     static boolean getterAccepts(PropertyGetter getter, PythonModule mod) {
@@ -109,20 +110,20 @@ public abstract class ReadBuiltinNode extends PNodeWithContext {
 
     @InliningCutoff
     @Specialization(replaces = "returnBuiltinFromConstantModule")
-    Object returnBuiltin(TruffleString attributeId,
+    Object returnBuiltin(VirtualFrame frame, TruffleString attributeId,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached PRaiseNode raiseNode,
                     @Exclusive @Cached InlinedConditionProfile isBuiltinProfile,
                     @Cached ReadAttributeFromModuleNode readFromBuiltinsNode,
                     @Exclusive @Cached InlinedConditionProfile ctxInitializedProfile) {
         PythonModule builtins = getBuiltins(inliningTarget, ctxInitializedProfile);
-        return readBuiltinFromModule(attributeId, raiseNode, inliningTarget, isBuiltinProfile, builtins, readFromBuiltinsNode);
+        return readBuiltinFromModule(frame, attributeId, raiseNode, inliningTarget, isBuiltinProfile, builtins, readFromBuiltinsNode);
     }
 
-    private static Object readBuiltinFromModule(TruffleString attributeId, PRaiseNode raiseNode, Node inliningTarget,
+    private static Object readBuiltinFromModule(VirtualFrame frame, TruffleString attributeId, PRaiseNode raiseNode, Node inliningTarget,
                     InlinedConditionProfile isBuiltinProfile, PythonModule builtins,
                     ReadAttributeFromModuleNode readFromBuiltinsNode) {
-        Object builtin = readFromBuiltinsNode.execute(builtins, attributeId);
+        Object builtin = readFromBuiltinsNode.execute(frame, builtins, attributeId);
         if (isBuiltinProfile.profile(inliningTarget, builtin != PNone.NO_VALUE)) {
             return builtin;
         } else {

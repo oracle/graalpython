@@ -73,6 +73,10 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CStructs;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
@@ -102,6 +106,7 @@ import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.strings.TruffleString;
 
 public abstract class ToNativeTypeNode {
 
@@ -244,10 +249,9 @@ public abstract class ToNativeTypeNode {
         // TODO(fa): we could cache the dict instance on the class' native wrapper
         PDict dict = GetOrCreateDictNode.executeUncached(clazz);
         HashingStorage dictStorage = dict.getDictStorage();
-        if (!(dictStorage instanceof DynamicObjectStorage)) {
+        if (!(dictStorage instanceof DynamicObjectStorage) && onlyExactStringKeys(dictStorage)) {
             HashingStorage storage = new DynamicObjectStorage(clazz);
-            // copy all mappings to the new storage
-            dict.setDictStorage(HashingStorageAddAllToOther.executeUncached(dictStorage, storage));
+            dict.setDictStorage(HashingStorageAddAllToOther.executeUncachedWithFixedStorage(dictStorage, storage));
         }
         assert EnsurePythonObjectNode.doesNotNeedPromotion(dict);
         writePtrField(mem, CFields.PyTypeObject__tp_dict, PythonToNativeInternalNode.executeUncached(dict, false));
@@ -360,6 +364,18 @@ public abstract class ToNativeTypeNode {
         int nativeTypeId = CApiTransitions.createPythonManagedClassReference(clazz, pointer, false);
         assert clazz.isNative();
         return nativeTypeId;
+    }
+
+    private static boolean onlyExactStringKeys(HashingStorage storage) {
+        // Mixed keys require economic storage. Leave it in place instead of re-inserting its
+        // keys, which could run Python callbacks while the class is being converted.
+        HashingStorageIterator iterator = HashingStorageGetIterator.executeUncached(storage);
+        while (HashingStorageIteratorNext.executeUncached(storage, iterator)) {
+            if (!(HashingStorageIteratorKey.executeUncached(storage, iterator) instanceof TruffleString)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean checkFlags(PythonManagedClass clazz, long pointer) {

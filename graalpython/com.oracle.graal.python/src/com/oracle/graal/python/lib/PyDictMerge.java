@@ -53,6 +53,8 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageTransferItem;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageTransferItemToCollection;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.DictNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -116,31 +118,45 @@ public abstract class PyDictMerge extends PNodeWithContext {
                         @Cached DictNodes.GetDictStorageNode getStorageNode,
                         @Cached DictNodes.UpdateDictStorageNode updateStorageNode,
                         @Cached HashingStorageTransferItem transferItem,
+                        @Cached HashingStorageTransferItemToCollection transferToCollection,
                         @Cached HashingStorageGetIterator getMappingIter,
                         @Cached HashingStorageIteratorNext iterNext,
                         @Cached HashingStorageLen mappingLenNode,
+                        @Cached InlinedBranchProfile storageChangedProfile,
                         @Cached InlinedConditionProfile targetIsMapProfile,
                         @Cached PRaiseNode raiseNode) {
             if (target == mapping) {
                 return;
             }
-            HashingStorage targetStorage = getStorageNode.execute(inliningTarget, target);
             HashingStorage mappingStorage = mapping.getDictStorage();
             int initialSize = mappingLenNode.execute(inliningTarget, mappingStorage);
+            if (initialSize == 0) {
+                return;
+            }
+            HashingStorage targetStorage = getStorageNode.execute(inliningTarget, target);
             if (targetIsMapProfile.profile(inliningTarget, targetStorage instanceof EconomicMapStorage)) {
                 EconomicMapStorage map = (EconomicMapStorage) targetStorage;
-                map.ensureCapacity((long) map.size() + initialSize);
+                HashingStorage reserved = map.ensureCapacity((long) map.size() + initialSize);
+                updateStorageNode.execute(inliningTarget, target, targetStorage, reserved);
             }
             HashingStorageIterator iterator = getMappingIter.execute(inliningTarget, mappingStorage);
-            HashingStorage newStorage = targetStorage;
             while (iterNext.execute(inliningTarget, mappingStorage, iterator)) {
-                newStorage = transferItem.execute(frame, inliningTarget, mappingStorage, iterator, newStorage);
-                if (initialSize != mappingLenNode.execute(inliningTarget, mappingStorage)) {
+                if (target instanceof PHashingCollection collection) {
+                    transferToCollection.execute(frame, inliningTarget, mappingStorage, iterator, collection);
+                } else {
+                    transferItem.execute(frame, inliningTarget, mappingStorage, iterator, targetStorage);
+                }
+                HashingStorage current = mapping.getDictStorage();
+                if (initialSize != mappingLenNode.execute(inliningTarget, current)) {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
+                }
+                if (current != mappingStorage) {
+                    storageChangedProfile.enter(inliningTarget);
+                    iterator.checkStorageTransition(mappingStorage, current);
+                    mappingStorage = current;
                 }
             }
             LoopNode.reportLoopCount(inliningTarget, initialSize);
-            updateStorageNode.execute(inliningTarget, target, targetStorage, newStorage);
         }
     }
 

@@ -61,8 +61,7 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
-import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.set.FrozenSetBuiltins.FrozenSetNode;
@@ -109,19 +108,15 @@ public final class PythonCextSetBuiltins {
         @Specialization
         static int contains(PSet anyset, Object item,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingStorageGetItem getItem) {
-            HashingStorage storage = anyset.getDictStorage();
-            // TODO: FIXME: this might call __hash__ twice
-            return PInt.intValue(getItem.hasKey(null, inliningTarget, storage, item));
+                        @Shared @Cached GetItemNode getItem) {
+            return PInt.intValue(getItem.hasKey(null, inliningTarget, anyset, item));
         }
 
         @Specialization
         static int contains(PFrozenSet anyset, Object item,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingStorageGetItem getItem) {
-            HashingStorage storage = anyset.getDictStorage();
-            // TODO: FIXME: this might call __hash__ twice
-            return PInt.intValue(getItem.hasKey(null, inliningTarget, storage, item));
+                        @Shared @Cached GetItemNode getItem) {
+            return PInt.intValue(getItem.hasKey(null, inliningTarget, anyset, item));
         }
 
         @Fallback

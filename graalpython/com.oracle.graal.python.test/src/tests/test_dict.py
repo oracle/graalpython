@@ -71,6 +71,236 @@ def test_popitem_with_colliding_keys_and_deleted_tail():
     assert mapping[keys[64]] == 64
 
 
+def test_storage_replacement_growth_and_churn():
+    d = {}
+    for i in range(40000):
+        d[i] = i
+    assert list(d.items()) == [(i, i) for i in range(40000)]
+    for i in range(39000):
+        del d[i]
+    d.update((i, i) for i in range(40000, 41000))
+    assert list(d.items()) == [(i, i) for i in range(39000, 41000)]
+    copied = d.copy()
+    d.clear()
+    d.update(copied)
+    assert d == copied
+    assert list(d) == list(copied)
+
+
+def test_dict_reloads_storage_after_hash():
+    class Key:
+        on_hash = None
+        hash_calls = 0
+
+        def __hash__(self):
+            self.hash_calls += 1
+            callback = self.on_hash
+            if callback is not None:
+                self.on_hash = None
+                callback()
+            return -2
+
+    key = Key()
+    for operation, expected, d in (
+        (lambda d: d[key], "inserted by hash", {}),
+        (lambda d: key in d, True, {}),
+        (lambda d: d.setdefault(key, "default"), "inserted by hash", {}),
+        (lambda d: d.pop(key), "inserted by hash", {1: 1}),
+    ):
+
+        def insert_key():
+            d[key] = "inserted by hash"
+
+        key.on_hash = insert_key
+        assert operation(d) == expected
+
+    d = {-1: "keep"}
+
+    def grow():
+        d.update((i, i) for i in range(32))
+
+    key.on_hash = grow
+    key.hash_calls = 0
+    d[key] = "assigned"
+    assert key.hash_calls == 1
+    assert d[key] == "assigned"
+    assert d[31] == 31
+    assert len(d) == 34
+
+
+def test_dict_retries_after_equality_replaces_storage():
+    class Key:
+        on_eq = None
+        hash_calls = 0
+
+        def __hash__(self):
+            self.hash_calls += 1
+            return -2
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return type(other) is Key
+
+    class Blocker:
+        def __hash__(self):
+            return -2
+
+    for operation, expected, remaining in (
+        (lambda d, key: d[key], "after", "after"),
+        (lambda d, key: d.pop(key), "after", None),
+        (lambda d, key: d.setdefault(key, "default"), "after", "after"),
+        (lambda d, key: d.__setitem__(key, "assigned"), None, "assigned"),
+    ):
+        stored_key = Key()
+        key = Key()
+        d = {Blocker(): "blocker", stored_key: "before"}
+
+        def grow():
+            for i in range(32):
+                d[i] = i
+            d[stored_key] = "after"
+
+        stored_key.on_eq = grow
+        assert operation(d, key) == expected
+        assert key.hash_calls == 1
+        assert d.get(stored_key) == remaining
+        assert d[31] == 31
+
+    stored_key = Key()
+    key = Key()
+    d = {stored_key: "before"}
+    source = {key: "merged"}
+
+    def grow():
+        for i in range(32):
+            d[i] = i
+
+    stored_key.on_eq = grow
+    d.update(source)
+    assert key.hash_calls == 1
+    assert d[stored_key] == "merged"
+    assert d[31] == 31
+    assert len(d) == 33
+
+
+def test_dict_probe_after_popitem_during_key_comparison():
+    class Colliding:
+        def __hash__(self):
+            return 42
+
+    class Key(Colliding):
+        on_eq = None
+
+        def __eq__(self, other):
+            callback = self.on_eq
+            if callback is not None:
+                self.on_eq = None
+                callback()
+            return isinstance(other, Key)
+
+        __hash__ = Colliding.__hash__
+
+    for reinsert_original in (False, True):
+        deleted = Colliding()
+        stored_key = Key()
+        probe = Key()
+        replacement = stored_key if reinsert_original else Colliding()
+        d = {0: 0, 1: 1, deleted: "deleted", stored_key: "original"}
+        if reinsert_original:
+            # Reinsertion can move the same key into an earlier sparse bucket.
+            del d[deleted]
+
+        def reinsert():
+            key, value = d.popitem()
+            assert key is stored_key
+            assert value == "original"
+            d[replacement] = "reinserted"
+
+        stored_key.on_eq = reinsert
+        if reinsert_original:
+            assert d.pop(probe) == "reinserted"
+            assert list(d) == [0, 1]
+        else:
+            assert d.get(probe) is None
+            assert d[replacement] == "reinserted"
+
+
+def test_dict_equality_follows_replacement_after_value_comparison():
+    class Value:
+        def __eq__(self, other):
+            if left["second"] == "same":
+                left.clear()
+                left.update(first=self, second="changed")
+            return isinstance(other, Value)
+
+    left = {"first": Value(), "second": "same"}
+    right = {"first": Value(), "second": "same"}
+    assert left != right
+    assert left["second"] == "changed"
+
+
+def test_iterators_follow_reservation_and_value_updates():
+    for reverse in (False, True):
+        for kind in ("keys", "values", "items"):
+            d = dict.fromkeys(range(4), 0)
+            view = getattr(d, kind)()
+            iterator = reversed(view) if reverse else iter(view)
+            next(iterator)
+            # Reserving room for overlapping keys can replace storage without changing size.
+            d.update(dict.fromkeys(range(4), 10))
+            d[1] = 11
+            expected = list(getattr(d, kind)())
+            if reverse:
+                expected.reverse()
+            assert list(iterator) == expected[1:]
+
+
+def test_iterators_after_same_size_rebuild_with_sparse_entries():
+    for reverse in (False, True):
+        for kind in ("keys", "values", "items"):
+            d = dict.fromkeys(range(128), 1)
+            for key in range(1, 127):
+                del d[key]
+            view = getattr(d, kind)()
+            iterator = reversed(view) if reverse else iter(view)
+            next(iterator)
+            d.clear()
+            d.update({200: 2, 201: 3})
+            # CPython may stop early or raise when keys change without changing the size. There
+            # is no continuity guarantee; an old sparse cursor must still be safe to advance.
+            try:
+                remaining = list(iterator)
+            except RuntimeError:
+                continue
+            assert all(value in getattr(d, kind)() for value in remaining)
+
+
+def test_set_builders_retain_replacement():
+    a, b = set(range(500)), set(range(250, 750))
+    assert a | b == set(range(750))
+    assert a ^ b == set(range(250)) | set(range(500, 750))
+    assert a & b == set(range(250, 500))
+    assert a - b == set(range(250))
+    a.update(b)
+    assert a == set(range(750))
+
+
+def test_literal_splats_retain_replacement():
+    source = {i: i for i in range(300)}
+    assert {"before": 1, **source, "after": 2} == dict(source, before=1, after=2)
+    assert {**source, **source} == source
+
+
+def test_json_object_hook_retains_replacement():
+    import json
+
+    expected = {str(i): {str(j): j for j in range(20)} for i in range(20)}
+    assert json.loads(json.dumps(expected), object_hook=lambda d: d) == expected
+
+
 def test_namespace_reinitialization_with_backing_dict():
     from types import SimpleNamespace
 
@@ -1216,6 +1446,28 @@ def test_setdefault():
     assert key.hash_called == 2
 
 
+def test_setdefault_inserts_after_one_probe():
+    class Key:
+        comparisons = 0
+
+        def __hash__(self):
+            return 42
+
+        def __eq__(self, other):
+            self.comparisons += 1
+            if self.comparisons == 2:
+                d.clear()
+                d[self] = "existing"
+            assert self.comparisons <= 2
+            return False
+
+    colliding_key, key = Key(), Key()
+    d = {colliding_key: "existing"}
+    assert d.setdefault(key, "default") == "default"
+    assert colliding_key.comparisons == 1
+    assert list(d.values()) == ["existing", "default"]
+
+
 def test_keys_contained():
     helper_keys_contained(lambda x: x.keys())
     helper_keys_contained(lambda x: x.items())
@@ -2312,7 +2564,12 @@ def test_iterators_follow_attribute_storage_updates():
 
 
 def test_iterators_check_size_after_storage_updates():
-    factories = (lambda: _iterator_kwargs_dict(a=1, b=2, c=3), _iterator_attribute_dict, dict)
+    factories = (
+        lambda: _iterator_kwargs_dict(a=1, b=2, c=3),
+        _iterator_attribute_dict,
+        lambda: dict.fromkeys(range(20)),
+        dict,
+    )
     for make_dict in factories:
         for reverse in (False, True):
             for kind in ("dict", "keys", "values", "items"):
@@ -2413,3 +2670,25 @@ def test_reverse_dict_iterators_after_storage_shrinks():
     d["k0"] = 0
     for iterator in iterators:
         assert list(iterator) == []
+
+
+def test_dynamic_dict_insertion_preserves_reentrant_update():
+    class Instance:
+        pass
+
+    instance = Instance()
+    instance.foo = "foo"
+    attributes = instance.__dict__
+
+    class CollidingKey:
+        def __hash__(self):
+            return hash("foo")
+
+        def __eq__(self, other):
+            instance.bar = "bar"
+            return False
+
+    key = CollidingKey()
+    attributes[key] = "key"
+    assert instance.bar == "bar"
+    assert attributes[key] == "key"

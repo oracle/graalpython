@@ -41,7 +41,7 @@
 package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemStringKey;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
@@ -51,6 +51,7 @@ import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.Specialization;
+import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -67,17 +68,17 @@ public abstract class ReadAttributeFromModuleNode extends PNodeWithContext {
         return ReadAttributeFromModuleNodeGen.getUncached();
     }
 
-    public abstract Object execute(PythonModule object, TruffleString key);
+    public abstract Object execute(Frame frame, PythonModule object, TruffleString key);
 
     // PythonModule always have a dict
     @Specialization
-    static Object readModuleAttribute(PythonModule object, TruffleString key,
+    static Object readModuleAttribute(Frame frame, PythonModule object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Cached GetDictIfExistsNode getDict,
-                    @Cached HashingStorageGetItemStringKey getItem) {
+                    @Cached GetItemStringKeyNode getItem) {
         var dict = getDict.execute(object);
         assert object.checkDictFlags(dict);
-        Object value = getItem.execute(inliningTarget, dict.getDictStorage(), key);
+        Object value = getItem.execute(frame, inliningTarget, dict, key);
         if (value == null) {
             return PNone.NO_VALUE;
         } else {

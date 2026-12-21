@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,8 +40,10 @@
  */
 package com.oracle.graal.python.builtins.modules.functools;
 
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.object.Shape;
 
 public class LruCacheObject extends PythonBuiltinObject {
@@ -55,7 +57,7 @@ public class LruCacheObject extends PythonBuiltinObject {
     LruListElemObject root;
     WrapperType wrapper;
     int typed;
-    final ObjectHashMap cache;
+    final PDict cache;
     int hits;
     Object func;
     int maxsize;
@@ -67,10 +69,10 @@ public class LruCacheObject extends PythonBuiltinObject {
     // Object dict; /* mq: enable when needed */
     // Object weakreflist; /* mq: enable when needed */
 
-    public LruCacheObject(Object cls, Shape instanceShape) {
+    public LruCacheObject(PythonLanguage language, Object cls, Shape instanceShape) {
         super(cls, instanceShape);
         this.root = new LruListElemObject();
-        this.cache = new ObjectHashMap();
+        this.cache = PFactory.createDict(language);
     }
 
     public boolean isInfinite() {

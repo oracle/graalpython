@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -71,7 +71,7 @@ public final class ErrnoModuleBuiltins extends PythonBuiltins {
 
         for (OSErrorEnum value : enumValues) {
             // if more OSError have the same number -> the last one wins
-            addConstant(value.getNumber(), toTruffleStringUncached(value.name()), storage);
+            storage = addConstant(value.getNumber(), toTruffleStringUncached(value.name()), storage);
         }
 
         // publish the dictionary with mapping code -> string name
@@ -79,8 +79,8 @@ public final class ErrnoModuleBuiltins extends PythonBuiltins {
         addBuiltinConstant("errorcode", errorCode);
     }
 
-    private void addConstant(int number, TruffleString name, EconomicMapStorage storage) {
+    private EconomicMapStorage addConstant(int number, TruffleString name, EconomicMapStorage storage) {
         addBuiltinConstant(name, number);
-        storage.putUncached(number, name);
+        return storage.putUncachedAssumingStableStorage(number, name);
     }
 }

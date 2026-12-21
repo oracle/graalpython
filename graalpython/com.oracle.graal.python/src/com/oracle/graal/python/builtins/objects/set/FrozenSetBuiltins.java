@@ -39,12 +39,11 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetLookupOperandNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageForXorNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
@@ -75,6 +74,8 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
+import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 
 /**
  * binary operations are implemented in {@link BaseSetBuiltins}
@@ -159,12 +160,10 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
                         @Cached("args.length") int len,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
+                        @Shared @Cached InlinedConditionProfile noArgsProfile,
+                        @Shared @Cached InlinedBranchProfile multipleArgsProfile,
                         @Bind PythonLanguage language) {
-            HashingStorage storage = self.getDictStorage();
-            HashingStorage result = args.length == 0 ? copyNode.execute(inliningTarget, storage) : storage;
-            for (int i = 0; i < len; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
-            }
+            HashingStorage result = intersectNode.executeMultiple(frame, inliningTarget, self, args, len, language, copyNode, noArgsProfile, multipleArgsProfile);
             return PFactory.createFrozenSet(language, result);
         }
 
@@ -173,12 +172,10 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
+                        @Shared @Cached InlinedConditionProfile noArgsProfile,
+                        @Shared @Cached InlinedBranchProfile multipleArgsProfile,
                         @Bind PythonLanguage language) {
-            HashingStorage storage = self.getDictStorage();
-            HashingStorage result = args.length == 0 ? copyNode.execute(inliningTarget, storage) : storage;
-            for (int i = 0; i < args.length; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
-            }
+            HashingStorage result = intersectNode.executeMultiple(frame, inliningTarget, self, args, args.length, language, copyNode, noArgsProfile, multipleArgsProfile);
             LoopNode.reportLoopCount(inliningTarget, args.length);
             return PFactory.createFrozenSet(language, result);
         }
@@ -192,7 +189,7 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = intersectNode.execute(frame, inliningTarget, self.getDictStorage(), other, false);
+            HashingStorage result = intersectNode.execute(frame, inliningTarget, self, other, false);
             return PFactory.createFrozenSet(language, result);
         }
     }
@@ -207,7 +204,7 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Exclusive @Cached HashingStorageXor xorNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), self.getDictStorage());
+            HashingStorage result = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), other, self.getDictStorage(), self);
             return PFactory.createFrozenSet(language, result);
         }
 
@@ -217,7 +214,11 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
                         @Exclusive @Cached GetSetStorageForXorNode getHashingStorage,
                         @Exclusive @Cached HashingStorageXor xorNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = xorNode.executeMutatingLeft(frame, inliningTarget, getHashingStorage.execute(frame, inliningTarget, other), self.getDictStorage());
+            HashingStorage left = getHashingStorage.execute(frame, inliningTarget, other);
+            HashingStorage right = self.getDictStorage();
+            HashingStorage result = other instanceof PHashingCollection owner
+                            ? xorNode.executePreservingLeft(frame, inliningTarget, left, owner, right, self)
+                            : xorNode.executeWithPrivateLeft(frame, inliningTarget, left, right, self);
             return PFactory.createFrozenSet(language, result);
         }
     }
@@ -236,13 +237,13 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         static PBaseSet doCached(VirtualFrame frame, PFrozenSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
             HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
             for (int i = 0; i < len; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = diffNode.executeWithFixedStorage(frame, inliningTarget, result, getOperand.execute(frame, inliningTarget, args[i]));
             }
             return PFactory.createFrozenSet(language, result);
         }
@@ -250,13 +251,13 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         @Specialization(replaces = "doCached")
         static PBaseSet doGeneric(VirtualFrame frame, PFrozenSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
             HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
             for (int i = 0; i < args.length; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
+                result = diffNode.executeWithFixedStorage(frame, inliningTarget, result, getOperand.execute(frame, inliningTarget, args[i]));
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
             return PFactory.createFrozenSet(language, result);
@@ -269,10 +270,11 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         @Specialization(guards = "isOther(other)")
         static PFrozenSet doSet(@SuppressWarnings("unused") VirtualFrame frame, PFrozenSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
                         @Shared @Cached HashingStorageDiff diffNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = diffNode.execute(frame, inliningTarget, self.getDictStorage(), getSetStorageNode.execute(frame, inliningTarget, other));
+            PHashingCollection operand = getOperand.execute(frame, inliningTarget, other);
+            HashingStorage result = diffNode.execute(frame, inliningTarget, self.getDictStorage(), self, operand);
             return PFactory.createFrozenSet(language, result);
         }
     }
@@ -285,30 +287,28 @@ public final class FrozenSetBuiltins extends PythonBuiltins {
         static PBaseSet doCached(VirtualFrame frame, PBaseSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached GetSetStorageNode getHashingStorage,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther,
+                        @Shared @Cached SetBuiltins.UpdateSingleNode update,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            PSet result = PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
             for (int i = 0; i < len; i++) {
-                result = addAllToOther.execute(frame, inliningTarget, getHashingStorage.execute(frame, inliningTarget, args[i]), result);
+                update.execute(frame, result, args[i]);
             }
-            return PFactory.createFrozenSet(language, result);
+            return PFactory.createFrozenSet(language, result.getDictStorage());
         }
 
         @Specialization(replaces = "doCached")
         static PBaseSet doGeneric(VirtualFrame frame, PBaseSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getHashingStorage,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther,
+                        @Shared @Cached SetBuiltins.UpdateSingleNode update,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            PSet result = PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
             for (int i = 0; i < args.length; i++) {
-                result = addAllToOther.execute(frame, inliningTarget, getHashingStorage.execute(frame, inliningTarget, args[i]), result);
+                update.execute(frame, result, args[i]);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            return PFactory.createFrozenSet(language, result);
+            return PFactory.createFrozenSet(language, result.getDictStorage());
         }
     }
 

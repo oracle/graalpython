@@ -146,8 +146,8 @@ public abstract class TpSlotDescrSet {
 
         @Override
         public TpSlotPython forNewType(Object klass) {
-            Object set = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___SET__));
-            Object delete = normalizeLookupResult(Dynamic.getUncached().execute(klass, T___DELETE__));
+            Object set = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___SET__));
+            Object delete = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, T___DELETE__));
             if (set != getSetCallable() || delete != getDelCallable()) {
                 return new TpSlotDescrSetPython(set, delete, getType());
             }

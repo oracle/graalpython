@@ -49,7 +49,6 @@ import static com.oracle.graal.python.nodes.StringLiterals.T_LBRACE;
 import static com.oracle.graal.python.nodes.StringLiterals.T_LPAREN;
 import static com.oracle.graal.python.nodes.StringLiterals.T_RBRACE;
 import static com.oracle.graal.python.nodes.StringLiterals.T_RPAREN;
-import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.util.List;
 
@@ -64,11 +63,9 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.dict.DictReprBuiltin.ReprNode.AbstractForEachRepr;
 import com.oracle.graal.python.builtins.objects.dict.DictReprBuiltin.ReprNode.ReprState;
-import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictItemsView;
-import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictKeysView;
-import com.oracle.graal.python.builtins.objects.dict.PDictView.PDictValuesView;
 import com.oracle.graal.python.builtins.objects.ordereddict.POrderedDict;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
@@ -79,6 +76,7 @@ import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.nodes.PGuards;
+import com.oracle.graal.python.nodes.builtins.ListNodes.ConstructListNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.object.GetClassNode;
@@ -118,9 +116,6 @@ public final class DictReprBuiltin extends PythonBuiltins {
     @Slot(value = SlotKind.tp_repr, isComplex = true)
     @GenerateNodeFactory
     abstract static class ReprNode extends PythonUnaryBuiltinNode {
-        private static final TruffleString T_LPAREN_BRACKET = tsLiteral("([");
-        private static final TruffleString T_RPAREN_BRACKET = tsLiteral("])");
-
         @Override
         public abstract TruffleString execute(VirtualFrame VirtualFrame, Object arg);
 
@@ -169,70 +164,6 @@ public final class DictReprBuiltin extends PythonBuiltins {
                 if (lengthCheck.profile(inliningTarget, s.result.byteLength() > s.initialLength)) {
                     appendStringNode.execute(s.result, T_COMMA_SPACE);
                 }
-            }
-        }
-
-        abstract static class ForEachKeyRepr extends AbstractForEachRepr {
-            public ForEachKeyRepr(int limit) {
-                super(limit);
-            }
-
-            @Specialization
-            public static ReprState append(@SuppressWarnings("unused") Node node, HashingStorage storage, HashingStorageIterator it, ReprState s,
-                            @Bind Node inliningTarget,
-                            @Cached PyObjectReprAsTruffleStringNode reprNode,
-                            @Cached InlinedConditionProfile lengthCheck,
-                            @Cached HashingStorageIteratorKey itKey,
-                            @Cached TruffleStringBuilder.AppendStringNode appendStringNode) {
-                appendSeparator(inliningTarget, s, lengthCheck, appendStringNode);
-                Object key = itKey.execute(inliningTarget, storage, it);
-                appendStringNode.execute(s.result, getReprString(null, inliningTarget, key, null, reprNode));
-                return s;
-            }
-        }
-
-        abstract static class ForEachValueRepr extends AbstractForEachRepr {
-            public ForEachValueRepr(int limit) {
-                super(limit);
-            }
-
-            @Specialization
-            public static ReprState dict(Frame frame, @SuppressWarnings("unused") Node node, HashingStorage storage, HashingStorageIterator it, ReprState s,
-                            @Bind Node inliningTarget,
-                            @Cached PyObjectReprAsTruffleStringNode reprNode,
-                            @Cached InlinedConditionProfile lengthCheck,
-                            @Cached HashingStorageIteratorValue itValue,
-                            @Cached TruffleStringBuilder.AppendStringNode appendStringNode) {
-                appendSeparator(inliningTarget, s, lengthCheck, appendStringNode);
-                Object value = itValue.execute(inliningTarget, storage, it);
-                appendStringNode.execute(s.result, getReprString(frame, inliningTarget, value, s, reprNode));
-                return s;
-            }
-        }
-
-        abstract static class ForEachItemRepr extends AbstractForEachRepr {
-            public ForEachItemRepr(int limit) {
-                super(limit);
-            }
-
-            @Specialization
-            public static ReprState dict(Frame frame, @SuppressWarnings("unused") Node node, HashingStorage storage, HashingStorageIterator it, ReprState s,
-                            @Bind Node inliningTarget,
-                            @Cached PyObjectReprAsTruffleStringNode keyReprNode,
-                            @Cached PyObjectReprAsTruffleStringNode valueReprNode,
-                            @Cached InlinedConditionProfile lengthCheck,
-                            @Cached HashingStorageIteratorKey itKey,
-                            @Cached HashingStorageIteratorValue itValue,
-                            @Cached TruffleStringBuilder.AppendStringNode appendStringNode) {
-                appendSeparator(inliningTarget, s, lengthCheck, appendStringNode);
-                appendStringNode.execute(s.result, T_LPAREN);
-                Object key = itKey.execute(inliningTarget, storage, it);
-                Object value = itValue.execute(inliningTarget, storage, it);
-                appendStringNode.execute(s.result, getReprString(frame, inliningTarget, key, null, keyReprNode));
-                appendStringNode.execute(s.result, T_COMMA_SPACE);
-                appendStringNode.execute(s.result, getReprString(frame, inliningTarget, value, s, valueReprNode));
-                appendStringNode.execute(s.result, T_RPAREN);
-                return s;
             }
         }
 
@@ -293,7 +224,8 @@ public final class DictReprBuiltin extends PythonBuiltins {
                 TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32();
                 appendStringNode.execute(sb, T_LBRACE);
                 var storage = getStorageNode.execute(inliningTarget, dict);
-                forEachNode.execute(null, inliningTarget, storage, consumerNode, new ReprState(dict, sb));
+                PHashingCollection owner = dict instanceof PHashingCollection collection ? collection : null;
+                forEachNode.execute(null, inliningTarget, storage, owner, consumerNode, new ReprState(dict, sb));
                 appendStringNode.execute(sb, T_RBRACE);
                 return toStringNode.execute(sb);
             } finally {
@@ -301,55 +233,32 @@ public final class DictReprBuiltin extends PythonBuiltins {
             }
         }
 
-        @Specialization// use same limit as for EachRepr nodes library
-        public static TruffleString repr(PDictKeysView view,
+        @Specialization
+        static TruffleString repr(VirtualFrame frame, PDictView view,
                         @Bind Node inliningTarget,
-                        @Cached("create(3)") ForEachKeyRepr consumerNode,
-                        @Exclusive @Cached GetClassNode getClassNode,
-                        @Exclusive @Cached TypeNodes.GetNameNode getNameNode,
-                        @Exclusive @Cached HashingStorageForEach forEachNode,
+                        @Cached GetClassNode getClassNode,
+                        @Cached TypeNodes.GetNameNode getNameNode,
+                        @Cached ConstructListNode snapshotNode,
+                        @Cached PyObjectReprAsTruffleStringNode reprNode,
                         @Exclusive @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
                         @Exclusive @Cached TruffleStringBuilder.ToStringNode toStringNode) {
-            TruffleString typeName = getNameNode.execute(inliningTarget, getClassNode.execute(inliningTarget, view));
-            return viewRepr(inliningTarget, view, typeName, forEachNode, consumerNode, appendStringNode, toStringNode);
+            PythonContext context = PythonContext.get(inliningTarget);
+            if (!context.reprEnter(view)) {
+                return T_ELLIPSIS;
+            }
+            try {
+                Object snapshot = snapshotNode.execute(frame, view);
+                TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32();
+                appendStringNode.execute(sb, getNameNode.execute(inliningTarget, getClassNode.execute(inliningTarget, view)));
+                appendStringNode.execute(sb, T_LPAREN);
+                appendStringNode.execute(sb, reprNode.execute(frame, inliningTarget, snapshot));
+                appendStringNode.execute(sb, T_RPAREN);
+                return toStringNode.execute(sb);
+            } finally {
+                context.reprLeave(view);
+            }
         }
 
-        @Specialization // use same limit as for EachRepr nodes library
-        public static TruffleString repr(PDictValuesView view,
-                        @Bind Node inliningTarget,
-                        @Cached("create(3)") ForEachValueRepr consumerNode,
-                        @Exclusive @Cached GetClassNode getClassNode,
-                        @Exclusive @Cached TypeNodes.GetNameNode getNameNode,
-                        @Exclusive @Cached HashingStorageForEach forEachNode,
-                        @Exclusive @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
-                        @Exclusive @Cached TruffleStringBuilder.ToStringNode toStringNode) {
-            TruffleString typeName = getNameNode.execute(inliningTarget, getClassNode.execute(inliningTarget, view));
-            return viewRepr(inliningTarget, view, typeName, forEachNode, consumerNode, appendStringNode, toStringNode);
-        }
-
-        @Specialization// use same limit as for EachRepr nodes library
-        public static TruffleString repr(PDictItemsView view,
-                        @Bind Node inliningTarget,
-                        @Cached("create(3)") ForEachItemRepr consumerNode,
-                        @Exclusive @Cached GetClassNode getClassNode,
-                        @Exclusive @Cached TypeNodes.GetNameNode getNameNode,
-                        @Exclusive @Cached HashingStorageForEach forEachNode,
-                        @Exclusive @Cached TruffleStringBuilder.AppendStringNode appendStringNode,
-                        @Exclusive @Cached TruffleStringBuilder.ToStringNode toStringNode) {
-            TruffleString typeName = getNameNode.execute(inliningTarget, getClassNode.execute(inliningTarget, view));
-            return viewRepr(inliningTarget, view, typeName, forEachNode, consumerNode, appendStringNode, toStringNode);
-        }
-
-        private static TruffleString viewRepr(Node inliningTarget, PDictView view, TruffleString type, HashingStorageForEach forEachNode, AbstractForEachRepr consumerNode,
-                        TruffleStringBuilder.AppendStringNode appendStringNode, TruffleStringBuilder.ToStringNode toStringNode) {
-            TruffleStringBuilderUTF32 sb = TruffleStringBuilder.createUTF32();
-            appendStringNode.execute(sb, type);
-            appendStringNode.execute(sb, T_LPAREN_BRACKET);
-            HashingStorage dictStorage = view.getWrappedStorage();
-            forEachNode.execute(null, inliningTarget, dictStorage, consumerNode, new ReprState(view, sb));
-            appendStringNode.execute(sb, T_RPAREN_BRACKET);
-            return toStringNode.execute(sb);
-        }
     }
 
     @GenerateInline(false) // 44 -> 26

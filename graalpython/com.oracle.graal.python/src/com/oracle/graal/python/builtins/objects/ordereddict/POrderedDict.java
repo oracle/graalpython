@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,8 +40,12 @@
  */
 package com.oracle.graal.python.builtins.objects.ordereddict;
 
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.PythonLanguage;
+import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.object.Shape;
 
 public final class POrderedDict extends PDict {
@@ -51,20 +55,24 @@ public final class POrderedDict extends PDict {
         ODictNode prev;
         ODictNode next;
 
-        public ODictNode(Object key, long hash, ODictNode prev, ODictNode next) {
+        ODictNode(Object key, long hash) {
             this.key = key;
             this.hash = hash;
-            this.prev = prev;
-            this.next = next;
         }
     }
 
-    ObjectHashMap nodes = new ObjectHashMap();
+    final PDict nodes;
     ODictNode first;
     ODictNode last;
 
-    public POrderedDict(Object cls, Shape instanceShape) {
+    public POrderedDict(PythonLanguage language, Object cls, Shape instanceShape) {
         super(cls, instanceShape);
+        this.nodes = PFactory.createDict(language);
+    }
+
+    int getNodeCount() {
+        HashingStorage storage = nodes.getDictStorage();
+        return storage == EmptyStorage.INSTANCE ? 0 : ((EconomicMapStorage) storage).length();
     }
 
     void append(POrderedDict.ODictNode node) {

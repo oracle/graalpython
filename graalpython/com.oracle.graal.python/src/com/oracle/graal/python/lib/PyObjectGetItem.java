@@ -47,7 +47,7 @@ import static com.oracle.graal.python.runtime.exception.PythonErrorType.KeyError
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.DictBuiltins;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.list.ListBuiltins;
@@ -139,8 +139,8 @@ public abstract class PyObjectGetItem extends PNodeWithContext {
 
         @Specialization(guards = "isBuiltinDict(dict)")
         static Object doPDict(VirtualFrame frame, Node inliningTarget, PDict dict, TruffleString key,
-                        @Cached HashingStorageGetItem getItem) {
-            return getItem.execute(frame, inliningTarget, dict.getDictStorage(), key);
+                        @Cached GetItemStringKeyNode getItem) {
+            return getItem.execute(frame, inliningTarget, dict, key);
         }
 
         @Fallback

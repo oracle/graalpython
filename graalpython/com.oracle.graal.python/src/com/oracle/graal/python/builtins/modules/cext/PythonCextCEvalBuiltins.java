@@ -202,7 +202,7 @@ public final class PythonCextCEvalBuiltins {
             localsCache = localsSnapshot;
             frame.setEvalLocalsCache(localsCache);
         } else {
-            localsCache.update(localsSnapshot);
+            localsCache.updateFromFixedStorage(localsSnapshot);
         }
         return ToNativeBorrowedNode.executeUncached(localsCache);
     }

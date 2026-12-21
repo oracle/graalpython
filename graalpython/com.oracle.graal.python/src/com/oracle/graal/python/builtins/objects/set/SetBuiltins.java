@@ -43,11 +43,11 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetLookupOperandNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageForXorNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageClear;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDiff;
@@ -57,8 +57,8 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStoragePop;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageXor;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageXorIntoCollection;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
@@ -100,6 +100,7 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 
 /**
@@ -216,10 +217,10 @@ public final class SetBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     public abstract static class IOrNode extends PythonBinaryBuiltinNode {
         @Specialization
-        Object doSet(VirtualFrame frame, PSet self, PBaseSet other,
+        static Object doSet(VirtualFrame frame, PSet self, PBaseSet other,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageAddAllToOther addAllToOther) {
-            addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), self);
+                        @Cached HashingStorageAddAllToCollection addAllToOther) {
+            addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), other, self);
             return self;
         }
 
@@ -238,30 +239,28 @@ public final class SetBuiltins extends PythonBuiltins {
         static PBaseSet doCached(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther,
+                        @Shared @Cached UpdateSingleNode update,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            PSet result = PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
             for (int i = 0; i < len; i++) {
-                result = addAllToOther.execute(frame, inliningTarget, getSetStorageNode.execute(frame, inliningTarget, args[i]), result);
+                update.execute(frame, result, args[i]);
             }
-            return PFactory.createSet(language, result);
+            return result;
         }
 
         @Specialization(replaces = "doCached")
         static PBaseSet doGeneric(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
                         @Shared @Cached HashingStorageCopy copyNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther,
+                        @Shared @Cached UpdateSingleNode update,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
+            PSet result = PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
             for (int i = 0; i < args.length; i++) {
-                result = addAllToOther.execute(frame, inliningTarget, getSetStorageNode.execute(frame, inliningTarget, args[i]), result);
+                update.execute(frame, result, args[i]);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            return PFactory.createSet(language, result);
+            return result;
         }
     }
 
@@ -275,17 +274,22 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static void update(VirtualFrame frame, PHashingCollection collection, PHashingCollection other,
                         @Bind Node inliningTarget,
-                        @Shared("addAll") @Cached HashingStorageAddAllToOther addAllToOther) {
+                        @Shared("addAll") @Cached HashingStorageAddAllToCollection addAllToOther) {
             HashingStorage dictStorage = other.getDictStorage();
-            addAllToOther.execute(frame, inliningTarget, dictStorage, collection);
+            addAllToOther.execute(frame, inliningTarget, dictStorage, other, collection);
         }
 
-        @Specialization
+        @Idempotent
+        static boolean hasManagedDict(PDictView.PDictKeysView view) {
+            return view.getWrappedDict() instanceof PHashingCollection;
+        }
+
+        @Specialization(guards = "!hasManagedDict(other)")
         static void update(VirtualFrame frame, PHashingCollection collection, PDictView.PDictKeysView other,
                         @Bind Node inliningTarget,
-                        @Shared("addAll") @Cached HashingStorageAddAllToOther addAllToOther) {
+                        @Shared("addAll") @Cached HashingStorageAddAllToCollection addAllToOther) {
             HashingStorage dictStorage = other.getWrappedStorage();
-            addAllToOther.execute(frame, inliningTarget, dictStorage, collection);
+            addAllToOther.executeWithFixedStorage(frame, inliningTarget, dictStorage, collection);
         }
 
         @Idempotent
@@ -293,31 +297,53 @@ public final class SetBuiltins extends PythonBuiltins {
             return other instanceof PMappingproxy proxy && proxy.getMapping() instanceof PDict dict && PGuards.isBuiltinDict(dict);
         }
 
-        @Specialization(guards = "isBuiltinDictMappingproxy(other)")
-        static void updateMappingproxy(VirtualFrame frame, PHashingCollection collection, PMappingproxy other,
+        @Idempotent
+        static boolean isManagedDictKeysView(Object other) {
+            return other instanceof PDictView.PDictKeysView view && hasManagedDict(view);
+        }
+
+        @Specialization(guards = "isBuiltinDictMappingproxy(other) || isManagedDictKeysView(other)")
+        static void updateDictKeys(VirtualFrame frame, PHashingCollection collection, Object other,
                         @Bind Node inliningTarget,
                         @Cached HashingStorageGetIterator getStorageIter,
                         @Cached HashingStorageIteratorNext storageIterNext,
                         @Cached HashingStorageIteratorKey storageIterKey,
                         @Cached HashingStorageLen lenNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem,
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem,
+                        @Exclusive @Cached InlinedBranchProfile storageChanged,
+                        @Exclusive @Cached InlinedBranchProfile mutationDetected,
                         @Cached PRaiseNode raiseNode) {
-            HashingStorage source = ((PDict) other.getMapping()).getDictStorage();
+            PHashingCollection dict = (PHashingCollection) (other instanceof PDictView.PDictKeysView view ? view.getWrappedDict() : ((PMappingproxy) other).getMapping());
+            HashingStorage source = dict.getDictStorage();
             HashingStorageIterator iterator = getStorageIter.execute(inliningTarget, source);
             int size = lenNode.execute(inliningTarget, source);
-            HashingStorage curStorage = collection.getDictStorage();
+            int seen = 0;
             // Avoid Python iterator dispatch, but preserve its size checks and hashing behavior.
-            // HashingStorageAddAllToOther may reuse stored hashes, whereas iterating a mappingproxy
-            // must still call user-defined __hash__ methods, which may also mutate the source.
-            while (storageIterNext.execute(inliningTarget, source, iterator)) {
-                if (lenNode.execute(inliningTarget, source) != size) {
+            // Iterating a dict view or proxy still calls user-defined __hash__ methods, which may
+            // mutate the source.
+            while (true) {
+                HashingStorage current = dict.getDictStorage();
+                if (lenNode.execute(inliningTarget, current) != size) {
+                    mutationDetected.enter(inliningTarget);
                     throw raiseNode.raise(inliningTarget, PythonErrorType.RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, "dictionary");
                 }
+                if (current != source) {
+                    storageChanged.enter(inliningTarget);
+                    iterator.checkStorageTransition(source, current);
+                    source = current;
+                }
+                if (!storageIterNext.execute(inliningTarget, source, iterator)) {
+                    break;
+                }
+                if (seen == size) {
+                    mutationDetected.enter(inliningTarget);
+                    throw raiseNode.raise(inliningTarget, PythonErrorType.RuntimeError, ErrorMessages.DICTIONARY_KEYS_CHANGED_DURING_ITERATION);
+                }
+                seen++;
                 Object key = storageIterKey.execute(inliningTarget, source, iterator);
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
             }
-            LoopNode.reportLoopCount(inliningTarget, size);
-            collection.setDictStorage(curStorage);
+            LoopNode.reportLoopCount(inliningTarget, seen);
         }
 
         @Idempotent
@@ -331,16 +357,19 @@ public final class SetBuiltins extends PythonBuiltins {
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemScalarNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem) {
-            SequenceStorage sequenceStorage = getSequenceStorageNode.execute(inliningTarget, other);
-            int length = sequenceStorage.length();
-            HashingStorage curStorage = collection.getDictStorage();
-            for (int i = 0; i < length; i++) {
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
+            int i = 0;
+            while (true) {
+                // Hashing or comparing a key can resize the source list or replace its storage.
+                SequenceStorage sequenceStorage = getSequenceStorageNode.execute(inliningTarget, other);
+                if (i >= sequenceStorage.length()) {
+                    break;
+                }
                 Object key = getItemScalarNode.execute(inliningTarget, sequenceStorage, i);
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
+                i++;
             }
-            LoopNode.reportLoopCount(inliningTarget, length);
-            collection.setDictStorage(curStorage);
+            LoopNode.reportLoopCount(inliningTarget, i);
         }
 
         @Specialization(guards = {"!isPHashingCollection(other)", "!isDictKeysView(other)", "!isBuiltinDictMappingproxy(other)",
@@ -350,18 +379,16 @@ public final class SetBuiltins extends PythonBuiltins {
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode,
-                        @Exclusive @Cached HashingStorageSetItem setStorageItem) {
-            HashingStorage curStorage = collection.getDictStorage();
+                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
             Object iterator = getIter.execute(frame, inliningTarget, other);
             while (true) {
                 Object key;
                 try {
                     key = nextNode.execute(frame, inliningTarget, iterator);
                 } catch (IteratorExhausted e) {
-                    collection.setDictStorage(curStorage);
                     return;
                 }
-                curStorage = setStorageItem.execute(frame, inliningTarget, curStorage, key, PNone.NONE);
+                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
             }
         }
 
@@ -387,36 +414,29 @@ public final class SetBuiltins extends PythonBuiltins {
 
         @Specialization(guards = "args.length == 1")
         static PNone doCached(VirtualFrame frame, PSet self, Object[] args,
-                        @Cached UpdateSingleNode update) {
+                        @Shared @Cached UpdateSingleNode update) {
             update.execute(frame, self, args[0]);
             return PNone.NONE;
         }
 
         @Specialization(guards = {"args.length == len", "args.length < 32"}, limit = "3")
         static PNone doCached(VirtualFrame frame, PSet self, Object[] args,
-                        @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther) {
-            HashingStorage storage = self.getDictStorage();
+                        @Shared @Cached UpdateSingleNode update) {
             for (int i = 0; i < len; i++) {
-                storage = addAllToOther.execute(frame, inliningTarget, getSetStorageNode.execute(frame, inliningTarget, args[i]), storage);
+                update.execute(frame, self, args[i]);
             }
-            self.setDictStorage(storage);
             return PNone.NONE;
         }
 
         @Specialization(replaces = "doCached")
         static PNone doSet(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther) {
-            HashingStorage storage = self.getDictStorage();
+                        @Shared @Cached UpdateSingleNode update) {
             for (Object o : args) {
-                storage = addAllToOther.execute(frame, inliningTarget, getSetStorageNode.execute(frame, inliningTarget, o), storage);
+                update.execute(frame, self, o);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            self.setDictStorage(storage);
             return PNone.NONE;
         }
 
@@ -426,10 +446,8 @@ public final class SetBuiltins extends PythonBuiltins {
 
         @Specialization(guards = "isOther(other)")
         static PNone doSet(VirtualFrame frame, PSet self, Object other,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
-                        @Shared @Cached HashingStorageAddAllToOther addAllToOther) {
-            addAllToOther.execute(frame, inliningTarget, getSetStorageNode.execute(frame, inliningTarget, other), self);
+                        @Shared @Cached UpdateSingleNode update) {
+            update.execute(frame, self, other);
             return PNone.NONE;
         }
     }
@@ -441,18 +459,8 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static PBaseSet doPBaseSet(VirtualFrame frame, PSet left, PBaseSet right,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageLen lenNode,
-                        @Cached InlinedConditionProfile swapProfile,
-                        @Cached SetNodes.IntersectKeysNode intersectNode) {
-            HashingStorage storage1 = left.getDictStorage();
-            HashingStorage storage2 = right.getDictStorage();
-            // Try to minimize the number of __eq__ calls
-            if (swapProfile.profile(inliningTarget, lenNode.execute(inliningTarget, storage2) > lenNode.execute(inliningTarget, storage1))) {
-                HashingStorage tmp = storage1;
-                storage1 = storage2;
-                storage2 = tmp;
-            }
-            HashingStorage storage = intersectNode.execute(frame, inliningTarget, storage2, storage1);
+                        @Cached SetNodes.IntersectSmallerStorageNode intersectNode) {
+            HashingStorage storage = intersectNode.execute(frame, inliningTarget, right, left);
             left.setDictStorage(storage);
             return left;
         }
@@ -482,12 +490,9 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Cached("args.length") int len,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
-                        @Shared @Cached InlinedConditionProfile noArgsProfile) {
-            HashingStorage storage = self.getDictStorage();
-            HashingStorage result = noArgsProfile.profile(inliningTarget, args.length == 0) ? copyNode.execute(inliningTarget, storage) : storage;
-            for (int i = 0; i < len; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
-            }
+                        @Shared @Cached InlinedConditionProfile noArgsProfile,
+                        @Shared @Cached InlinedBranchProfile multipleArgsProfile) {
+            HashingStorage result = intersectNode.executeMultiple(frame, inliningTarget, self, args, len, PythonLanguage.get(inliningTarget), copyNode, noArgsProfile, multipleArgsProfile);
             return createResult(self, result);
         }
 
@@ -496,12 +501,9 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode,
-                        @Shared @Cached InlinedConditionProfile noArgsProfile) {
-            HashingStorage storage = self.getDictStorage();
-            HashingStorage result = noArgsProfile.profile(inliningTarget, args.length == 0) ? copyNode.execute(inliningTarget, storage) : storage;
-            for (int i = 0; i < args.length; i++) {
-                result = intersectNode.execute(frame, inliningTarget, result, args[i], i == 0);
-            }
+                        @Shared @Cached InlinedConditionProfile noArgsProfile,
+                        @Shared @Cached InlinedBranchProfile multipleArgsProfile) {
+            HashingStorage result = intersectNode.executeMultiple(frame, inliningTarget, self, args, args.length, PythonLanguage.get(inliningTarget), copyNode, noArgsProfile, multipleArgsProfile);
             LoopNode.reportLoopCount(inliningTarget, args.length);
             return createResult(self, result);
         }
@@ -514,7 +516,7 @@ public final class SetBuiltins extends PythonBuiltins {
         Object doSet(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
                         @Shared @Cached SetNodes.IntersectOperandNode intersectNode) {
-            HashingStorage result = intersectNode.execute(frame, inliningTarget, self.getDictStorage(), other, true);
+            HashingStorage result = intersectNode.execute(frame, inliningTarget, self, other, true);
             return createResult(self, result);
         }
 
@@ -541,8 +543,8 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static Object doSet(VirtualFrame frame, PSet self, PBaseSet other,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageXor xorNode) {
-            self.setDictStorage(xorNode.executeMutatingLeft(frame, inliningTarget, self.getDictStorage(), other.getDictStorage()));
+                        @Cached HashingStorageXorIntoCollection xorNode) {
+            xorNode.execute(frame, inliningTarget, self, other.getDictStorage(), other);
             return self;
         }
 
@@ -563,7 +565,7 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Exclusive @Cached HashingStorageXor xorNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), self.getDictStorage());
+            HashingStorage result = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), other, self.getDictStorage(), self);
             return PFactory.createSet(language, result);
         }
 
@@ -573,7 +575,11 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Exclusive @Cached GetSetStorageForXorNode getHashingStorage,
                         @Exclusive @Cached HashingStorageXor xorNode,
                         @Bind PythonLanguage language) {
-            HashingStorage result = xorNode.executeMutatingLeft(frame, inliningTarget, getHashingStorage.execute(frame, inliningTarget, other), self.getDictStorage());
+            HashingStorage left = getHashingStorage.execute(frame, inliningTarget, other);
+            HashingStorage right = self.getDictStorage();
+            HashingStorage result = other instanceof PHashingCollection owner
+                            ? xorNode.executePreservingLeft(frame, inliningTarget, left, owner, right, self)
+                            : xorNode.executeWithPrivateLeft(frame, inliningTarget, left, right, self);
             return PFactory.createSet(language, result);
         }
     }
@@ -593,12 +599,11 @@ public final class SetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
                         @Shared @Cached GetSetStorageForXorNode getHashingStorage,
-                        @Shared @Cached HashingStorageXor xorNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached HashingStorageXorIntoCollection xorNode) {
             for (int i = 0; i < len; i++) {
-                result = xorNode.executeMutatingLeft(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, args[i]));
+                Object other = args[i];
+                xorNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, other), other instanceof PHashingCollection owner ? owner : null);
             }
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
@@ -606,13 +611,11 @@ public final class SetBuiltins extends PythonBuiltins {
         static PNone doSetArgs(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Shared @Cached GetSetStorageForXorNode getHashingStorage,
-                        @Shared @Cached HashingStorageXor xorNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached HashingStorageXorIntoCollection xorNode) {
             for (Object o : args) {
-                result = xorNode.executeMutatingLeft(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, o));
+                xorNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, o), o instanceof PHashingCollection owner ? owner : null);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
@@ -624,9 +627,8 @@ public final class SetBuiltins extends PythonBuiltins {
         static PNone doSetOther(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
                         @Shared @Cached GetSetStorageForXorNode getHashingStorage,
-                        @Shared @Cached HashingStorageXor xorNode) {
-            HashingStorage result = xorNode.executeMutatingLeft(frame, inliningTarget, self.getDictStorage(), getHashingStorage.execute(frame, inliningTarget, other));
-            self.setDictStorage(result);
+                        @Shared @Cached HashingStorageXorIntoCollection xorNode) {
+            xorNode.execute(frame, inliningTarget, self, getHashingStorage.execute(frame, inliningTarget, other), other instanceof PHashingCollection owner ? owner : null);
             return PNone.NONE;
         }
     }
@@ -637,9 +639,8 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static PBaseSet doPBaseSet(VirtualFrame frame, PSet left, PBaseSet right,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageDiff diffNode) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), right.getDictStorage());
-            left.setDictStorage(storage);
+                        @Cached SetNodes.DifferenceUpdateStorageNode diffNode) {
+            diffNode.execute(frame, inliningTarget, left, right);
             return left;
         }
 
@@ -656,37 +657,46 @@ public final class SetBuiltins extends PythonBuiltins {
 
         @Specialization(guards = "isNoValue(other)")
         static PSet doSet(@SuppressWarnings("unused") VirtualFrame frame, PSet self, @SuppressWarnings("unused") PNone other,
+                        @Bind Node inliningTarget,
+                        @Shared @Cached HashingStorageCopy copyNode,
                         @Bind PythonLanguage language) {
-            return PFactory.createSet(language, self.getDictStorage());
+            return PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
         }
 
         @Specialization(guards = {"args.length == len", "args.length < 32"}, limit = "3")
         static PBaseSet doCached(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached HashingStorageDiff diffNode,
+                        @Shared @Cached InlinedConditionProfile liveOperandProfile,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
-            for (int i = 0; i < len; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
-            }
-            return PFactory.createSet(language, result);
+            return difference(frame, self, args, len, inliningTarget, getOperand, copyNode, diffNode, liveOperandProfile, language);
         }
 
         @Specialization(replaces = "doCached")
         static PBaseSet doGeneric(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
                         @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached HashingStorageDiff diffNode,
+                        @Shared @Cached InlinedConditionProfile liveOperandProfile,
                         @Bind PythonLanguage language) {
-            HashingStorage result = copyNode.execute(inliningTarget, self.getDictStorage());
-            for (int i = 0; i < args.length; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getSetStorageNode.execute(frame, inliningTarget, args[i]));
-            }
+            PSet result = difference(frame, self, args, args.length, inliningTarget, getOperand, copyNode, diffNode, liveOperandProfile, language);
             LoopNode.reportLoopCount(inliningTarget, args.length);
+            return result;
+        }
+
+        private static PSet difference(VirtualFrame frame, PSet self, Object[] args, int length, Node inliningTarget, GetSetLookupOperandNode getOperand,
+                        HashingStorageCopy copyNode, HashingStorageDiff diffNode, InlinedConditionProfile liveOperandProfile, PythonLanguage language) {
+            if (length == 0) {
+                return PFactory.createSet(language, copyNode.execute(inliningTarget, self.getDictStorage()));
+            }
+            HashingStorage result = firstDifference(frame, self, args[0], inliningTarget, getOperand, copyNode, diffNode, liveOperandProfile);
+            for (int i = 1; i < length; i++) {
+                result = diffNode.executeWithFixedStorage(frame, inliningTarget, result, getOperand.execute(frame, inliningTarget, args[i]));
+            }
             return PFactory.createSet(language, result);
         }
 
@@ -697,11 +707,24 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization(guards = "isOther(other)")
         static PSet doSet(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetSetStorageNode getSetStorageNode,
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
+                        @Shared @Cached HashingStorageCopy copyNode,
                         @Shared @Cached HashingStorageDiff diffNode,
+                        @Shared @Cached InlinedConditionProfile liveOperandProfile,
                         @Bind PythonLanguage language) {
-            HashingStorage result = diffNode.execute(frame, inliningTarget, self.getDictStorage(), getSetStorageNode.execute(frame, inliningTarget, other));
+            HashingStorage result = firstDifference(frame, self, other, inliningTarget, getOperand, copyNode, diffNode, liveOperandProfile);
             return PFactory.createSet(language, result);
+        }
+
+        private static HashingStorage firstDifference(VirtualFrame frame, PSet self, Object other, Node inliningTarget, GetSetLookupOperandNode getOperand,
+                        HashingStorageCopy copyNode, HashingStorageDiff diffNode, InlinedConditionProfile liveOperandProfile) {
+            if (liveOperandProfile.profile(inliningTarget, other instanceof PHashingCollection || other instanceof PDictView.PDictKeysView)) {
+                PHashingCollection operand = getOperand.execute(frame, inliningTarget, other);
+                return diffNode.execute(frame, inliningTarget, self.getDictStorage(), self, operand);
+            }
+            // Materializing an arbitrary iterable can mutate self, even without replacing its storage.
+            HashingStorage snapshot = copyNode.execute(inliningTarget, self.getDictStorage());
+            return diffNode.executeWithFixedStorage(frame, inliningTarget, snapshot, getOperand.execute(frame, inliningTarget, other));
         }
     }
 
@@ -719,37 +742,32 @@ public final class SetBuiltins extends PythonBuiltins {
         static PNone doCached(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
                         @Cached("args.length") int len,
-                        @Shared @Cached GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
+                        @Shared @Cached SetNodes.DifferenceUpdateStorageNode diffNode) {
             for (int i = 0; i < len; i++) {
-                result = diffNode.execute(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, args[i]));
+                diffNode.execute(frame, inliningTarget, self, getOperand.execute(frame, inliningTarget, args[i]));
             }
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
         @Specialization(replaces = "doCached")
         static PNone doSet(VirtualFrame frame, PSet self, Object[] args,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = self.getDictStorage();
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
+                        @Shared @Cached SetNodes.DifferenceUpdateStorageNode diffNode) {
             for (Object o : args) {
-                result = diffNode.execute(frame, inliningTarget, result, getHashingStorage.execute(frame, inliningTarget, o));
+                diffNode.execute(frame, inliningTarget, self, getOperand.execute(frame, inliningTarget, o));
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
-            self.setDictStorage(result);
             return PNone.NONE;
         }
 
         @Specialization
         static PNone doSet(VirtualFrame frame, PSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Shared @Cached HashingCollectionNodes.GetSetStorageNode getHashingStorage,
-                        @Shared @Cached HashingStorageDiff diffNode) {
-            HashingStorage result = diffNode.execute(frame, inliningTarget, self.getDictStorage(), getHashingStorage.execute(frame, inliningTarget, other));
-            self.setDictStorage(result);
+                        @Shared @Cached GetSetLookupOperandNode getOperand,
+                        @Shared @Cached SetNodes.DifferenceUpdateStorageNode diffNode) {
+            diffNode.execute(frame, inliningTarget, self, getOperand.execute(frame, inliningTarget, other));
             return PNone.NONE;
         }
     }

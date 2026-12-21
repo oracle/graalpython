@@ -53,7 +53,7 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
@@ -151,7 +151,7 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
                         @Cached GetClassNode getClassNode,
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CastToTruffleStringChecked1Node castToString,
-                        @Cached HashingStorageGetItem getDictStorageItem,
+                        @Cached GetItemStringKeyNode getDictStorageItem,
                         @Cached InlinedConditionProfile hasDescProfile,
                         @Cached InlinedConditionProfile hasDescrGetProfile,
                         @Cached InlinedConditionProfile hasValueProfile,
@@ -162,7 +162,7 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(type, key);
+            Object descr = lookup.execute(frame, type, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -177,7 +177,7 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = getDictStorageItem.execute(frame, inliningTarget, localDict.getDictStorage(), key);
+            Object value = getDictStorageItem.execute(frame, inliningTarget, localDict, key);
             if (hasValueProfile.profile(inliningTarget, value != null)) {
                 return value;
             }

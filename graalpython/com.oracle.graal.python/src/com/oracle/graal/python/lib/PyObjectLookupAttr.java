@@ -127,7 +127,7 @@ public abstract class PyObjectLookupAttr extends Node {
 
         protected static boolean hasNoGetAttr(Object lazyClass) {
             CompilerAsserts.neverPartOfCompilation("only used in asserts");
-            return LookupAttributeInMRONode.Dynamic.getUncached().execute(lazyClass, T___GETATTR__) == PNone.NO_VALUE;
+            return LookupAttributeInMRONode.Dynamic.getUncached().execute(null, lazyClass, T___GETATTR__) == PNone.NO_VALUE;
         }
 
         protected static boolean getAttributeIs(Node inliningTarget, GetCachedTpSlotsNode getSlotsNode, Object lazyClass, TpSlot slot) {
@@ -162,12 +162,12 @@ public abstract class PyObjectLookupAttr extends Node {
                         @Cached("name") TruffleString cachedName,
                         @Exclusive @Cached GetCachedTpSlotsNode getSlotsNode,
                         @Cached("create(name)") LookupAttributeInMRONode lookupName,
-                        @Bind("lookupName.execute(type)") Object descr,
+                        @Bind("lookupName.execute(frame, type)") Object descr,
                         @Shared @Cached ReadAttributeFromObjectNode readNode) {
             // It should not have __getattr__, because otherwise it would not have builtin
             // object#tp_getattro, but slot wrapper dispatching to __getattribute__ or __getattr__
             assert !PythonOptions.detailedAssertionsEnabled() || hasNoGetAttr(type);
-            return readNode.execute(object, cachedName);
+            return readNode.execute(frame, object, cachedName);
         }
 
         // simple version that needs no calls and only reads from the object directly. the only
@@ -179,16 +179,16 @@ public abstract class PyObjectLookupAttr extends Node {
                         @Cached("name") TruffleString cachedName,
                         @Exclusive @Cached GetCachedTpSlotsNode getSlotsNode,
                         @Cached("create(name)") LookupAttributeInMRONode lookupName,
-                        @Bind("lookupName.execute(type)") Object descr,
+                        @Bind("lookupName.execute(frame, type)") Object descr,
                         @Shared @Cached(inline = false) ReadAttributeFromObjectNode readNode,
                         @Exclusive @Cached(inline = false) ReadAttributeFromObjectNode readGetattr,
                         /* GR-44836 @Shared */ @Exclusive @Cached IsBuiltinObjectProfile errorProfile,
                         @Exclusive @Cached InlinedConditionProfile noValueFound,
                         @Cached(inline = false) CallNode callGetattr) {
             assert !PythonOptions.detailedAssertionsEnabled() || hasNoGetAttr(type);
-            Object value = readNode.execute(object, cachedName);
+            Object value = readNode.execute(frame, object, cachedName);
             if (noValueFound.profile(inliningTarget, value == PNone.NO_VALUE)) {
-                Object getAttr = readGetattr.execute(object, SpecialMethodNames.T___GETATTR__);
+                Object getAttr = readGetattr.execute(frame, object, SpecialMethodNames.T___GETATTR__);
                 if (getAttr != PNone.NO_VALUE) {
                     // (tfel): I'm not profiling this, since modules with __getattr__ are kind of
                     // rare
@@ -222,7 +222,7 @@ public abstract class PyObjectLookupAttr extends Node {
                         /* GR-44836 @Shared */ @Exclusive @Cached IsBuiltinObjectProfile errorProfile,
                         @Shared @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Shared @Cached TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
-            Object value = readNode.execute(object, name);
+            Object value = readNode.execute(frame, object, name);
             if (valueFound.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 var valueSlots = getSlotsNode.execute(inliningTarget, value);
                 var valueGet = valueSlots.tp_descr_get();
@@ -250,14 +250,14 @@ public abstract class PyObjectLookupAttr extends Node {
                         @Exclusive @Cached GetCachedTpSlotsNode getTypeSlotsNode,
                         @Exclusive @Cached GetObjectSlotsNode getSlotsNode,
                         @Cached(value = "create(name)", inline = false) LookupAttributeInMRONode lookupInMetaclassHierarchy,
-                        @Bind("lookupInMetaclassHierarchy.execute(type)") Object metaClassDescr,
+                        @Bind("lookupInMetaclassHierarchy.execute(frame, type)") Object metaClassDescr,
                         @Cached(value = "create(name)", inline = false) LookupAttributeInMRONode readNode,
                         @Exclusive @Cached InlinedConditionProfile valueFound,
                         @Exclusive @Cached InlinedConditionProfile noGetMethod,
                         @Exclusive @Cached CallSlotDescrGet callGetSlot,
                         /* GR-44836 @Shared */ @Exclusive @Cached IsBuiltinObjectProfile errorProfile) {
             assert !PythonOptions.detailedAssertionsEnabled() || hasNoGetAttr(type);
-            Object value = readNode.execute(object);
+            Object value = readNode.execute(frame, object);
             if (valueFound.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 var valueSlots = getSlotsNode.execute(inliningTarget, value);
                 var valueGet = valueSlots.tp_descr_get();
@@ -285,7 +285,7 @@ public abstract class PyObjectLookupAttr extends Node {
             TpSlots slots = getSlotsNode.execute(inliningTarget, type);
             if (!codePointLengthNode.isAdoptable()) {
                 // It pays to try this in the uncached case, avoiding a full call to tp_getattr(o)
-                Object result = readAttributeQuickly(type, slots, receiver, name, codePointLengthNode, codePointAtIndexNode);
+                Object result = readAttributeQuickly(frame, type, slots, receiver, name, codePointLengthNode, codePointAtIndexNode);
                 if (result != null) {
                     return result;
                 }
@@ -327,7 +327,7 @@ public abstract class PyObjectLookupAttr extends Node {
      * null} when no shortcut was applicable. If {@code PNone.NO_VALUE} was returned, name is
      * guaranteed to be a {@code java.lang.TruffleString}.
      */
-    static Object readAttributeQuickly(Object type, TpSlots slots, Object receiver, TruffleString stringName,
+    static Object readAttributeQuickly(Frame frame, Object type, TpSlots slots, Object receiver, TruffleString stringName,
                     TruffleString.CodePointLengthNode codePointLengthNode,
                     TruffleString.CodePointAtIndexUTF32Node codePointAtIndexNode) {
         if (slots.tp_getattro() == ObjectBuiltins.SLOTS.tp_getattro() && type instanceof PythonManagedClass) {
@@ -342,9 +342,9 @@ public abstract class PyObjectLookupAttr extends Node {
                         // only be on the type or the object. If it's on the type, return to
                         // the generic code.
                         ReadAttributeFromObjectNode readUncached = ReadAttributeFromObjectNode.getUncached();
-                        Object descr = readUncached.execute(type, stringName);
+                        Object descr = readUncached.execute(frame, type, stringName);
                         if (descr == PNone.NO_VALUE) {
-                            return readUncached.execute(receiver, stringName);
+                            return readUncached.execute(frame, receiver, stringName);
                         }
                     }
                 }
@@ -356,7 +356,7 @@ public abstract class PyObjectLookupAttr extends Node {
             if (!TpSlots.canBeSpecialMethod(stringName, codePointLengthNode, codePointAtIndexNode)) {
                 // not a special name, so this attribute cannot be on the module class
                 ReadAttributeFromObjectNode readUncached = ReadAttributeFromObjectNode.getUncached();
-                Object result = readUncached.execute(receiver, stringName);
+                Object result = readUncached.execute(frame, receiver, stringName);
                 if (result != PNone.NO_VALUE) {
                     return result;
                 }

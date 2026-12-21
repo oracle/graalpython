@@ -663,6 +663,8 @@ class TestPyDict(CPyExtTestCase):
         lambda: (
             ({}, "key", "inserted", True),
             ({"key": "present"}, "key", "default", True),
+            ({"other": None}, "key", None, True),
+            ({"key": None}, "key", None, True),
             ({}, "key", "inserted", False),
             ({"key": "present"}, "key", "default", False),
             ({}, [], "default", True),

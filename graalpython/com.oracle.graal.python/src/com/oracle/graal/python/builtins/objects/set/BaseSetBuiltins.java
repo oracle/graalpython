@@ -60,18 +60,19 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetLookupOperandNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAreDisjoint;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.IsKeysSubset;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetPythonObjectSlotsNode;
@@ -282,7 +283,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                 left = other;
                 right = self;
             }
-            boolean result = issubsetNode.execute(frame, inliningTarget, left.getDictStorage(), right.getDictStorage());
+            boolean result = issubsetNode.execute(frame, inliningTarget, left, right);
             if (wasNe) {
                 return !result;
             }
@@ -304,8 +305,8 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PBaseSet self, Object key,
                         @Bind Node inliningTarget,
                         @Cached ConvertKeyNode conv,
-                        @Cached HashingStorageGetItem getItem) {
-            return getItem.hasKey(frame, inliningTarget, self.getDictStorage(), conv.execute(inliningTarget, key));
+                        @Cached GetItemNode getItem) {
+            return getItem.hasKey(frame, inliningTarget, self, conv.execute(inliningTarget, key));
         }
     }
 
@@ -335,7 +336,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached HashingStorageNodes.HashingStorageDiff diffNode,
                         @Cached CreateSetNode createSetNode) {
-            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), right.getDictStorage());
+            HashingStorage storage = diffNode.execute(frame, inliningTarget, left.getDictStorage(), left, right);
             return createSetNode.execute(inliningTarget, storage, left);
         }
 
@@ -353,19 +354,9 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         @Specialization
         static PBaseSet doPBaseSet(VirtualFrame frame, PBaseSet self, PBaseSet other,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageNodes.HashingStorageLen lenNode,
-                        @Cached SetNodes.IntersectKeysNode intersectNode,
-                        @Cached InlinedConditionProfile swapProfile,
+                        @Cached SetNodes.IntersectSmallerStorageNode intersectNode,
                         @Cached CreateSetNode createSetNode) {
-            HashingStorage storage1 = self.getDictStorage();
-            HashingStorage storage2 = other.getDictStorage();
-            // Try to minimize the number of __eq__ calls
-            if (swapProfile.profile(inliningTarget, lenNode.execute(inliningTarget, storage2) > lenNode.execute(inliningTarget, storage1))) {
-                HashingStorage tmp = storage1;
-                storage1 = storage2;
-                storage2 = tmp;
-            }
-            HashingStorage storage = intersectNode.execute(frame, inliningTarget, storage2, storage1);
+            HashingStorage storage = intersectNode.execute(frame, inliningTarget, other, self);
             return createSetNode.execute(inliningTarget, storage, self);
         }
 
@@ -386,7 +377,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Cached HashingStorageNodes.HashingStorageAddAllToOther addAllToOther,
                         @Cached CreateSetNode createSetNode) {
             HashingStorage resultStorage = copyStorage.execute(inliningTarget, self.getDictStorage());
-            resultStorage = addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), resultStorage);
+            resultStorage = addAllToOther.execute(frame, inliningTarget, other.getDictStorage(), other, resultStorage);
             return createSetNode.execute(inliningTarget, resultStorage, self);
         }
 
@@ -407,7 +398,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached HashingStorageNodes.HashingStorageXor xorNode,
                         @Cached CreateSetNode createSetNode) {
-            HashingStorage storage = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), self.getDictStorage());
+            HashingStorage storage = xorNode.executePreservingLeft(frame, inliningTarget, other.getDictStorage(), other, self.getDictStorage(), self);
             return createSetNode.execute(inliningTarget, storage, self);
         }
 
@@ -424,10 +415,10 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         @Specialization
         static boolean isSubSetGeneric(VirtualFrame frame, PBaseSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
+                        @Cached GetSetLookupOperandNode getOperand,
                         @Cached IsKeysSubset compareKeys) {
-            HashingStorage otherStorage = getSetStorageNode.execute(frame, inliningTarget, other);
-            return compareKeys.execute(frame, inliningTarget, self.getDictStorage(), otherStorage);
+            PHashingCollection otherTarget = getOperand.execute(frame, inliningTarget, other);
+            return compareKeys.execute(frame, inliningTarget, self, otherTarget);
         }
     }
 
@@ -437,10 +428,10 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         @Specialization
         static boolean isSuperSetGeneric(VirtualFrame frame, PBaseSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetSetStorageNode getSetStorageNode,
+                        @Cached GetSetLookupOperandNode getOperand,
                         @Cached HashingStorageNodes.IsKeysSubset compareKeys) {
-            HashingStorage otherStorage = getSetStorageNode.execute(frame, inliningTarget, other);
-            return compareKeys.execute(frame, inliningTarget, otherStorage, self.getDictStorage());
+            PHashingCollection otherTarget = getOperand.execute(frame, inliningTarget, other);
+            return compareKeys.execute(frame, inliningTarget, otherTarget, self);
         }
 
     }
@@ -460,16 +451,15 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         static boolean isDisjointFastPath(VirtualFrame frame, PBaseSet self, PBaseSet other,
                         @Bind Node inliningTarget,
                         @Cached HashingStorageAreDisjoint disjointNode) {
-            return disjointNode.execute(frame, inliningTarget, self.getDictStorage(), other.getDictStorage());
+            return disjointNode.execute(frame, inliningTarget, self, other);
         }
 
         @Fallback
         static boolean isDisjointGeneric(VirtualFrame frame, Object self, Object other,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageGetItem getHashingStorageItem,
+                        @Cached GetItemNode getHashingStorageItem,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode) {
-            HashingStorage selfStorage = ((PBaseSet) self).getDictStorage();
             Object iterator = getIter.execute(frame, inliningTarget, other);
             while (true) {
                 Object nextValue;
@@ -478,7 +468,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                 } catch (IteratorExhausted e) {
                     return true;
                 }
-                if (getHashingStorageItem.hasKey(frame, inliningTarget, selfStorage, nextValue)) {
+                if (getHashingStorageItem.hasKey(frame, inliningTarget, self, nextValue)) {
                     return false;
                 }
             }

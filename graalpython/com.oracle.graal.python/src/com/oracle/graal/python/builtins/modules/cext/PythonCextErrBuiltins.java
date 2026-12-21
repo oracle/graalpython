@@ -79,7 +79,8 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes.ReadAndClearNativeException;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.exception.ExceptionNodes;
 import com.oracle.graal.python.builtins.objects.exception.GetEscapedExceptionNode;
@@ -91,7 +92,6 @@ import com.oracle.graal.python.builtins.objects.traceback.PTraceback;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TypeBuiltins.TypeNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsTypeNode;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyLongCheckNode;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
@@ -233,11 +233,11 @@ public final class PythonCextErrBuiltins {
         static Object newEx(TruffleString name, Object base, Object dict,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached GetItemStringKeyNode getItem,
                         @Cached TruffleString.LastIndexOfCodePointNode lastIndexOfCodepointNode,
                         @Cached TruffleString.CodePointLengthNode codePointLengthNode,
                         @Cached TruffleString.SubstringNode substringNode,
-                        @Cached PyDictSetItem setItemNode,
+                        @Cached SetItemNode setItemNode,
                         @Cached TypeNode typeNode,
                         @Cached InlinedBranchProfile notDotProfile,
                         @Cached InlinedBranchProfile notModuleProfile,
@@ -257,7 +257,7 @@ public final class PythonCextErrBuiltins {
                 notDotProfile.enter(inliningTarget);
                 throw raiseNode.raise(inliningTarget, SystemError, MUST_BE_MODULE_CLASS, "PyErr_NewException", "name");
             }
-            if (getItem.execute(null, inliningTarget, ((PDict) dict).getDictStorage(), T___MODULE__) == null) {
+            if (getItem.execute(null, inliningTarget, (PDict) dict, T___MODULE__) == null) {
                 notModuleProfile.enter(inliningTarget);
                 setItemNode.execute(null, inliningTarget, (PDict) dict, T___MODULE__, substringNode.execute(name, 0, dotIdx, TS_ENCODING, false));
             }

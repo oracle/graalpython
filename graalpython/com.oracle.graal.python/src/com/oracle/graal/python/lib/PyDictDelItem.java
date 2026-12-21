@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -41,7 +41,7 @@
 package com.oracle.graal.python.lib;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.truffle.api.dsl.Cached;
@@ -67,9 +67,9 @@ public abstract class PyDictDelItem extends Node {
 
     @Specialization
     static void delItem(VirtualFrame frame, Node inliningTarget, PDict dict, Object key,
-                    @Cached HashingStorageDelItem delItem,
+                    @Cached DelItemNode delItem,
                     @Cached PRaiseNode raiseNode) {
-        if (!delItem.execute(frame, inliningTarget, dict.getDictStorage(), key, dict)) {
+        if (!delItem.execute(frame, inliningTarget, dict, key)) {
             throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.KeyError, new Object[]{key});
         }
     }

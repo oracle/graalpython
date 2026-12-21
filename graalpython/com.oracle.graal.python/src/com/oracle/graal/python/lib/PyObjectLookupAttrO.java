@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2024, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -85,7 +85,7 @@ public abstract class PyObjectLookupAttrO extends Node {
         TpSlots slots = getSlotsNode.execute(inliningTarget, type);
         if (!codePointLengthNode.isAdoptable() && name instanceof TruffleString tsName) {
             // It pays to try this in the uncached case, avoiding a full call to tp_getattr(o)
-            Object result = readAttributeQuickly(type, slots, receiver, tsName, codePointLengthNode, codePointAtIndexNode);
+            Object result = readAttributeQuickly(frame, type, slots, receiver, tsName, codePointLengthNode, codePointAtIndexNode);
             if (result != null) {
                 return result;
             }

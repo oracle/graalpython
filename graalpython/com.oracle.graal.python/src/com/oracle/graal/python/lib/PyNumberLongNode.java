@@ -198,7 +198,7 @@ public abstract class PyNumberLongNode extends PNodeWithContext {
                         @Cached LongFromBufferNode fromBufferNode,
                         @Cached PRaiseNode raiseNode) {
             Object type = getClassNode.execute(inliningTarget, object);
-            Object truncMethod = lookup.execute(type, T___TRUNC__);
+            Object truncMethod = lookup.execute(frame, type, T___TRUNC__);
             if (truncMethod != PNone.NO_VALUE) {
                 truncMethod = bindDescriptorNode.execute(frame, inliningTarget, truncMethod, object, type);
                 warnNode.warnEx(frame, PythonBuiltinClassType.DeprecationWarning,

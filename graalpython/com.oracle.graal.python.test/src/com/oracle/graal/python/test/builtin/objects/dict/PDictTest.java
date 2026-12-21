@@ -52,7 +52,6 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
@@ -77,10 +76,6 @@ public class PDictTest {
 
     static TruffleString ts(String s) {
         return TruffleString.fromJavaStringUncached(s, TruffleString.Encoding.UTF_8);
-    }
-
-    static void delItem(PDict dict, Object key) {
-        HashingStorageDelItem.executeUncached(dict.getDictStorage(), key, dict);
     }
 
     static int length(PDict dict) {
@@ -160,7 +155,7 @@ public class PDictTest {
         assertTrue(dict.getDictStorage() instanceof EconomicMapStorage);
         assertEquals(3, length(dict));
 
-        delItem(dict, ts("key2"));
+        dict.delItem(ts("key2"));
         assertEquals(2, length(dict));
         assertTrue(dict.getDictStorage() instanceof EconomicMapStorage);
 

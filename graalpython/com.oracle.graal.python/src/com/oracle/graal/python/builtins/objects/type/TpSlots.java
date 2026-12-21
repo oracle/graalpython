@@ -166,6 +166,8 @@ import com.oracle.graal.python.builtins.objects.cext.capi.TpSlotWrapper.Ssizeobj
 import com.oracle.graal.python.builtins.objects.cext.capi.TpSlotWrapper.UnaryFuncWrapper;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.method.PBuiltinMethod;
@@ -208,8 +210,6 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.TpSl
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotUnaryFunc.TpSlotUnaryFuncBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotNewBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotVarargsBuiltin;
-import com.oracle.graal.python.lib.PyDictGetItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
@@ -1365,7 +1365,7 @@ public record TpSlots(TpSlot nb_bool, //
                     // Ignore inherited slots
                     continue;
                 }
-                Object existingValue = PyDictGetItem.executeUncached(dict, tpSlotDef.name);
+                Object existingValue = GetItemNode.executeUncached(dict, tpSlotDef.name);
                 if (existingValue != null) {
                     continue;
                 }
@@ -1383,7 +1383,7 @@ public record TpSlots(TpSlot nb_bool, //
                 } else {
                     throw new IllegalStateException("addOperators: unexpected object in slot " + value);
                 }
-                PyDictSetItem.executeUncached(dict, tpSlotDef.name, wrapperDescriptor);
+                SetItemNode.executeUncached(dict, tpSlotDef.name, wrapperDescriptor);
             }
         }
     }
@@ -1629,7 +1629,7 @@ public record TpSlots(TpSlot nb_bool, //
             // dynamic lookup.
             for (int i = 0; i < defs.length; i++) {
                 TruffleString name = defs[i].name();
-                Object descr = lookup.execute(klass, name);
+                Object descr = lookup.execute(null, klass, name);
                 genericCallables[i] = descr;
                 genericCallablesNames[i] = name;
                 if (descr == PNone.NO_VALUE) {
@@ -1778,7 +1778,7 @@ public record TpSlots(TpSlot nb_bool, //
         var readAttr = ReadAttributeFromObjectNode.getUncached();
         PythonBuiltinClass typeObj = core.lookupType(type);
         for (TruffleString name : SPECIAL2SLOT.keySet()) {
-            assert !PythonOptions.detailedAssertionsEnabled() || readAttr.execute(typeObj, name) == PNone.NO_VALUE : type.name() + ":" + name;
+            assert !PythonOptions.detailedAssertionsEnabled() || readAttr.execute(null, typeObj, name) == PNone.NO_VALUE : type.name() + ":" + name;
         }
         return true;
     }

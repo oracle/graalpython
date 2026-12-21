@@ -69,7 +69,6 @@ import static com.oracle.graal.python.runtime.NativeLZMASupport.LZMA_ID_ERROR;
 import static com.oracle.graal.python.runtime.NativeLZMASupport.LZMA_PRESET_ERROR;
 import static com.oracle.graal.python.runtime.NativeLZMASupport.MAX_OPTS_INDEX;
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeError;
-import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.io.ByteArrayInputStream;
@@ -96,19 +95,14 @@ import org.graalvm.shadowed.org.tukaani.xz.check.Check;
 import com.oracle.graal.python.builtins.modules.lzma.LZMAObject.LZMACompressor;
 import com.oracle.graal.python.builtins.modules.lzma.LZMAObject.LZMADecompressor;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEach;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageForEachCallback;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.lib.PyObjectSizeNode;
-import com.oracle.graal.python.lib.PyObjectStrAsTruffleStringNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -134,11 +128,12 @@ import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.NonIdempotent;
 import com.oracle.truffle.api.dsl.Specialization;
-import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.ExplodeLoop;
 import com.oracle.truffle.api.nodes.Node;
+import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
+import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
 public class LZMANodes {
@@ -163,21 +158,6 @@ public class LZMANodes {
     private static final int LZMA_DATA_ERROR = 9;
     private static final int LZMA_BUF_ERROR = 10;
     private static final int LZMA_PROG_ERROR = 11;
-
-    protected static class OptionsState {
-
-        private final String filterType;
-        private final Option[] optnames;
-        private final long[] options;
-        public final HashingStorage dictStorage;
-
-        public OptionsState(String filterType, Option[] optnames, long[] options, HashingStorage dictStorage) {
-            this.filterType = filterType;
-            this.optnames = optnames;
-            this.options = options;
-            this.dictStorage = dictStorage;
-        }
-    }
 
     @ImportStatic(LZMANodes.class)
     public abstract static class ToUINT32Option extends Node {
@@ -240,77 +220,23 @@ public class LZMANodes {
     @ImportStatic(PGuards.class)
     @GenerateInline(false)       // footprint reduction 48 -> 30
     public abstract static class GetOptionsDict extends Node {
-        public abstract HashingStorage execute(VirtualFrame frame, Object dict);
+        public abstract PDict execute(Object spec);
 
         @Specialization
-        static HashingStorage fast(VirtualFrame frame, PDict dict,
-                        @Bind Node inliningTarget,
-                        @Shared("getItem") @Cached HashingStorageGetItem getItem,
-                        @Shared @Cached PRaiseNode raiseNode) {
-            HashingStorage storage = dict.getDictStorage();
-            if (!getItem.hasKey(frame, inliningTarget, storage, T_ID)) {
-                throw raiseNode.raise(inliningTarget, ValueError, FILTER_SPECIFIER_MUST_HAVE);
-            }
-            return storage;
+        static PDict fast(PDict dict) {
+            return dict;
         }
 
         @Specialization(guards = "!isDict(object)")
-        static HashingStorage slow(VirtualFrame frame, Object object,
+        static PDict slow(Object object,
                         @Bind Node inliningTarget,
-                        @Shared("getItem") @Cached HashingStorageGetItem getItem,
                         @Cached GetDictIfExistsNode getDict,
-                        @Shared @Cached PRaiseNode raiseNode) {
+                        @Cached PRaiseNode raiseNode) {
             PDict dict = getDict.execute(object);
             if (dict == null) {
                 throw raiseNode.raise(inliningTarget, TypeError, FILTER_SPEC_MUST_BE_DICT);
             }
-            return fast(frame, dict, inliningTarget, getItem, raiseNode);
-        }
-    }
-
-    @GenerateInline
-    @GenerateCached(false)
-    protected abstract static class ForEachOption extends HashingStorageForEachCallback<OptionsState> {
-
-        private static int getOptionIndex(TruffleString key, OptionsState s, TruffleString.EqualNode equalNode) {
-            for (int i = 0; i < s.optnames.length; i++) {
-                if (equalNode.execute(key, s.optnames[i].OptName(), TS_ENCODING)) {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        @Override
-        public abstract OptionsState execute(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, OptionsState s);
-
-        @Specialization
-        static OptionsState doit(Frame frame, Node inliningTarget, HashingStorage storage, HashingStorageIterator it, OptionsState s,
-                        @Cached HashingStorageIteratorKey itKey,
-                        @Cached PyObjectStrAsTruffleStringNode strNode,
-                        @Cached CastToJavaLongLossyNode toLong,
-                        @Cached InlinedConditionProfile errProfile,
-                        @Cached HashingStorageGetItem getItem,
-                        @Cached PRaiseNode raise,
-                        @Cached TruffleString.EqualNode equalNode) {
-            Object key = itKey.execute(inliningTarget, storage, it);
-            TruffleString skey = strNode.execute(frame, inliningTarget, key);
-            int idx = getOptionIndex(skey, s, equalNode);
-            if (errProfile.profile(inliningTarget, idx == -1)) {
-                throw raise.raise(inliningTarget, ValueError, ErrorMessages.INVALID_FILTER_SPECIFIED_FOR_FILTER, s.filterType);
-            }
-            long l = toLong.execute(inliningTarget, getItem.execute(inliningTarget, s.dictStorage, skey));
-            if (errProfile.profile(inliningTarget, l < 0)) {
-                throw raise.raise(inliningTarget, OverflowError, ErrorMessages.CANT_CONVERT_NEG_INT_TO_UNSIGNED);
-            }
-            if (errProfile.profile(inliningTarget, l > MAX_UINT32 && idx > 0) /*
-                                                                               * filters are special
-                                                                               * case
-                                                                               */) {
-                throw raise.raise(inliningTarget, OverflowError, ErrorMessages.VALUE_TOO_LARGE_FOR_UINT32);
-            }
-            s.options[idx] = l;
-            return s;
+            return dict;
         }
     }
 
@@ -415,29 +341,34 @@ public class LZMANodes {
         @Specialization
         static long[] converter(VirtualFrame frame, Object spec,
                         @Bind Node inliningTarget,
-                        @Cached ForEachOption getOptions,
                         @Cached CastToJavaLongLossyNode toLong,
                         @Cached GetOptionsDict getOptionsDict,
-                        @Cached HashingStorageGetItem getItem,
-                        @Cached HashingStorageForEach forEachNode,
+                        @Cached GetItemStringKeyNode getId,
+                        @Cached GetItemStringKeyNode getOption,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached InlinedLoopConditionProfile optionLoop,
+                        @Cached InlinedBranchProfile missingId,
+                        @Cached InlinedBranchProfile invalidOption,
                         @Cached PRaiseNode raiseNode) {
-            HashingStorage dict = getOptionsDict.execute(frame, spec);
-            Object idObj = getItem.execute(inliningTarget, dict, T_ID);
+            PDict dict = getOptionsDict.execute(spec);
+            Object idObj = getId.execute(frame, inliningTarget, dict, T_ID);
+            if (idObj == null) {
+                missingId.enter(inliningTarget);
+                throw raiseNode.raise(inliningTarget, ValueError, FILTER_SPECIFIER_MUST_HAVE);
+            }
             long id = toLong.execute(inliningTarget, idObj);
-            long[] options;
-            OptionsState state;
-            switch (LZMAFilter.from(id)) {
+            Option[] optionNames;
+            String filterType;
+            LZMAFilter filter = LZMAFilter.from(id);
+            switch (filter) {
                 case LZMA_FILTER_LZMA1:
                 case LZMA_FILTER_LZMA2:
-                    options = new long[LZMAOption.values().length];
-                    Arrays.fill(options, -1);
-                    options[LZMAOption.preset.ordinal()] = PRESET_DEFAULT;
-                    state = new OptionsState("LZMA", LZMAOption.values(), options, dict);
+                    optionNames = LZMAOption.values();
+                    filterType = "LZMA";
                     break;
                 case LZMA_FILTER_DELTA:
-                    options = new long[DeltaOption.values().length];
-                    Arrays.fill(options, -1);
-                    state = new OptionsState("delta", DeltaOption.values(), options, dict);
+                    optionNames = DeltaOption.values();
+                    filterType = "delta";
                     break;
                 case LZMA_FILTER_X86:
                 case LZMA_FILTER_POWERPC:
@@ -445,15 +376,41 @@ public class LZMANodes {
                 case LZMA_FILTER_ARM:
                 case LZMA_FILTER_ARMTHUMB:
                 case LZMA_FILTER_SPARC:
-                    options = new long[BCJOption.values().length];
-                    Arrays.fill(options, -1);
-                    state = new OptionsState("BCJ", BCJOption.values(), options, dict);
+                    optionNames = BCJOption.values();
+                    filterType = "BCJ";
                     break;
                 default:
                     throw raiseNode.raise(inliningTarget, ValueError, INVALID_FILTER, id);
             }
+            long[] options = new long[optionNames.length];
+            Arrays.fill(options, -1);
             options[0] = id;
-            forEachNode.execute(frame, inliningTarget, dict, getOptions, state);
+            if (filter == LZMAFilter.LZMA_FILTER_LZMA1 || filter == LZMAFilter.LZMA_FILTER_LZMA2) {
+                options[LZMAOption.preset.ordinal()] = PRESET_DEFAULT;
+            }
+            // Look up declared option names as CPython's keyword parser does. The ID is already
+            // accounted for, so it cannot change after selecting the options layout.
+            int remaining = lenNode.execute(inliningTarget, dict.getDictStorage()) - 1;
+            for (int i = 1; optionLoop.profile(inliningTarget, i < optionNames.length && remaining > 0); i++) {
+                Object value = getOption.execute(frame, inliningTarget, dict, optionNames[i].OptName());
+                if (value != null) {
+                    long option = toLong.execute(inliningTarget, value);
+                    if (option < 0) {
+                        invalidOption.enter(inliningTarget);
+                        throw raiseNode.raise(inliningTarget, OverflowError, ErrorMessages.CANT_CONVERT_NEG_INT_TO_UNSIGNED);
+                    }
+                    if (option > MAX_UINT32) {
+                        invalidOption.enter(inliningTarget);
+                        throw raiseNode.raise(inliningTarget, OverflowError, ErrorMessages.VALUE_TOO_LARGE_FOR_UINT32);
+                    }
+                    options[i] = option;
+                    remaining--;
+                }
+            }
+            if (remaining != 0) {
+                invalidOption.enter(inliningTarget);
+                throw raiseNode.raise(inliningTarget, ValueError, ErrorMessages.INVALID_FILTER_SPECIFIED_FOR_FILTER, filterType);
+            }
             return options;
         }
     }

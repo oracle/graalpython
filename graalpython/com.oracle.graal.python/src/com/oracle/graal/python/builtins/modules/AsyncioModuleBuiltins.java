@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -56,7 +56,7 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
@@ -64,8 +64,6 @@ import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetNodes;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
-import com.oracle.graal.python.lib.PyDictGetItem;
-import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -211,8 +209,8 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
         public Object enterTask(VirtualFrame frame, PythonModule self, Object loop, Object task,
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
-                        @Cached PyDictSetItem set,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.SetItemNode set,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object item = get.execute(frame, inliningTarget, currentTasks, loop);
@@ -233,7 +231,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
                         @Cached PyDictDelItem del,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object item = get.execute(frame, inliningTarget, currentTasks, loop);
@@ -321,7 +319,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
-                        @Cached PyDictGetItem get,
+                        @Cached HashingCollectionNodes.GetItemNode get,
                         @Cached PRaiseNode raise) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             Object loop = argloop;
@@ -345,13 +343,13 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
                         @Cached PyObjectHashNode hashNode,
-                        @Cached HashingStorageNodes.HashingStorageGetItemWithHash getItem,
-                        @Cached HashingStorageNodes.HashingStorageSetItemWithHash setItem,
+                        @Cached HashingCollectionNodes.GetItemWithHashNode getItem,
+                        @Cached HashingCollectionNodes.SetItemWithHashNode setItem,
                         @Cached PyDictDelItem delItem) {
             PDict currentTasks = (PDict) getattr.execute(frame, self, CURRENT_TASKS_ATTR);
             long hash = hashNode.execute(frame, inliningTarget, loop);
 
-            Object prevTask = getItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash);
+            Object prevTask = getItem.execute(frame, inliningTarget, currentTasks, loop, hash);
             if (prevTask == null) {
                 prevTask = PNone.NONE;
             }
@@ -360,7 +358,7 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
                 // _PyDict_DelItem_KnownHash(currentTasks, loop, hash);
                 delItem.execute(frame, inliningTarget, currentTasks, loop);
             } else {
-                setItem.execute(frame, inliningTarget, currentTasks.getDictStorage(), loop, hash, task);
+                setItem.execute(frame, inliningTarget, currentTasks, loop, hash, task);
             }
 
             return prevTask;

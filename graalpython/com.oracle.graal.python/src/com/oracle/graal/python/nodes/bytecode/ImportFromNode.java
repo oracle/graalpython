@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2022, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -47,7 +47,7 @@ import static com.oracle.graal.python.nodes.StringLiterals.T_DOT;
 import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.nodes.ErrorMessages;
@@ -113,7 +113,7 @@ public abstract class ImportFromNode extends PNodeWithContext {
         }
         if (pkgnameObj != null) {
             TruffleString fullname = cat(pkgname, T_DOT, name);
-            Object imported = PyDictGetItem.executeUncached(getContext().getSysModules(), fullname);
+            Object imported = GetItemNode.executeUncached(getContext().getSysModules(), fullname);
             if (imported != null) {
                 return imported;
             }

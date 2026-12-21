@@ -116,7 +116,7 @@ public abstract class MergedObjectTypeModuleGetFixedAttributeNode extends PNodeW
                     @Cached ModuleBuiltins.LazyHandleGetattrExceptionNode handleException) {
         assert !PythonOptions.detailedAssertionsEnabled() || hasNoGetAttr(type);
         try {
-            Object descr = lookup.execute(type);
+            Object descr = lookup.execute(frame, type);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -136,13 +136,13 @@ public abstract class MergedObjectTypeModuleGetFixedAttributeNode extends PNodeW
                 // The main difference between all 3 nodes
                 if (cachedSlot != TypeBuiltins.SLOTS.tp_getattro()) {
                     // ObjectBuiltins.SLOTS.tp_getattro() || ModuleBuiltins.SLOTS.tp_getattro()
-                    Object value = readAttributeOfObjectNode.execute(object, key);
+                    Object value = readAttributeOfObjectNode.execute(frame, object, key);
                     if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                         return value;
                     }
                 } else {
                     // TypeBuiltins.SLOTS.tp_getattro()
-                    Object value = readAttributeOfClassNode.execute(object);
+                    Object value = readAttributeOfClassNode.execute(frame, object);
                     if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                         var valueGet = getValueSlotsNode.execute(inliningTarget, value).tp_descr_get();
                         if (valueGet == null) {
@@ -200,6 +200,6 @@ public abstract class MergedObjectTypeModuleGetFixedAttributeNode extends PNodeW
 
     static boolean hasNoGetAttr(Object type) {
         CompilerAsserts.neverPartOfCompilation("only used in asserts");
-        return LookupAttributeInMRONode.Dynamic.getUncached().execute(type, T___GETATTR__) == PNone.NO_VALUE;
+        return LookupAttributeInMRONode.Dynamic.getUncached().execute(null, type, T___GETATTR__) == PNone.NO_VALUE;
     }
 }

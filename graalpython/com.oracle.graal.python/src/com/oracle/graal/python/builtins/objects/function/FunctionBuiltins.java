@@ -101,6 +101,7 @@ import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
+import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -439,10 +440,10 @@ public final class FunctionBuiltins extends PythonBuiltins {
     @ImportStatic(PGuards.class)
     public abstract static class GetTypeParamsNode extends PythonBinaryBuiltinNode {
         @Specialization(guards = "isNoValue(value)")
-        static Object get(PFunction self, @SuppressWarnings("unused") PNone value,
+        static Object get(VirtualFrame frame, PFunction self, @SuppressWarnings("unused") PNone value,
                         @Bind PythonLanguage language,
                         @Cached ReadAttributeFromObjectNode readObject) {
-            Object typeParams = readObject.execute(self, T___TYPE_PARAMS__);
+            Object typeParams = readObject.execute(frame, self, T___TYPE_PARAMS__);
             if (typeParams == PNone.NO_VALUE) {
                 return PFactory.createEmptyTuple(language);
             }

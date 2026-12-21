@@ -89,8 +89,8 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePython
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -526,7 +526,7 @@ public abstract class ObjectNodes {
                         @Cached PyImportImport importNode,
                         @Cached PyObjectCallMethodObjArgs callMethod,
                         @Cached PRaiseNode raiseNode) {
-            Object slotnames = read.execute(type, T___SLOTNAMES__);
+            Object slotnames = read.execute(frame, type, T___SLOTNAMES__);
             boolean hadCachedSlotnames = false;
             if (slotnames != PNone.NO_VALUE) {
                 hadCachedSlotnames = true;
@@ -780,7 +780,7 @@ public abstract class ObjectNodes {
                 return getTpName.execute(inliningTarget, cls);
             }
             Object type = cls instanceof PythonBuiltinClassType builtin ? PythonContext.get(inliningTarget).lookupType(builtin) : cls;
-            Object moduleNameObject = readAttribute.execute(type, T___MODULE__);
+            Object moduleNameObject = readAttribute.execute(null, type, T___MODULE__);
             TruffleString qualName = getQualName.execute(inliningTarget, type);
             if (!stringCheck.execute(inliningTarget, moduleNameObject)) {
                 return qualName;
@@ -896,7 +896,7 @@ public abstract class ObjectNodes {
                         @Cached InlinedBranchProfile deleteNonExistingBranchProfile,
                         @Cached PRaiseNode raiseNode) {
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = getExisting.execute(type, key);
+            Object descr = getExisting.execute(frame, type, key);
             if (hasDescriptor.profile(inliningTarget, !PGuards.isNoValue(descr))) {
                 var slots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (slots.tp_descr_set() != null) {
@@ -907,7 +907,7 @@ public abstract class ObjectNodes {
 
             boolean writeValue = true;
             if (value == PNone.NO_VALUE) {
-                Object currentValue = attrRead.execute(object, key);
+                Object currentValue = attrRead.execute(frame, object, key);
                 if (currentValue == PNone.NO_VALUE) {
                     deleteNonExistingBranchProfile.enter(inliningTarget);
                     writeValue = false;
@@ -953,13 +953,13 @@ public abstract class ObjectNodes {
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CallSlotDescrSet callSetNode,
                         @Cached(inline = false) LookupAttributeInMRONode.Dynamic getExisting,
-                        @Cached HashingStorageDelItem delHashingStorageItem,
+                        @Cached DelItemNode delHashingStorageItem,
                         @Cached HashingStorageSetItem setHashingStorageItem,
                         @Cached InlinedConditionProfile isDeleteProfile,
                         @Cached InlinedBranchProfile changedStorageProfile,
                         @Cached(inline = false) RaiseAttributeErrorNode raiseAttributeErrorNode) {
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = getExisting.execute(type, key);
+            Object descr = getExisting.execute(frame, type, key);
             if (hasDescriptor.profile(inliningTarget, !PGuards.isNoValue(descr))) {
                 var slots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (slots.tp_descr_set() != null) {
@@ -969,7 +969,7 @@ public abstract class ObjectNodes {
             }
 
             if (isDeleteProfile.profile(inliningTarget, value == PNone.NO_VALUE)) {
-                boolean found = delHashingStorageItem.execute(frame, inliningTarget, dict.getDictStorage(), key, dict);
+                boolean found = delHashingStorageItem.execute(frame, inliningTarget, dict, key);
                 if (!found) {
                     raiseAttributeError(object, key, raiseAttributeErrorNode, type);
                 }

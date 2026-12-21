@@ -84,6 +84,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.ellipsis.PEllipsis;
 import com.oracle.graal.python.builtins.objects.floats.PFloat;
@@ -140,6 +141,7 @@ import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
+import com.oracle.truffle.api.profiles.BranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedIntValueProfile;
 import com.oracle.truffle.api.strings.TranscodingErrorHandler;
@@ -591,6 +593,7 @@ public class PPickler extends PythonBuiltinObject {
 
         @CompilationFinal private long seenTypes;
 
+        private final BranchProfile storageChangedProfile = BranchProfile.create();
         private final int depth;
         // Keep recursive profiles separate for each role in the pickle stream.
         @Child private SaveNode dictKeySaveNode;
@@ -1128,8 +1131,9 @@ public class PPickler extends PythonBuiltinObject {
         }
 
         // collections
-        private void saveHashingStorageBatched(VirtualFrame frame, PPickler pickler, HashingStorage storage,
+        private void saveHashingStorageBatched(VirtualFrame frame, PPickler pickler, PHashingCollection collection,
                         byte opcodeBatch, TruffleString name, boolean saveValues) {
+            HashingStorage storage = collection.getDictStorage();
             int initialSize = getHashingStorageLength(storage);
             HashingStorageIterator it = getHashingStorageIterator(storage);
             HashingStorageIteratorNext nextNode = ensureHashingStorageIteratorNext();
@@ -1145,28 +1149,27 @@ public class PPickler extends PythonBuiltinObject {
                 while (nextNode.executeCached(storage, it)) {
                     Object key = getKeyNode.executeCached(storage, it);
                     if (saveValues) {
+                        Object value = getValueNode.executeCached(storage, it);
                         saveDictKey(frame, pickler, key);
-                        saveDictValue(frame, pickler, getValueNode.executeCached(storage, it));
+                        saveDictValue(frame, pickler, value);
                     } else {
                         saveSetElement(frame, pickler, key);
+                    }
+                    HashingStorage current = collection.getDictStorage();
+                    if (current != storage) {
+                        storageChangedProfile.enter();
+                        it.checkStorageTransition(storage, current);
+                        storage = current;
                     }
                     if (++i == PickleUtils.BATCHSIZE) {
                         break;
                     }
                 }
                 pickler.write(this, opcodeBatch);
-                if (getHashingStorageLength(storage) != initialSize) {
+                if (getHashingStorageLength(collection.getDictStorage()) != initialSize) {
                     throw raise(PythonBuiltinClassType.RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, name);
                 }
             } while (i == PickleUtils.BATCHSIZE);
-        }
-
-        private void saveDictHashingStorageBatched(VirtualFrame frame, PPickler pickler, HashingStorage storage) {
-            saveHashingStorageBatched(frame, pickler, storage, PickleUtils.OPCODE_SETITEMS, T_DICTIONARY, true);
-        }
-
-        private void saveSetHashingStorageBatched(VirtualFrame frame, PPickler pickler, HashingStorage storage) {
-            saveHashingStorageBatched(frame, pickler, storage, PickleUtils.OPCODE_ADDITEMS, T_SET, false);
         }
 
         private void saveSetHashingStorage(VirtualFrame frame, PPickler pickler, HashingStorage storage) {
@@ -1806,12 +1809,13 @@ public class PPickler extends PythonBuiltinObject {
                 }
                 HashingStorageIteratorKey getKeyNode = ensureHashingStorageIteratorKey();
                 HashingStorageIteratorValue getValueNode = ensureHashingStorageIteratorValue();
+                Object value = getValueNode.executeCached(storage, it);
                 saveDictKey(frame, pickler, getKeyNode.executeCached(storage, it));
-                saveDictValue(frame, pickler, getValueNode.executeCached(storage, it));
+                saveDictValue(frame, pickler, value);
                 pickler.write(this, PickleUtils.OPCODE_SETITEM);
             } else {
                 // Write in batches of BATCHSIZE.
-                saveDictHashingStorageBatched(frame, pickler, storage);
+                saveHashingStorageBatched(frame, pickler, dict, PickleUtils.OPCODE_SETITEMS, T_DICTIONARY, true);
             }
         }
 
@@ -1873,7 +1877,7 @@ public class PPickler extends PythonBuiltinObject {
             }
 
             // Write in batches of BATCHSIZE.
-            saveSetHashingStorageBatched(frame, pickler, storage);
+            saveHashingStorageBatched(frame, pickler, obj, PickleUtils.OPCODE_ADDITEMS, T_SET, false);
         }
 
         private void saveFrozenset(VirtualFrame frame, PythonContext ctx, PPickler pickler, int proto, boolean fastMode, PFrozenSet obj) {

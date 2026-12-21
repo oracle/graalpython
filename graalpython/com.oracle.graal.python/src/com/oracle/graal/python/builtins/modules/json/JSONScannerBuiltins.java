@@ -28,7 +28,6 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.json.PJSONScanner.KeyMemo;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.floats.FloatUtils;
@@ -530,8 +529,8 @@ public final class JSONScannerBuiltins extends PythonBuiltins {
                                     } else {
                                         PDict parentDict = (PDict) parent;
                                         currentDictStorage = (EconomicMapStorage) parentDict.getDictStorage();
-                                        HashingStorage setItemReturnVal = hashingStorageSetItem.execute(inliningTarget, currentDictStorage, parentKey, dict);
-                                        assert currentDictStorage == setItemReturnVal;
+                                        currentDictStorage = (EconomicMapStorage) hashingStorageSetItem.execute(inliningTarget, currentDictStorage, parentKey, dict);
+                                        parentDict.setDictStorage(currentDictStorage);
                                     }
                                 } else {
                                     currentListStorage = (ObjectSequenceStorage) ((PList) stack.peek()).getSequenceStorage();
@@ -649,8 +648,12 @@ public final class JSONScannerBuiltins extends PythonBuiltins {
                         if (hasPairsHook) {
                             currentPairsStorage.appendItem(PFactory.createTuple(language, new Object[]{propertyKey, value}));
                         } else if (hasObjectHook) {
-                            HashingStorage newStorage = hashingStorageSetItem.execute(inliningTarget, currentDictStorage, propertyKey, value);
-                            assert newStorage == currentDictStorage;
+                            currentDictStorage = (EconomicMapStorage) hashingStorageSetItem.execute(inliningTarget, currentDictStorage, propertyKey, value);
+                            Object parent = stack.peek();
+                            if (parent instanceof TruffleString) {
+                                parent = stack.get(stack.size() - 2);
+                            }
+                            ((PDict) parent).setDictStorage(currentDictStorage);
                         } else {
                             currentDictEntries.add(propertyKey);
                             currentDictEntries.add(value);

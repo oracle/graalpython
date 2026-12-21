@@ -87,7 +87,10 @@ import com.oracle.graal.python.builtins.modules.PolyglotModuleBuiltinsClinicProv
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
+import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
 import com.oracle.graal.python.builtins.objects.function.PFunction;
 import com.oracle.graal.python.builtins.objects.function.Signature;
@@ -849,8 +852,8 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached TypeNodes.IsTypeNode isClassTypeNode,
                         @CachedLibrary(limit = "getCallSiteInlineCacheMaxDepth()") InteropLibrary interopLibrary,
-                        @Cached ObjectHashMap.PutNode putNode,
-                        @Cached ObjectHashMap.GetNode getNode,
+                        @Cached SetItemWithHashNode putNode,
+                        @Cached GetItemWithHashNode getNode,
                         @Cached PRaiseNode raiseNode) {
             foreignClass = checkAndCleanForeignClass(inliningTarget, foreignClass, interopLibrary, raiseNode);
 
@@ -858,7 +861,7 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
                 throw raiseNode.raise(inliningTarget, ValueError, S_ARG_MUST_BE_S_NOT_P, "second", "a python class", pythonClass);
             }
             // Contains foreignClasses as keys and PythonClass[] as values
-            ObjectHashMap interopTypeRegistry = getContext().interopTypeRegistry;
+            PDict interopTypeRegistry = getContext().interopTypeRegistry;
 
             try {
                 // possible Types: null, no registered class yet | PythonClass[], at least one
@@ -867,7 +870,7 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
 
                 if (possibleClasses == null) {
                     // nothing registered yet
-                    putNode.put(null, inliningTarget, interopTypeRegistry, foreignClass, interopLibrary.identityHashCode(foreignClass), new PythonClass[]{pythonClass});
+                    putNode.execute(null, inliningTarget, interopTypeRegistry, foreignClass, interopLibrary.identityHashCode(foreignClass), new PythonClass[]{pythonClass});
                 } else if (possibleClasses instanceof PythonManagedClass[] registeredClasses) {
                     // found one or more classes for the key, insert the new class in at first place
                     // The logic for the class lookup should be LIFO
@@ -881,7 +884,7 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
                     var newClasses = new PythonManagedClass[registeredClasses.length + 1];
                     newClasses[0] = pythonClass;
                     System.arraycopy(registeredClasses, 0, newClasses, 1, registeredClasses.length);
-                    putNode.put(null, inliningTarget, interopTypeRegistry, foreignClass, interopLibrary.identityHashCode(foreignClass), newClasses);
+                    putNode.execute(null, inliningTarget, interopTypeRegistry, foreignClass, interopLibrary.identityHashCode(foreignClass), newClasses);
                 } else {
                     // well, possibleClasses should be null | Array, looks like some edge case
                     // missed
@@ -942,7 +945,7 @@ public final class PolyglotModuleBuiltins extends PythonBuiltins {
     public static void clearInteropTypeRegistryCache(PythonContext pythonContext) {
         pythonContext.getLanguage().noInteropTypeRegisteredAssumption.invalidate();
         pythonContext.interopTypeRegistryCacheValidAssumption.invalidate();
-        pythonContext.interopGeneratedClassCache.clear();
+        pythonContext.interopGeneratedClassCache.setDictStorage(EmptyStorage.INSTANCE);
     }
 
     @Builtin(name = "__read__", minNumOfPositionalArgs = 2)

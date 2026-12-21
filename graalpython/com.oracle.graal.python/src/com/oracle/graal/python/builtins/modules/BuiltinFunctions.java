@@ -135,12 +135,13 @@ import com.oracle.graal.python.builtins.objects.code.CodeNodes;
 import com.oracle.graal.python.builtins.objects.code.PCode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -440,18 +441,27 @@ public final class BuiltinFunctions extends PythonBuiltins {
      */
     @GenerateInline(false) // footprint reduction 68 -> 50
     abstract static class AllOrAnyHashingStorageNode extends PNodeWithContext {
-        abstract boolean execute(Frame frame, HashingStorage storageObj, AnyOrAllNodeType nodeType);
+        abstract boolean execute(Frame frame, PHashingCollection collection, AnyOrAllNodeType nodeType);
 
         @Specialization
-        protected boolean doHashStorage(VirtualFrame frame, HashingStorage hashingStorage, AnyOrAllNodeType nodeType,
+        protected boolean doHashStorage(VirtualFrame frame, PHashingCollection collection, AnyOrAllNodeType nodeType,
                         @Bind Node inliningTarget,
                         @Cached PyObjectIsTrueNode isTrueNode,
                         @Cached InlinedLoopConditionProfile loopConditionProfile,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached PRaiseNode raiseNode,
+                        @Cached InlinedBranchProfile storageChangedProfile,
                         @Cached HashingStorageGetIterator getIter,
                         @Cached HashingStorageIteratorNext getIterNext,
                         @Cached HashingStorageIteratorKey getIterKey) {
+            HashingStorage hashingStorage = collection.getDictStorage();
+            int size = lenNode.execute(inliningTarget, hashingStorage);
+            int remaining = size;
             HashingStorageIterator it = getIter.execute(inliningTarget, hashingStorage);
             while (loopConditionProfile.profile(inliningTarget, getIterNext.execute(inliningTarget, hashingStorage, it))) {
+                if (remaining-- == 0 && collection instanceof PDict) {
+                    throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.DICTIONARY_KEYS_CHANGED_DURING_ITERATION);
+                }
                 Object key = getIterKey.execute(inliningTarget, hashingStorage, it);
                 if (nodeType == AnyOrAllNodeType.ALL) {
                     if (!isTrueNode.execute(frame, key)) {
@@ -459,6 +469,15 @@ public final class BuiltinFunctions extends PythonBuiltins {
                     }
                 } else if (nodeType == AnyOrAllNodeType.ANY && isTrueNode.execute(frame, key)) {
                     return true;
+                }
+                HashingStorage current = collection.getDictStorage();
+                if (lenNode.execute(inliningTarget, current) != size) {
+                    throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, collection instanceof PDict ? "dictionary" : "Set");
+                }
+                if (current != hashingStorage) {
+                    storageChangedProfile.enter(inliningTarget);
+                    it.checkStorageTransition(hashingStorage, current);
+                    hashingStorage = current;
                 }
             }
             return nodeType == AnyOrAllNodeType.ALL;
@@ -486,7 +505,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
         @Specialization(guards = "isBuiltinHashingCollection(object)")
         static boolean doHashColl(VirtualFrame frame, PHashingCollection object,
                         @Cached AllOrAnyHashingStorageNode allOrAnyNode) {
-            return allOrAnyNode.execute(frame, object.getDictStorage(), AnyOrAllNodeType.ALL);
+            return allOrAnyNode.execute(frame, object, AnyOrAllNodeType.ALL);
         }
 
         @Specialization
@@ -539,7 +558,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
         @Specialization(guards = "isBuiltinHashingCollection(object)")
         static boolean doHashColl(VirtualFrame frame, PHashingCollection object,
                         @Cached AllOrAnyHashingStorageNode allOrAnyNode) {
-            return allOrAnyNode.execute(frame, object.getDictStorage(), AnyOrAllNodeType.ANY);
+            return allOrAnyNode.execute(frame, object, AnyOrAllNodeType.ANY);
         }
 
         @Specialization
@@ -1588,7 +1607,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
                         @Shared("callWrite") @Cached CallBinaryMethodNode callWrite,
                         @Shared("callFlush") @Cached PyObjectCallMethodObjArgs callFlush,
                         @Shared("strNode") @Cached PyObjectStrAsObjectNode strNode) {
-            Object stdout = getStdout();
+            Object stdout = getStdout(frame);
             // Allowed when stdout is not connected
             if (stdout == NONE) {
                 return NONE;
@@ -1649,7 +1668,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
 
             Object file;
             if (fileIn instanceof PNone) {
-                file = getStdout();
+                file = getStdout(frame);
                 // Allowed when stdout is not connected
                 if (file == NONE) {
                     return NONE;
@@ -1666,13 +1685,13 @@ public final class BuiltinFunctions extends PythonBuiltins {
             return printAllGiven(frame, values, sep, end, file, flush, inliningTarget, getWriteMethod, callWrite, callFlush, strNode);
         }
 
-        private Object getStdout() {
+        private Object getStdout(VirtualFrame frame) {
             PythonModule sys = getContext().getSysModule();
             if (readStdout == null) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 readStdout = insert(ReadAttributeFromModuleNode.create());
             }
-            Object stdout = readStdout.execute(sys, T_STDOUT);
+            Object stdout = readStdout.execute(frame, sys, T_STDOUT);
             if (stdout == NO_VALUE) {
                 CompilerDirectives.transferToInterpreterAndInvalidate();
                 throw PRaiseNode.raiseStatic(this, RuntimeError, ErrorMessages.LOST_SYSSTDOUT);
@@ -1815,7 +1834,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
         @Specialization
         Object doIt(VirtualFrame frame, Object[] args, PKeyword[] kwargs,
                         @Bind Node inliningTarget,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached GetItemStringKeyNode getItem,
                         @Cached PRaiseNode raiseNode) {
             if (getDebuggerSessionCount() > 0) {
                 // we already have a Truffle debugger attached, it'll stop here
@@ -1827,8 +1846,8 @@ public final class BuiltinFunctions extends PythonBuiltins {
                     callNode = insert(CallNode.create());
                 }
                 PDict sysModules = getContext().getSysModules();
-                Object sysModule = getItem.execute(inliningTarget, sysModules.getDictStorage(), T_SYS);
-                Object breakpointhook = getBreakpointhookNode.execute(sysModule, T_BREAKPOINTHOOK);
+                Object sysModule = getItem.execute(frame, inliningTarget, sysModules, T_SYS);
+                Object breakpointhook = getBreakpointhookNode.execute(frame, sysModule, T_BREAKPOINTHOOK);
                 if (breakpointhook == PNone.NO_VALUE) {
                     throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.RuntimeError, ErrorMessages.LOST_SYSBREAKPOINTHOOK);
                 }

@@ -40,7 +40,11 @@
  */
 package com.oracle.graal.python.builtins.objects.common;
 
+import static com.oracle.truffle.api.CompilerDirectives.SLOWPATH_PROBABILITY;
+import static com.oracle.truffle.api.CompilerDirectives.injectBranchProbability;
+
 import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
+import com.oracle.graal.python.runtime.exception.StacktracelessCheckedException;
 import com.oracle.truffle.api.object.Shape;
 
 public abstract class PHashingCollection extends PythonBuiltinObject {
@@ -57,8 +61,23 @@ public abstract class PHashingCollection extends PythonBuiltinObject {
         return storage;
     }
 
+    final void checkStorage(HashingStorage expectedStorage) throws StorageChangedException {
+        if (injectBranchProbability(SLOWPATH_PROBABILITY, storage != expectedStorage)) {
+            throw StorageChangedException.INSTANCE;
+        }
+    }
+
     public final void setDictStorage(HashingStorage storage) {
         assert storage != null;
         this.storage = storage;
+    }
+
+    /** A Python callback replaced the storage of the collection being operated on. */
+    public static final class StorageChangedException extends StacktracelessCheckedException {
+        private static final long serialVersionUID = 1L;
+        private static final StorageChangedException INSTANCE = new StorageChangedException();
+
+        private StorageChangedException() {
+        }
     }
 }

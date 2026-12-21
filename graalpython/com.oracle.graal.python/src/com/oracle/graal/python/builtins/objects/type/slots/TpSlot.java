@@ -372,7 +372,7 @@ public abstract class TpSlot {
 
         @Override
         public TpSlotPython forNewType(Object klass) {
-            Object newCallable = normalizeLookupResult(Dynamic.getUncached().execute(klass, name));
+            Object newCallable = normalizeLookupResult(Dynamic.getUncached().execute(null, klass, name));
             return newCallable == safeGet(callable) ? this : new TpSlotPythonSingle(newCallable, type, name);
         }
 

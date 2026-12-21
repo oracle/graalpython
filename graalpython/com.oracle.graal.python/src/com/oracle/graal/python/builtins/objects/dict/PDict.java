@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2025, Oracle and/or its affiliates.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates.
  * Copyright (c) 2013, Regents of the University of California
  *
  * All rights reserved.
@@ -33,12 +33,12 @@ import static com.oracle.graal.python.util.PythonUtils.builtinClassToType;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.KeywordsStorage;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -79,15 +79,15 @@ public class PDict extends PHashingCollection {
     }
 
     public Object getItem(Object key) {
-        return HashingStorageGetItem.executeUncached(storage, key);
+        return GetItemNode.executeUncached(this, key);
     }
 
     public void setItem(Object key, Object value) {
-        storage = HashingStorageSetItem.executeUncached(storage, key, value);
+        SetItemNode.executeUncached(this, key, value);
     }
 
     public void delItem(Object key) {
-        HashingStorageDelItem.executeUncached(storage, key, this);
+        DelItemNode.executeUncached(this, key);
     }
 
     public static HashingStorage createNewStorage(int expectedSize) {
@@ -100,8 +100,8 @@ public class PDict extends PHashingCollection {
         return newDictStorage;
     }
 
-    public void update(PDict other) {
-        setDictStorage(HashingStorageAddAllToOther.executeUncached(other.getDictStorage(), storage));
+    public void updateFromFixedStorage(PDict other) {
+        HashingStorageAddAllToCollection.executeUncachedWithFixedStorage(other.getDictStorage(), this);
     }
 
     @Override
@@ -134,11 +134,11 @@ public class PDict extends PHashingCollection {
     static boolean isHashEntryReadable(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Shared("getItem") @Cached HashingStorageGetItem getItem,
+                    @Shared("getItem") @Cached GetItemNode getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) {
         boolean mustRelease = gil.acquire();
         try {
-            return getItem.hasKey(null, inliningTarget, self.getDictStorage(), convertNode.executeConvert(key));
+            return getItem.hasKey(null, inliningTarget, self, convertNode.executeConvert(key));
         } finally {
             gil.release(mustRelease);
         }
@@ -148,12 +148,12 @@ public class PDict extends PHashingCollection {
     static Object readHashValue(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Exclusive @Cached HashingStorageGetItem getItem,
+                    @Exclusive @Cached GetItemNode getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) throws UnknownKeyException {
         Object value = null;
         boolean mustRelease = gil.acquire();
         try {
-            value = getItem.execute(null, inliningTarget, self.getDictStorage(), convertNode.executeConvert(key));
+            value = getItem.execute(null, inliningTarget, self, convertNode.executeConvert(key));
         } finally {
             gil.release(mustRelease);
         }
@@ -169,12 +169,12 @@ public class PDict extends PHashingCollection {
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
                     @Cached PyObjectHashNode hashNode,
-                    @Exclusive @Cached HashingStorageGetItem getItem,
+                    @Exclusive @Cached GetItemNode getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) {
         boolean mustRelease = gil.acquire();
         try {
             Object pKey = convertNode.executeConvert(key);
-            if (getItem.hasKey(null, inliningTarget, self.getDictStorage(), pKey)) {
+            if (getItem.hasKey(null, inliningTarget, self, pKey)) {
                 return false;
             } else {
                 // we can only insert hashable types
@@ -195,14 +195,13 @@ public class PDict extends PHashingCollection {
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
                     @Cached IsBuiltinObjectProfile errorProfile,
-                    @Cached HashingStorageSetItem setItem,
+                    @Cached SetItemNode setItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeKey,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeValue) throws UnsupportedTypeException {
         boolean mustRelease = gil.acquire();
         Object pKey = convertNodeKey.executeConvert(key);
         try {
-            HashingStorage newStorage = setItem.execute(null, inliningTarget, self.getDictStorage(), pKey, convertNodeValue.executeConvert(value));
-            self.setDictStorage(newStorage);
+            setItem.execute(null, inliningTarget, self, pKey, convertNodeValue.executeConvert(value));
         } catch (PException e) {
             e.expect(inliningTarget, PythonBuiltinClassType.TypeError, errorProfile);
             throw UnsupportedTypeException.create(new Object[]{pKey}, "keys for Python arrays must be hashable");
@@ -215,12 +214,12 @@ public class PDict extends PHashingCollection {
     static void removeHashEntry(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Cached HashingStorageDelItem delItem,
+                    @Cached DelItemNode delItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) throws UnknownKeyException {
         boolean mustRelease = gil.acquire();
         try {
             Object pKey = convertNode.executeConvert(key);
-            boolean found = delItem.execute(null, inliningTarget, self.getDictStorage(), pKey, self);
+            boolean found = delItem.execute(null, inliningTarget, self, pKey);
             if (!found) {
                 throw UnknownKeyException.create(key);
             }

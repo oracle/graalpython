@@ -109,13 +109,12 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTiming
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.contextvars.PContextVarsContext;
 import com.oracle.graal.python.builtins.objects.decimal.DecimalModuleState;
@@ -880,12 +879,12 @@ public final class PythonContext extends Python3Core {
 
     // Used to store classes registered for interop behavior by the user
     // Keys: MetaObject/Class | Value: PythonClass[]
-    public final ObjectHashMap interopTypeRegistry = new ObjectHashMap();
+    public final PDict interopTypeRegistry;
 
     // Used to store classes generated for interop behavior by the user
     // Keys: MetaObject/Class | Value: PythonClass
     // Gets cleared every time a user registers a new class
-    public final ObjectHashMap interopGeneratedClassCache = new ObjectHashMap();
+    public final PDict interopGeneratedClassCache;
 
     // Invalidated every time a user registers a class
     public final CyclicAssumption interopTypeRegistryCacheValidAssumption = new CyclicAssumption("InteropTypeRegistryCacheValid");
@@ -981,6 +980,8 @@ public final class PythonContext extends Python3Core {
 
     public PythonContext(PythonLanguage language, TruffleLanguage.Env env) {
         super(language, env);
+        this.interopTypeRegistry = PFactory.createDict(language);
+        this.interopGeneratedClassCache = PFactory.createDict(language);
         this.env = env;
         this.handler = new AsyncHandler(this);
         this.sharedFinalizer = new AsyncHandler.SharedFinalizer(this);
@@ -1972,10 +1973,9 @@ public final class PythonContext extends Python3Core {
     private void shutdownThreads() {
         LOGGER.fine("shutting down threads");
         PDict importedModules = getSysModules();
-        HashingStorage dictStorage = importedModules.getDictStorage();
-        Object value = HashingStorageGetItem.executeUncached(dictStorage, T_THREADING);
+        Object value = GetItemNode.executeUncached(importedModules, T_THREADING);
         if (value != null) {
-            Object attrShutdown = ReadAttributeFromObjectNode.getUncached().execute(value, SpecialMethodNames.T_SHUTDOWN);
+            Object attrShutdown = ReadAttributeFromObjectNode.getUncached().execute(null, value, SpecialMethodNames.T_SHUTDOWN);
             if (attrShutdown == PNone.NO_VALUE) {
                 LOGGER.fine("threading module has no member " + SpecialMethodNames.T_SHUTDOWN);
                 return;

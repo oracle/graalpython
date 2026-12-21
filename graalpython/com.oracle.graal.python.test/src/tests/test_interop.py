@@ -1324,6 +1324,19 @@ class InteropTests(unittest.TestCase):
                 pickle.dumps(iterator)
             self.assertEqual(list(iterator), expected[1:])
 
+    def test_set_difference_update_with_foreign_map_keys(self):
+        from java.util import HashMap
+
+        mapping = HashMap()
+        mapping[[]] = 123
+        values = {1, 2}
+        values.difference_update(mapping.keys())
+        self.assertEqual(values, {1, 2})
+
+        mapping[1] = None
+        values.difference_update(mapping.keys())
+        self.assertEqual(values, {2})
+
     def test_java_map_as_keywords(self):
         from java.util import HashMap, LinkedHashMap
 

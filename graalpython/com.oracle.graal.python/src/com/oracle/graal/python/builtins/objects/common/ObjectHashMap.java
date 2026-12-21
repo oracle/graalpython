@@ -46,7 +46,7 @@ import static com.oracle.truffle.api.CompilerDirectives.SLOWPATH_PROBABILITY;
 import java.util.Arrays;
 
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.PutNodeGen;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMapFactory.RemoveNodeGen;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection.StorageChangedException;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.lib.PyObjectRichCompareBool;
 import com.oracle.graal.python.runtime.sequence.storage.ObjectSequenceStorage;
@@ -107,19 +107,12 @@ import com.oracle.truffle.api.strings.TruffleString;
  * implications of this is that for close to full maps, lookups of items that are not present in the
  * map are faster, because we can terminate the collisions chain chasing earlier.
  * <p>
- * Notable use case that does not (yet) work well with this approach: repeated insertion and removal
- * of the same key. This keeps on adding dummy entries when removing the entry and creating long
- * collisions chains that the insertion needs to follow to find a free slot. This all repeats until
- * the insertion concludes that the map is too full and rehashes it, in this case actually not
- * growing it, but just removing the dummy entries. The same seems to happen on CPython also, but
- * can be improved.
+ * Like CPython, every new entry consumes insertion budget, even if it reuses a dummy bucket.
+ * Popping an entry makes its dense slot available again but does not restore that budget.
+ * Rebuilding when the budget runs out clears dummy buckets left by repeated insertions and removals.
  * <p>
  * Areas for future improvements:
  * <ul>
- * <li>Use another bit from the index in the sparse indices array to remember index of removed
- * items, i.e., dummy items would carry the old index and collision mask. Such dummy items can be
- * reused when inserting new items. This will help with the insert/remove of the same key
- * scenario.</li>
  * <li>New strategy for long keys where the hashes array is used to store the keys, and the
  * keysAndValues array will store just values. Can be implemented by extending this class and
  * overriding few methods.</li>
@@ -160,6 +153,8 @@ public class ObjectHashMap extends HashingStorage {
      */
     private static final int EMPTY_INDEX = 0;
     private static final int DUMMY_INDEX = 1;
+    // Free-threaded CPython leaves dummies in place for lock-free lookups.
+    private static final boolean FREE_THREADING = false;
     private static final int INDEX_OFFSET = 2;
     private static final int MAX_BYTE_INDEX = (BYTE_COLLISION_MASK - 1) - INDEX_OFFSET;
     private static final int MAX_SHORT_INDEX = (SHORT_COLLISION_MASK - 1) - INDEX_OFFSET;
@@ -185,30 +180,32 @@ public class ObjectHashMap extends HashingStorage {
     private static final int PERTURB_SHIFTS_COUT = 13;
 
     // Packed metadata: hashes first, then sparse indices.
-    private byte[] metadata;
+    private final byte[] metadata;
 
     // Compact array with the actual dict items:
-    Object[] keysAndValues;
+    final Object[] keysAndValues;
 
     // How many real items are in the dict
     int size;
-    // How many of the slots in the hashes/keysAndValues arrays are occupied either with real item
-    // or dummy item. Note: we compact those arrays on deletion if there are too many dummy entries,
-    // and trim trailing slots when popping. The indices array retains its dummy buckets to
-    // preserve collision chains. Rehashing on insertion removes them and rebuilds the chains.
-    int usedHashes;
-    // How many buckets in the indices array are used, including dummy buckets whose entry
-    // slots were removed by compaction or popping.
-    int usedIndices;
+    // Exclusive upper bound for scans and the next insertion slot. Popping trims the dense tail
+    // without reclaiming its sparse buckets.
+    int entryEnd;
+    // Number of entries inserted into this generation, including insertions that reused dummies.
+    // This bounds the number of used sparse buckets and is never decremented by removal.
+    private int insertions;
 
     public ObjectHashMap(int capacity) {
+        this(capacity, false);
+    }
+
+    protected ObjectHashMap(int capacity, boolean forRebuild) {
         int allocateSize;
         int entryCapacity;
         if (capacity <= 0) {
             allocateSize = INITIAL_INDICES_SIZE;
             entryCapacity = getUsableSize(allocateSize);
         } else {
-            if (capacity > getUsableSize(MAX_PREALLOCATED_INDICES_SIZE)) {
+            if (!forRebuild && capacity > getUsableSize(MAX_PREALLOCATED_INDICES_SIZE)) {
                 // This oddity is here because in some cases we are asked to allocate very large
                 // dict in a situation where CPython (probably) does not preallocate at all and
                 // fails later during the actual insertion on something unrelated before it can
@@ -222,13 +219,15 @@ public class ObjectHashMap extends HashingStorage {
                 entryCapacity = getRequestedEntryCapacity(capacity, allocateSize);
             }
         }
-        allocateData(allocateSize, entryCapacity);
+        ensureArraySizesFit(allocateSize, entryCapacity);
+        metadata = createMetadata(allocateSize, entryCapacity);
+        keysAndValues = new Object[entryCapacity * 2];
     }
 
     public ObjectHashMap() {
         // Note: there is no point in null values/keys, we should use empty storage for such cases,
         // this map will almost certainly have some actual elements
-        allocateData(INITIAL_INDICES_SIZE);
+        this(0);
     }
 
     /**
@@ -260,8 +259,6 @@ public class ObjectHashMap extends HashingStorage {
                     entries[size * 2 + 1] = value;
                     setHash(metadata, size, hash);
                     size++;
-                    usedHashes++;
-                    usedIndices++;
                     break;
                 }
                 int existingIndex = unwrapIndex(index);
@@ -274,34 +271,26 @@ public class ObjectHashMap extends HashingStorage {
                 bucket = nextIndex(bucketsCount, bucket, perturb);
             }
         }
+        entryEnd = size;
+        insertions = size;
         Arrays.fill(entries, size * 2, entryCount * 2, null);
     }
 
     protected ObjectHashMap(ObjectHashMap original) {
         size = original.size;
-        usedHashes = original.usedHashes;
-        usedIndices = original.usedIndices;
+        entryEnd = original.entryEnd;
+        insertions = original.insertions;
         metadata = PythonUtils.arrayCopyOf(original.metadata, original.metadata.length);
         keysAndValues = PythonUtils.arrayCopyOf(original.keysAndValues, original.keysAndValues.length);
     }
 
-    private void allocateData(int bucketsCount) {
-        allocateData(bucketsCount, getUsableSize(bucketsCount));
+    /** Return the new generation; callers must retain the result. */
+    public ObjectHashMap clear() {
+        return newEmptyGeneration(0);
     }
 
-    private void allocateData(int bucketsCount, int entryCapacity) {
-        assert isPow2(bucketsCount);
-        assert entryCapacity > 0 && entryCapacity <= getUsableSize(bucketsCount);
-        ensureArraySizesFit(bucketsCount, entryCapacity);
-        metadata = createMetadata(bucketsCount, entryCapacity);
-        keysAndValues = new Object[entryCapacity * 2];
-    }
-
-    public void clear() {
-        size = 0;
-        usedHashes = 0;
-        usedIndices = 0;
-        allocateData(INITIAL_INDICES_SIZE);
+    protected ObjectHashMap newEmptyGeneration(int capacity) {
+        return new ObjectHashMap(capacity, true);
     }
 
     public MapCursor getEntries() {
@@ -331,7 +320,7 @@ public class ObjectHashMap extends HashingStorage {
         private int index = -1;
 
         private void moveToNextValue() {
-            while (index < usedHashes && ObjectHashMap.this.getValue(index) == null) {
+            while (index < entryEnd && ObjectHashMap.this.getValue(index) == null) {
                 index++;
             }
         }
@@ -339,7 +328,7 @@ public class ObjectHashMap extends HashingStorage {
         public boolean advance() {
             index++;
             moveToNextValue();
-            return index < usedHashes;
+            return index < entryEnd;
         }
 
         public DictKey getKey() {
@@ -348,6 +337,10 @@ public class ObjectHashMap extends HashingStorage {
 
         public Object getValue() {
             return ObjectHashMap.this.getValue(index);
+        }
+
+        public void setValue(Object value) {
+            ObjectHashMap.this.setValue(index, value);
         }
     }
 
@@ -469,9 +462,22 @@ public class ObjectHashMap extends HashingStorage {
     }
 
     private boolean needsResize(int entryCapacity, int bucketsCount) {
-        // Keep one slot empty at all times. For the smallest table, that means resizing once 2 of
-        // the 4 buckets are already in use instead of allowing the table to become completely full.
-        return usedHashes >= entryCapacity || usedIndices >= getUsableSize(bucketsCount);
+        // Like CPython, keep charging insertions against the budget after a pop trims the dense
+        // tail. Our higher load limit can leave budget where CPython would already rebuild.
+        // After a pop, compact if multiple removals outnumber live entries. Include popped entries
+        // even though they no longer leave dense holes: they can still leave long sparse dummy
+        // chains. The rebuild's scan amortizes over those removals.
+        return entryEnd >= entryCapacity || insertions >= getUsableSize(bucketsCount) ||
+                        (entryEnd < insertions && insertions - size > Math.max(1, size));
+    }
+
+    public final ObjectHashMap compactAfterBulkRemoval() {
+        // Charge rebuilding to the deletions since the previous rebuild. Use the insertion count
+        // so the threshold also bounds the number of dense slots an iterator may have to scan.
+        if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, insertions - size > (insertions >> 2))) {
+            return rehash(size + 1, null, -1, null);
+        }
+        return this;
     }
 
     public int size() {
@@ -484,14 +490,6 @@ public class ObjectHashMap extends HashingStorage {
     @ImportStatic(ObjectHashMap.class)
     public abstract static class PopNode extends Node {
         public abstract Object[] execute(Node inliningTarget, ObjectHashMap map);
-
-        @TruffleBoundary
-        public static Object[] doPopWithRestartForTests(ObjectHashMap map) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            return doPopWithRestart(null, map, entryCapacity, getIndexByteSize(entryCapacity), InlinedConditionProfile.getUncached(),
-                            InlinedCountingConditionProfile.getUncached(), InlinedCountingConditionProfile.getUncached(), InlinedBranchProfile.getUncached());
-        }
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
         static Object[] doPopWithRestart(Node inliningTarget, ObjectHashMap map,
@@ -527,12 +525,8 @@ public class ObjectHashMap extends HashingStorage {
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
             int indicesOffset = getIndicesOffset(entryCapacity);
             int physicalCollisionMask = getPhysicalCollisionMaskForIndexByteSize(indexByteSize);
-            while (map.usedHashes > 0) {
-                if (metadata != map.metadata) {
-                    // restart, can happen after Truffle safepoint on backedge
-                    throw RestartLookupException.INSTANCE;
-                }
-                int i = map.usedHashes - 1;
+            while (map.entryEnd > 0) {
+                int i = map.entryEnd - 1;
                 Object value = getValue(i, localKeysAndValues);
                 if (hasValueProfile.profile(inliningTarget, value != null)) {
                     // We can remove the item from the compact arrays
@@ -549,12 +543,12 @@ public class ObjectHashMap extends HashingStorage {
                     // Only remove the slot now, removeBucketWithIndex can restart the search
                     map.setValue(i, null);
                     map.setKey(i, null);
-                    map.usedHashes = i;
+                    map.entryEnd = i;
                     map.size--;
                     return result;
                 }
                 // The sparse bucket is already a dummy. Trim this hole so the next pop skips it.
-                map.usedHashes = i;
+                map.entryEnd = i;
             }
             assert map.size == 0;
             return null;
@@ -568,7 +562,7 @@ public class ObjectHashMap extends HashingStorage {
             int compactIndex = initialCompactIndex;
             for (int i = 0; i < searchLimit; i++) {
                 // A safepoint can change the tail or replace this entry without reallocating.
-                if (metadata != map.metadata || map.usedHashes != indexToFind + 1 ||
+                if (map.entryEnd != indexToFind + 1 ||
                                 map.getKey(indexToFind) != entry[0] || map.getValue(indexToFind) != entry[1] || map.getHash(indexToFind) != hash) {
                     throw RestartLookupException.INSTANCE;
                 }
@@ -589,19 +583,19 @@ public class ObjectHashMap extends HashingStorage {
     @GenerateCached(false)
     @ImportStatic(ObjectHashMap.class)
     public abstract static class GetNode extends Node {
-        public abstract Object execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash);
-
-        @TruffleBoundary
-        public static Object doGetWithRestartForTests(ObjectHashMap map, Object key, long keyHash, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            return doGetWithRestart(null, null, map, key, keyHash, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, uncachedCounting, eqNode);
+        public final Object executeAssumingStableStorage(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash) {
+            try {
+                return executeChecked(frame, inliningTarget, map, key, keyHash, null);
+            } catch (StorageChangedException e) {
+                // Raw callers probe a private keyword accumulator or the private copy used by dict-items XOR.
+                throw CompilerDirectives.shouldNotReachHere(e);
+            }
         }
 
+        abstract Object executeChecked(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner) throws StorageChangedException;
+
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
-        static Object doGetWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash,
+        static Object doGetWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner,
                         @Bind("map.getEntryCapacity()") int entryCapacity,
                         @Cached(value = "getIndexByteSize(entryCapacity)", allowUncached = true) int indexByteSize,
                         @Cached InlinedBranchProfile lookupRestart,
@@ -610,28 +604,26 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile foundEqKey,
                         @Cached InlinedCountingConditionProfile collisionFoundNoValue,
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
-                        @Cached PyObjectRichCompareBool eqNode) {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
-                    return doGet(frame, map, key, keyHash, indexByteSize, entryCapacity, inliningTarget, foundNullKey, foundSameHashKey,
+                    return doGet(frame, map, key, keyHash, owner, indexByteSize, entryCapacity, inliningTarget, foundNullKey, foundSameHashKey,
                                     foundEqKey, collisionFoundNoValue, collisionFoundEqKey, eqNode);
                 } catch (RestartLookupException ignore) {
                     lookupRestart.enter(inliningTarget);
                     TruffleSafepoint.poll(inliningTarget);
-                    entryCapacity = map.getEntryCapacity();
-                    indexByteSize = getIndexByteSizeAfterRestart(entryCapacity);
                 }
             }
         }
 
-        static Object doGet(Frame frame, ObjectHashMap map, Object key, long keyHash, int indexByteSize, int entryCapacity,
+        static Object doGet(Frame frame, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner, int indexByteSize, int entryCapacity,
                         Node inliningTarget,
                         InlinedCountingConditionProfile foundNullKey,
                         InlinedCountingConditionProfile foundSameHashKey,
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
@@ -644,7 +636,7 @@ public class ObjectHashMap extends HashingStorage {
             }
             if (foundSameHashKey.profile(inliningTarget, index != DUMMY_INDEX)) {
                 int unwrappedIndex = unwrapIndex(index);
-                if (foundEqKey.profile(inliningTarget, map.keysEqual(metadata, frame, inliningTarget, unwrappedIndex, key, keyHash, eqNode))) {
+                if (foundEqKey.profile(inliningTarget, eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
                     return map.getValue(unwrappedIndex);
                 } else if (!isCollision(getIndex(metadata, indicesOffset, indexByteSize, compactIndex))) {
                     // ^ note: we need to re-read the bucket,
@@ -653,15 +645,16 @@ public class ObjectHashMap extends HashingStorage {
                 }
             }
 
-            return getCollision(frame, map, key, keyHash, inliningTarget, collisionFoundNoValue, collisionFoundEqKey, eqNode, metadata, indicesOffset, indexByteSize, indicesLen,
+            return getCollision(frame, map, key, keyHash, owner, inliningTarget, collisionFoundNoValue, collisionFoundEqKey, eqNode, metadata, indicesOffset, indexByteSize, indicesLen,
                             compactIndex);
         }
 
         @InliningCutoff
-        private static Object getCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, Node inliningTarget,
+        private static Object getCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner, Node inliningTarget,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int indicesLen, int compactIndex) throws RestartLookupException {
+                        KeysEqualNode eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int indicesLen, int compactIndex) throws RestartLookupException,
+                        StorageChangedException {
             int index;
             // collision: intentionally counted loop
             long perturb = keyHash;
@@ -669,10 +662,7 @@ public class ObjectHashMap extends HashingStorage {
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
-                    if (metadata != map.metadata) {
-                        // guards against things happening in the safepoint on the backedge
-                        throw RestartLookupException.INSTANCE;
-                    }
+                    checkStorage(owner, map);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
@@ -681,7 +671,8 @@ public class ObjectHashMap extends HashingStorage {
                     }
                     if (index != DUMMY_INDEX) {
                         int unwrappedIndex = unwrapIndex(index);
-                        if (collisionFoundEqKey.profile(inliningTarget, map.keysEqual(metadata, frame, inliningTarget, unwrappedIndex, key, keyHash, eqNode))) {
+                        if (collisionFoundEqKey.profile(inliningTarget, eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize,
+                                        compactIndex))) {
                             return map.getValue(unwrappedIndex);
                         } else if (!isCollision(getIndex(metadata, indicesOffset, indexByteSize, compactIndex))) {
                             // ^ note: we need to re-read the bucket,
@@ -694,9 +685,8 @@ public class ObjectHashMap extends HashingStorage {
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
             }
-            // all values are dummies? Not possible, since we should have compacted the
-            // hashes/keysAndValues arrays in "remove". We always keep some head-room, so there must
-            // be at least few empty slots, and we must have hit one.
+            // The sparse index always retains an empty bucket, even if every live entry was
+            // deleted. The bounded probe must encounter it.
             throw CompilerDirectives.shouldNotReachHere();
         }
     }
@@ -706,35 +696,45 @@ public class ObjectHashMap extends HashingStorage {
     @GenerateCached(false)
     @ImportStatic(ObjectHashMap.class)
     public abstract static class PutNode extends Node {
-        public static PutNode getUncached() {
-            return PutNodeGen.getUncached();
+        public final ObjectHashMap putAssumingStableStorage(Frame frame, Node inliningTarget, ObjectHashMap map, DictKey key, Object value) {
+            return executeAssumingStableStorage(frame, inliningTarget, map, key.getValue(), key.getPythonHash(), value);
         }
 
-        public final void put(Frame frame, Node inliningTarget, ObjectHashMap map, DictKey key, Object value) {
-            execute(frame, inliningTarget, map, key.getValue(), key.getPythonHash(), value);
+        public final ObjectHashMap putAssumingStableStorage(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value) {
+            return executeAssumingStableStorage(frame, inliningTarget, map, key, keyHash, value);
         }
 
-        public final void put(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value) {
-            execute(frame, inliningTarget, map, key, keyHash, value);
+        public static ObjectHashMap putUncachedAssumingStableStorage(ObjectHashMap map, Object key, long keyHash, Object value) {
+            return PutNodeGen.getUncached().executeAssumingStableStorage(null, null, map, key, keyHash, value);
         }
 
-        public static void putUncached(ObjectHashMap map, Object key, long keyHash, Object value) {
-            ObjectHashMapFactory.PutNodeGen.getUncached().execute(null, null, map, key, keyHash, value);
+        public final ObjectHashMap executeAssumingStableStorage(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value) {
+            try {
+                return executeChecked(frame, inliningTarget, map, key, keyHash, value, null, map);
+            } catch (StorageChangedException e) {
+                // Raw callers build literals, copies, and other private results. Published maps use an owner.
+                throw CompilerDirectives.shouldNotReachHere(e);
+            }
         }
 
-        abstract void execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value);
-
-        @TruffleBoundary
-        public static void doPutWithRestartForTests(ObjectHashMap map, Object key, long keyHash, Object value, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            doPutWithRestart(null, null, map, key, keyHash, value, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, InlinedBranchProfile.getUncached(), InlinedBranchProfile.getUncached(), eqNode);
+        final ObjectHashMap executeChecked(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage)
+                        throws StorageChangedException {
+            return (ObjectHashMap) executePut(frame, inliningTarget, map, key, keyHash, value, owner, expectedStorage, false);
         }
+
+        /**
+         * Returns the existing value, or inserts the default and returns {@code null}.
+         */
+        final Object putIfAbsent(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner) throws StorageChangedException {
+            return executePut(frame, inliningTarget, map, key, keyHash, value, owner, map, true);
+        }
+
+        abstract Object executePut(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage,
+                        boolean keepExisting) throws StorageChangedException;
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
-        static void doPutWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value,
+        static Object doPutWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage,
+                        boolean keepExisting,
                         @Bind("map.getEntryCapacity()") int entryCapacity,
                         @Cached(value = "getIndexByteSize(entryCapacity)", allowUncached = true) int indexByteSize,
                         @Cached InlinedBranchProfile lookupRestart,
@@ -744,23 +744,21 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
                         @Cached InlinedBranchProfile rehash1Profile,
                         @Cached InlinedBranchProfile rehash2Profile,
-                        @Cached PyObjectRichCompareBool eqNode) {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
-                    doPut(frame, map, key, keyHash, value, entryCapacity, indexByteSize, inliningTarget, foundNullKey, foundEqKey,
+                    return doPut(frame, map, key, keyHash, value, owner, expectedStorage, keepExisting, entryCapacity, indexByteSize, inliningTarget, foundNullKey, foundEqKey,
                                     collisionFoundNoValue, collisionFoundEqKey, rehash1Profile, rehash2Profile,
                                     eqNode);
-                    return;
                 } catch (RestartLookupException ignore) {
                     lookupRestart.enter(inliningTarget);
                     TruffleSafepoint.poll(inliningTarget);
-                    entryCapacity = map.getEntryCapacity();
-                    indexByteSize = getIndexByteSizeAfterRestart(entryCapacity);
                 }
             }
         }
 
-        static void doPut(Frame frame, ObjectHashMap map, Object key, long keyHash, Object value, int entryCapacity, int indexByteSize,
+        static Object doPut(Frame frame, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage, boolean keepExisting,
+                        int entryCapacity, int indexByteSize,
                         Node inliningTarget,
                         InlinedCountingConditionProfile foundNullKey,
                         InlinedCountingConditionProfile foundEqKey,
@@ -768,7 +766,7 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile collisionFoundEqKey,
                         InlinedBranchProfile rehash1Profile,
                         InlinedBranchProfile rehash2Profile,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
@@ -778,48 +776,77 @@ public class ObjectHashMap extends HashingStorage {
             int compactIndex = getIndex(indicesLen, keyHash);
             int index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
             if (foundNullKey.profile(inliningTarget, index == EMPTY_INDEX)) {
-                map.putInNewSlot(metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehash1Profile, key, keyHash, value, compactIndex);
-                return;
+                return putNew(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehash1Profile, key, keyHash, value,
+                                compactIndex, false, owner, keepExisting);
             }
 
-            if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX && map.keysEqual(metadata, frame, inliningTarget, unwrapIndex(index), key, keyHash, eqNode))) {
-                // we found the key, override the value, Python does not override the key though
-                map.setValue(unwrapIndex(index), value);
-                return;
+            if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
+                            eqNode.execute(frame, inliningTarget, map, unwrapIndex(index), key, keyHash, owner, expectedStorage, indicesOffset, indexByteSize, compactIndex))) {
+                return putExisting(map, index, value, keepExisting);
             }
 
-            putCollision(frame, map, key, keyHash, value, inliningTarget, collisionFoundNoValue, collisionFoundEqKey, rehash2Profile, eqNode, metadata, indicesOffset, indexByteSize,
-                            physicalCollisionMask, entryCapacity, indicesLen, compactIndex);
+            return putCollision(frame, map, key, keyHash, value, owner, expectedStorage, keepExisting, inliningTarget, collisionFoundNoValue, collisionFoundEqKey, rehash2Profile, eqNode,
+                            metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, compactIndex, index);
+        }
+
+        private static Object putExisting(ObjectHashMap map, int index, Object value, boolean keepExisting) {
+            int entryIndex = unwrapIndex(index);
+            if (keepExisting) {
+                return map.getValue(entryIndex);
+            }
+            map.setValue(entryIndex, value);
+            return map;
+        }
+
+        private static Object putNew(ObjectHashMap map, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int indicesLen,
+                        Node inliningTarget, InlinedBranchProfile rehashProfile, Object key, long keyHash, Object value, int compactIndex, boolean reuseDummy,
+                        PHashingCollection owner, boolean keepExisting) {
+            ObjectHashMap result = map.putInNewSlot(metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehashProfile, key, keyHash, value,
+                            compactIndex, reuseDummy);
+            if (keepExisting) {
+                if (result != map) {
+                    owner.setDictStorage(result);
+                }
+                return null;
+            }
+            return result;
         }
 
         @InliningCutoff
-        private static void putCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, Object value, Node inliningTarget,
+        private static Object putCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage, boolean keepExisting,
+                        Node inliningTarget,
                         InlinedCountingConditionProfile collisionFoundNoValue, InlinedCountingConditionProfile collisionFoundEqKey,
-                        InlinedBranchProfile rehash2Profile, PyObjectRichCompareBool eqNode,
-                        byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int indicesLen, int compactIndex)
-                        throws RestartLookupException {
+                        InlinedBranchProfile rehash2Profile, KeysEqualNode eqNode,
+                        byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int indicesLen, int compactIndex, int index)
+                        throws RestartLookupException, StorageChangedException {
             markCollision(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex);
+            boolean canReuseDummy = !FREE_THREADING;
+            int firstDummy = canReuseDummy && index == DUMMY_INDEX ? compactIndex : -1;
             long perturb = keyHash;
             int searchLimit = indicesLen + PERTURB_SHIFTS_COUT;
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
-                    if (metadata != map.metadata) {
-                        // guards against things happening in the safepoint on the backedge
-                        throw RestartLookupException.INSTANCE;
-                    }
+                    checkStorage(owner, expectedStorage);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
-                    int index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
+                    index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
                     if (collisionFoundNoValue.profile(inliningTarget, index == EMPTY_INDEX)) {
-                        map.putInNewSlot(metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehash2Profile, key, keyHash, value, compactIndex);
-                        return;
+                        boolean reuseDummy = firstDummy >= 0;
+                        if (reuseDummy && getIndex(metadata, indicesOffset, indexByteSize, firstDummy) != DUMMY_INDEX) {
+                            // A comparison may have inserted the sought key into this bucket.
+                            throw RestartLookupException.INSTANCE;
+                        }
+                        return putNew(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, entryCapacity, indicesLen, inliningTarget, rehash2Profile, key, keyHash, value,
+                                        reuseDummy ? firstDummy : compactIndex, reuseDummy, owner, keepExisting);
                     }
-                    if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX && map.keysEqual(metadata, frame, inliningTarget, unwrapIndex(index), key, keyHash, eqNode))) {
-                        // we found the key, override the value, Python does not override the key
-                        // though
-                        map.setValue(unwrapIndex(index), value);
-                        return;
+                    if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
+                                    eqNode.execute(frame, inliningTarget, map, unwrapIndex(index), key, keyHash, owner, expectedStorage, indicesOffset, indexByteSize, compactIndex))) {
+                        return putExisting(map, index, value, keepExisting);
+                    }
+                    // Finish the lookup before reusing a dummy. An equal key can follow it.
+                    if (canReuseDummy && firstDummy < 0 && index == DUMMY_INDEX) {
+                        firstDummy = compactIndex;
                     }
                     markCollision(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex);
                     TruffleSafepoint.poll(inliningTarget);
@@ -827,12 +854,24 @@ public class ObjectHashMap extends HashingStorage {
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
             }
-            // all values are dummies? Not possible, since we should have compacted the
-            // hashes/keysAndValues arrays in "remove". Also, there must be an unused slot
-            // available, because we checked at the beginning that we have at least ~1/4 of space
-            // left
+            // There is always an empty bucket: the insertion budget caps sparse occupancy.
             throw CompilerDirectives.shouldNotReachHere();
         }
+    }
+
+    /**
+     * Inserts a key for which a lookup has already missed, without calling Python equality again.
+     */
+    @TruffleBoundary
+    public final ObjectHashMap putKnownAbsent(Object key, long hash, Object value) {
+        int entryCapacity = getEntryCapacity();
+        int indexByteSize = getIndexByteSize(entryCapacity);
+        int bucketsCount = getBucketsCount(metadata, entryCapacity, indexByteSize);
+        if (needsResize(entryCapacity, bucketsCount)) {
+            return rehashAndPut(key, hash, value);
+        }
+        insertNewKey(metadata, bucketsCount, getIndicesOffset(entryCapacity), indexByteSize, getPhysicalCollisionMaskForIndexByteSize(indexByteSize), key, hash, value);
+        return this;
     }
 
     // Internal helper: it is not profiling, never rehashes, and it assumes that the hash map never
@@ -842,7 +881,7 @@ public class ObjectHashMap extends HashingStorage {
         int compactIndex = getIndex(indicesLen, keyHash);
         int index = getIndex(localMetadata, indicesOffset, indexByteSize, compactIndex);
         if (index == EMPTY_INDEX) {
-            putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex);
+            putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex, false);
             return;
         }
 
@@ -855,44 +894,44 @@ public class ObjectHashMap extends HashingStorage {
             compactIndex = nextIndex(indicesLen, compactIndex, perturb);
             index = getIndex(localMetadata, indicesOffset, indexByteSize, compactIndex);
             if (index == EMPTY_INDEX) {
-                putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex);
+                putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex, false);
                 return;
             }
             markCollision(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex);
         }
-        // all values are dummies? Not possible, since we should have compacted the
-        // hashes/keysAndValues arrays in "remove". Also, there must be an unused slot available,
-        // because we checked at the beginning that we have at least ~1/4 of space left
+        // A replacement generation has enough empty buckets for every copied entry and the
+        // requested insertion.
         throw CompilerDirectives.shouldNotReachHere();
     }
 
-    private void putInNewSlot(byte[] localMetadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int bucketsCount, Node inliningTarget,
-                    InlinedBranchProfile rehashProfile, Object key, long keyHash, Object value, int compactIndex) {
+    private ObjectHashMap putInNewSlot(byte[] localMetadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int bucketsCount, Node inliningTarget,
+                    InlinedBranchProfile rehashProfile, Object key, long keyHash, Object value, int compactIndex, boolean reuseDummy) {
         assert metadata == localMetadata;
         assert entryCapacity == getEntryCapacity();
         if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, needsResize(entryCapacity, bucketsCount))) {
             rehashProfile.enter(inliningTarget);
-            rehashAndPut(key, keyHash, value);
-            return;
+            return rehashAndPut(key, keyHash, value);
         }
-        putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex);
+        putInNewSlot(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, key, keyHash, value, compactIndex, reuseDummy);
+        return this;
     }
 
-    private void putInNewSlot(byte[] localMetadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, Object key, long keyHash, Object value, int compactIndex) {
-        size++;
-        usedIndices++;
-        int newIndex = usedHashes++;
-        setIndex(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, newIndex + INDEX_OFFSET);
-        setValue(newIndex, value);
+    private void putInNewSlot(byte[] localMetadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, Object key, long keyHash, Object value, int compactIndex,
+                    boolean reuseDummy) {
+        assert getIndex(localMetadata, indicesOffset, indexByteSize, compactIndex) == (reuseDummy ? DUMMY_INDEX : EMPTY_INDEX);
+        int index = entryEnd + INDEX_OFFSET;
+        if (reuseDummy) {
+            // Existing probe chains can continue past this bucket.
+            index |= COLLISION_MASK;
+        }
+        int newIndex = entryEnd;
         setKey(newIndex, key);
+        setValue(newIndex, value);
         setHash(localMetadata, newIndex, keyHash);
-    }
-
-    private boolean needsCompaction(int entryCapacity) {
-        // if more than quarter of all the slots are occupied by dummy values -> compact
-        int quarterOfUsable = entryCapacity >> 2;
-        int dummyCnt = usedHashes - size;
-        return dummyCnt > quarterOfUsable;
+        setIndex(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, index);
+        entryEnd++;
+        insertions++;
+        size++;
     }
 
     @GenerateUncached
@@ -900,23 +939,19 @@ public class ObjectHashMap extends HashingStorage {
     @GenerateCached(false)
     @ImportStatic(ObjectHashMap.class)
     public abstract static class RemoveNode extends Node {
-        public static Object removeUncached(ObjectHashMap map, Object key, long keyHash) {
-            return RemoveNodeGen.getUncached().execute(null, null, map, key, keyHash);
+        public final Object executeAssumingStableStorage(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash) {
+            try {
+                return executeChecked(frame, inliningTarget, map, key, keyHash, null);
+            } catch (StorageChangedException e) {
+                // Raw deletion operates on the private accumulators used by set and dict-items XOR.
+                throw CompilerDirectives.shouldNotReachHere(e);
+            }
         }
 
-        public abstract Object execute(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash);
-
-        @TruffleBoundary
-        public static Object doRemoveWithRestartForTests(ObjectHashMap map, Object key, long keyHash, PyObjectRichCompareBool eqNode) {
-            // Public entry point for Java tests that bypass the generated node.
-            int entryCapacity = map.getEntryCapacity();
-            InlinedCountingConditionProfile uncachedCounting = InlinedCountingConditionProfile.getUncached();
-            return doRemoveWithRestart(null, null, map, key, keyHash, entryCapacity, getIndexByteSize(entryCapacity), InlinedBranchProfile.getUncached(), uncachedCounting,
-                            uncachedCounting, uncachedCounting, uncachedCounting, InlinedBranchProfile.getUncached(), eqNode);
-        }
+        abstract Object executeChecked(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner) throws StorageChangedException;
 
         @Specialization(guards = "indexByteSize == getIndexByteSize(entryCapacity)", limit = "INDEX_BYTE_SIZE_CACHE_LIMIT")
-        static Object doRemoveWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash,
+        static Object doRemoveWithRestart(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner,
                         @Bind("map.getEntryCapacity()") int entryCapacity,
                         @Cached(value = "getIndexByteSize(entryCapacity)", allowUncached = true) int indexByteSize,
                         @Cached InlinedBranchProfile lookupRestart,
@@ -924,34 +959,26 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile foundEqKey,
                         @Cached InlinedCountingConditionProfile collisionFoundNoValue,
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
-                        @Cached InlinedBranchProfile compactProfile,
-                        @Cached PyObjectRichCompareBool eqNode) {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
-                    return doRemove(frame, inliningTarget, map, key, keyHash, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
-                                    collisionFoundNoValue, collisionFoundEqKey, compactProfile,
+                    return doRemove(frame, inliningTarget, map, key, keyHash, owner, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
+                                    collisionFoundNoValue, collisionFoundEqKey,
                                     eqNode);
                 } catch (RestartLookupException ignore) {
                     lookupRestart.enter(inliningTarget);
-                    entryCapacity = map.getEntryCapacity();
-                    indexByteSize = getIndexByteSizeAfterRestart(entryCapacity);
+                    TruffleSafepoint.poll(inliningTarget);
                 }
             }
         }
 
-        static Object doRemove(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, int entryCapacity, int indexByteSize,
+        static Object doRemove(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner, int entryCapacity, int indexByteSize,
                         InlinedCountingConditionProfile foundNullKey,
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        InlinedBranchProfile compactProfile,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
-            // TODO: move this to the point after we find the value to remove?
-            if (CompilerDirectives.injectBranchProbability(SLOWPATH_PROBABILITY, map.needsCompaction(entryCapacity))) {
-                compactProfile.enter(inliningTarget);
-                map.compact();
-            }
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
             int indicesOffset = getIndicesOffset(entryCapacity);
@@ -966,35 +993,35 @@ public class ObjectHashMap extends HashingStorage {
             }
 
             int unwrappedIndex = unwrapIndex(index);
-            if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX && map.keysEqual(metadata, frame, inliningTarget, unwrappedIndex, key, keyHash, eqNode))) {
-                Object result = map.getValue(unwrappedIndex);
-                setIndex(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, DUMMY_INDEX);
-                map.setValue(unwrappedIndex, null);
-                map.setKey(unwrappedIndex, null);
-                map.size--;
-                return result;
+            if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
+                            eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
+                return removeEntry(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, unwrappedIndex);
             }
-
-            // collision: intentionally counted loop
-            return removeCollision(frame, inliningTarget, map, key, keyHash, collisionFoundNoValue, collisionFoundEqKey, eqNode, metadata, indicesOffset, indexByteSize,
+            return removeCollision(frame, inliningTarget, map, key, keyHash, owner, collisionFoundNoValue, collisionFoundEqKey, eqNode, metadata, indicesOffset, indexByteSize,
                             physicalCollisionMask, indicesLen, compactIndex);
         }
 
+        private static Object removeEntry(ObjectHashMap map, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int compactIndex, int entryIndex) {
+            Object result = map.getValue(entryIndex);
+            setIndex(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, DUMMY_INDEX);
+            map.setValue(entryIndex, null);
+            map.setKey(entryIndex, null);
+            map.size--;
+            return result;
+        }
+
         @InliningCutoff
-        private static Object removeCollision(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash,
+        private static Object removeCollision(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner,
                         InlinedCountingConditionProfile collisionFoundNoValue, InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int indicesLen, int compactIndex)
-                        throws RestartLookupException {
+                        KeysEqualNode eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int indicesLen, int compactIndex)
+                        throws RestartLookupException, StorageChangedException {
             int unwrappedIndex;
             long perturb = keyHash;
             int searchLimit = indicesLen + PERTURB_SHIFTS_COUT;
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
-                    if (metadata != map.metadata) {
-                        // guards against things happening in the safepoint on the backedge
-                        throw RestartLookupException.INSTANCE;
-                    }
+                    checkStorage(owner, map);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     int index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
@@ -1002,25 +1029,22 @@ public class ObjectHashMap extends HashingStorage {
                         return null;
                     }
                     unwrappedIndex = unwrapIndex(index);
-                    if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX && map.keysEqual(metadata, frame, inliningTarget, unwrappedIndex, key, keyHash, eqNode))) {
-                        Object result = map.getValue(unwrappedIndex);
-                        setIndex(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, DUMMY_INDEX);
-                        map.setValue(unwrappedIndex, null);
-                        map.setKey(unwrappedIndex, null);
-                        map.size--;
-                        return result;
+                    if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
+                                    eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
+                        return removeEntry(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, unwrappedIndex);
                     }
+                    TruffleSafepoint.poll(inliningTarget);
                 }
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
             }
-            // all values are dummies? Not possible, since we should have compacted the
-            // hashes/keysAndValues arrays at the top
+            // The sparse index retains an empty bucket regardless of how many entries were
+            // deleted, so the bounded probe cannot exhaust the table.
             throw CompilerDirectives.shouldNotReachHere();
         }
     }
 
-    private static final class RestartLookupException extends Exception {
+    static final class RestartLookupException extends Exception {
         private static final long serialVersionUID = -5517471989238569331L;
         private static final RestartLookupException INSTANCE = new RestartLookupException();
 
@@ -1035,38 +1059,51 @@ public class ObjectHashMap extends HashingStorage {
         }
     }
 
-    private boolean keysEqual(byte[] originalMetadata, Frame frame, Node inliningTarget, int index, Object key, long keyHash,
-                    PyObjectRichCompareBool eqNode) throws RestartLookupException {
-        if (getHash(index) != keyHash) {
-            return false;
+    private static void checkStorage(PHashingCollection owner, HashingStorage expectedStorage) throws StorageChangedException {
+        if (owner != null) {
+            owner.checkStorage(expectedStorage);
         }
-        Object originalKey = getKey(index);
-        if (originalKey == key) {
-            return true;
+    }
+
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class KeysEqualNode extends Node {
+        abstract boolean execute(Frame frame, Node inliningTarget, ObjectHashMap map, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
+                        int indicesOffset, int indexByteSize, int compactIndex) throws RestartLookupException, StorageChangedException;
+
+        @Specialization
+        static boolean compare(Frame frame, Node inliningTarget, ObjectHashMap map, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
+                        int indicesOffset, int indexByteSize, int compactIndex,
+                        @Cached InlinedConditionProfile bothStrings,
+                        @Cached TruffleString.EqualNode equalNode,
+                        @Cached PyObjectRichCompareBool eqNode) throws RestartLookupException, StorageChangedException {
+            if (map.getHash(index) != keyHash) {
+                return false;
+            }
+            Object originalKey = map.getKey(index);
+            if (originalKey == key) {
+                return true;
+            }
+            if (bothStrings.profile(inliningTarget, originalKey instanceof TruffleString && key instanceof TruffleString)) {
+                return equalNode.execute((TruffleString) originalKey, (TruffleString) key, TS_ENCODING);
+            }
+            boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
+            checkStorage(owner, expectedStorage);
+            // Like CPython, verify that the dense entry still holds the original key. Our callers
+            // also use the sparse bucket, which can move on reinsertion even for the same dense entry.
+            if (map.getKey(index) != originalKey || unwrapIndex(getIndex(map.metadata, indicesOffset, indexByteSize, compactIndex)) != index) {
+                throw RestartLookupException.INSTANCE;
+            }
+            return result;
         }
-        boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
-        if (metadata != originalMetadata || getKey(index) != originalKey) {
-            // Either someone overridden the slot we are just examining, or rehasing reallocated the
-            // indices array. We need to restart the lookup. Other situations are OK:
-            //
-            // New entry was added: if its key is different to what we look for we don't care, if
-            // its key collides with what we look for, it will be put at the end of the collision
-            // chain, and we'll find it.
-            //
-            // Entry was removed: if it was not the entry we're looking at right now, we don't care.
-            // Removal could have triggered a compaction, which shuffles things around in the arrays
-            // (hashes, keysAndValues), but does not reallocate the arrays or changes collision
-            // sequences.
-            throw RestartLookupException.INSTANCE;
-        }
-        return result;
     }
 
     /**
      * Called when we need space for new entry, it also inserts that entry.
      */
-    private void rehashAndPut(Object newKey, long newKeyHash, Object newValue) {
-        rehash(size + 1, newKey, newKeyHash, newValue);
+    private ObjectHashMap rehashAndPut(Object newKey, long newKeyHash, Object newValue) {
+        return rehash(size + 1, newKey, newKeyHash, newValue);
     }
 
     /**
@@ -1075,28 +1112,28 @@ public class ObjectHashMap extends HashingStorage {
      * Larger maps and maps with deleted entries continue to grow on demand. Accept a long so callers
      * can add the current and incoming sizes without integer overflow.
      */
-    public void ensureCapacity(long newCapacity) {
+    public ObjectHashMap ensureCapacity(long newCapacity) {
         assert newCapacity >= size;
         if (newCapacity == size) {
-            return;
+            return this;
         }
         // Rehashing compacts deleted entries. A duplicate-only update must not move entries
         // underneath live iterators, so leave maps with holes to grow on actual insertion.
-        if (usedHashes != size) {
-            return;
+        if (entryEnd != size) {
+            return this;
         }
         int limit = getUsableSize(MAX_PREALLOCATED_INDICES_SIZE);
         if (size >= limit) {
-            return;
+            return this;
         }
         int capacity = (int) Math.min(newCapacity, limit);
         int additionalEntries = capacity - size;
         int entryCapacity = getEntryCapacity();
         int bucketsCount = getBucketsCount(metadata, entryCapacity, getIndexByteSize(entryCapacity));
-        if (additionalEntries <= entryCapacity - usedHashes && additionalEntries <= getUsableSize(bucketsCount) - usedIndices) {
-            return;
+        if (additionalEntries <= entryCapacity - entryEnd && additionalEntries <= getUsableSize(bucketsCount) - insertions) {
+            return this;
         }
-        rehash(Math.max(capacity, entryCapacity), null, -1, null);
+        return rehash(Math.max(capacity, entryCapacity), null, -1, null);
     }
 
     /**
@@ -1107,34 +1144,26 @@ public class ObjectHashMap extends HashingStorage {
      * key/value with given hash.
      */
     @TruffleBoundary
-    private void rehash(int newSize, Object newKey, long newKeyHash, Object newValue) {
+    private ObjectHashMap rehash(int newSize, Object newKey, long newKeyHash, Object newValue) {
         assert newSize > size;
-        int indicesCapacity = getMinBucketsCount(newSize);
-        byte[] oldMetadata = metadata;
-        Object[] oldKeysAndValues = keysAndValues;
-        int oldUsedSize = usedHashes;
-        int oldSize = size;
-        allocateData(indicesCapacity, getRequestedEntryCapacity(newSize, indicesCapacity));
-        size = 0;
-        usedHashes = 0;
-        usedIndices = 0;
-        byte[] localMetadata = this.metadata;
-        int entryCapacity = getEntryCapacity();
+        ObjectHashMap result = newEmptyGeneration(newSize);
+        byte[] localMetadata = result.metadata;
+        int entryCapacity = result.getEntryCapacity();
         int indexByteSize = getIndexByteSize(entryCapacity);
         int indicesLen = getBucketsCount(localMetadata, entryCapacity, indexByteSize);
         int indicesOffset = getIndicesOffset(entryCapacity);
         int physicalCollisionMask = getPhysicalCollisionMaskForIndexByteSize(indexByteSize);
-        for (int i = 0; i < oldUsedSize; i++) {
-            if (getValue(i, oldKeysAndValues) != null) {
-                final Object key = getKey(i, oldKeysAndValues);
-                insertNewKey(localMetadata, indicesLen, indicesOffset, indexByteSize, physicalCollisionMask, key, getHash(oldMetadata, i), getValue(i, oldKeysAndValues));
+        for (int i = 0; i < entryEnd; i++) {
+            Object value = getValue(i);
+            if (value != null) {
+                result.insertNewKey(localMetadata, indicesLen, indicesOffset, indexByteSize, physicalCollisionMask, getKey(i), getHash(i), value);
             }
         }
-        assert size == oldSize : String.format("size=%d, oldSize=%d, oldUsedSize=%d, usedHashes=%d, usedIndices=%d",
-                        size, oldSize, oldUsedSize, usedHashes, usedIndices);
+        assert result.size == size;
         if (newKey != null) {
-            insertNewKey(localMetadata, indicesLen, indicesOffset, indexByteSize, physicalCollisionMask, newKey, newKeyHash, newValue);
+            result.insertNewKey(localMetadata, indicesLen, indicesOffset, indexByteSize, physicalCollisionMask, newKey, newKeyHash, newValue);
         }
+        return result;
     }
 
     private static int getRequestedEntryCapacity(int requestedCapacity, int bucketsCount) {
@@ -1142,55 +1171,6 @@ public class ObjectHashMap extends HashingStorage {
             return requestedCapacity;
         }
         return getUsableSize(bucketsCount);
-    }
-
-    @TruffleBoundary
-    private void compact() {
-        // shuffle[X] will tell us by how much value X found in 'indices' should be shuffled to left
-        int[] shuffle = new int[getEntryCapacity()];
-        int currentShuffle = 0;
-        int dummyCount = 0;
-        for (int i = 0; i < usedHashes; i++) {
-            Object value = getValue(i);
-            if (value == null) {
-                currentShuffle++;
-                dummyCount++;
-            } else if (currentShuffle > 0) {
-                assert getValue(i - currentShuffle) == null;
-                assert getKey(i - currentShuffle) == null;
-                setValue(i - currentShuffle, value);
-                setKey(i - currentShuffle, getKey(i));
-                setValue(i, null);
-                setKey(i, null);
-                setHash(metadata, i - currentShuffle, getHash(i));
-                shuffle[i] = currentShuffle;
-            }
-        }
-        usedHashes -= dummyCount; // We've "removed" the dummy entries
-        byte[] localMetadata = metadata;
-        int entryCapacity = getEntryCapacity();
-        int indexByteSize = getIndexByteSize(entryCapacity);
-        int localIndicesLength = getBucketsCount(localMetadata, entryCapacity, indexByteSize);
-        int indicesOffset = getIndicesOffset(entryCapacity);
-        int physicalCollisionMask = getPhysicalCollisionMaskForIndexByteSize(indexByteSize);
-        for (int i = 0; i < localIndicesLength; i++) {
-            int index = getIndex(localMetadata, indicesOffset, indexByteSize, i);
-            if (index != EMPTY_INDEX && index != DUMMY_INDEX) {
-                boolean collision = isCollision(index);
-                int unwrapped = unwrapIndex(index);
-                int newIndex = unwrapped - shuffle[unwrapped];
-                if (collision) {
-                    setIndex(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, i, newIndex + INDEX_OFFSET | COLLISION_MASK);
-                } else {
-                    setIndex(localMetadata, indicesOffset, indexByteSize, physicalCollisionMask, i, newIndex + INDEX_OFFSET);
-                }
-            } else if (index == DUMMY_INDEX) {
-                dummyCount--;
-            }
-        }
-        // Indices may contain dummy values removed from hashes and keysAndValues arrays in some
-        // previous rounds of compaction, but we should have seen at least this many dummy values
-        assert dummyCount <= 0;
     }
 
     private static int nextIndex(int indicesLen, int i, long perturb) {
@@ -1212,7 +1192,7 @@ public class ObjectHashMap extends HashingStorage {
         while (getUsableSize(bucketsCount) < requiredEntries) {
             if (bucketsCount > Integer.MAX_VALUE >> 1) {
                 // The backing arrays cannot grow past Java array indexing limits. The exact packed
-                // metadata bound is checked in allocateData.
+                // metadata bound is checked by ensureArraySizesFit.
                 throw new OutOfMemoryError();
             }
             bucketsCount <<= 1;
@@ -1235,7 +1215,7 @@ public class ObjectHashMap extends HashingStorage {
     public ObjectSequenceStorage getKeys(Node inliningTarget) {
         int index = 0;
         ArrayBuilder<Object> keys = new ArrayBuilder<>(size);
-        while (index < usedHashes) {
+        while (index < entryEnd) {
             Object val = getValue(index);
             if (val != null) {
                 keys.add(getKey(index));
@@ -1261,7 +1241,7 @@ public class ObjectHashMap extends HashingStorage {
     private boolean checkInternalState(int entryCapacity, int indexByteSize) {
         // We must have at least one empty slot, collision resolution relies on the fact that it is
         // always going to find an empty slot
-        assert usedIndices < getBucketsCount(metadata, entryCapacity, indexByteSize) : usedIndices;
+        assert insertions < getBucketsCount(metadata, entryCapacity, indexByteSize) : insertions;
         return true;
     }
 

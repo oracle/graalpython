@@ -733,8 +733,8 @@ public final class PFactory {
         return new PDict(cls, shape, storage);
     }
 
-    public static POrderedDict createOrderedDict(Object cls, Shape shape) {
-        return new POrderedDict(cls, shape);
+    public static POrderedDict createOrderedDict(PythonLanguage language, Object cls, Shape shape) {
+        return new POrderedDict(language, cls, shape);
     }
 
     public static PDictKeysView createOrderedDictKeys(PythonLanguage language, POrderedDict dict) {
@@ -793,7 +793,7 @@ public final class PFactory {
     }
 
     public static LruCacheObject createLruCacheObject(PythonLanguage language, Object cls, Shape shape) {
-        return new LruCacheObject(cls, shape);
+        return new LruCacheObject(language, cls, shape);
     }
 
     public static PDefaultDict createDefaultDict(Object cls, Shape shape) {

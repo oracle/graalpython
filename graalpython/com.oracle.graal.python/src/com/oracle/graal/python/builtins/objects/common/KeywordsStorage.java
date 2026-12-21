@@ -43,6 +43,7 @@ package com.oracle.graal.python.builtins.objects.common;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.SpecializedSetStringKey;
+import com.oracle.graal.python.builtins.objects.common.PHashingCollection.StorageChangedException;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -110,13 +111,13 @@ public class KeywordsStorage extends HashingStorage {
     @GenerateCached(false)
     public abstract static class GetKeywordsStorageItemNode extends Node {
         /**
-         * For builtin strings the {@code keyHash} value is ignored and can be garbage. If the
-         * {@code keyHash} is equal to {@code -1} it will be computed for non-string keys.
+         * For builtin strings {@code hash} is ignored. For non-string keys {@code -1} requests
+         * hash computation.
          */
-        public abstract Object execute(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hash);
+        abstract Object execute(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hash, PHashingCollection owner) throws StorageChangedException;
 
         @Specialization(guards = {"self.length() == cachedLen", "cachedLen < 6"}, limit = "1")
-        static Object cached(KeywordsStorage self, TruffleString key, @SuppressWarnings("unused") long hash,
+        static Object cached(KeywordsStorage self, TruffleString key, @SuppressWarnings("unused") long hash, @SuppressWarnings("unused") PHashingCollection owner,
                         @SuppressWarnings("unused") @Exclusive @Cached(value = "self.length()") int cachedLen,
                         @Shared("tsEqual") @Cached TruffleString.EqualNode equalNode) {
             final int idx = self.findCachedStringKey(key, cachedLen, equalNode);
@@ -124,32 +125,41 @@ public class KeywordsStorage extends HashingStorage {
         }
 
         @Specialization(replaces = "cached")
-        static Object string(KeywordsStorage self, TruffleString key, @SuppressWarnings("unused") long hash,
+        static Object string(KeywordsStorage self, TruffleString key, @SuppressWarnings("unused") long hash, @SuppressWarnings("unused") PHashingCollection owner,
                         @Shared("tsEqual") @Cached TruffleString.EqualNode equalNode) {
             final int idx = self.findStringKey(key, equalNode);
             return idx != -1 ? self.keywords[idx].getValue() : null;
         }
 
         @Specialization(guards = "isBuiltinString.execute(inliningTarget, key)", limit = "1")
-        static Object pstring(Node inliningTarget, KeywordsStorage self, PString key, @SuppressWarnings("unused") long hash,
+        static Object pstring(Node inliningTarget, KeywordsStorage self, PString key, @SuppressWarnings("unused") long hash, @SuppressWarnings("unused") PHashingCollection owner,
                         @SuppressWarnings("unused") @Exclusive @Cached PyUnicodeCheckExactNode isBuiltinString,
                         @Cached CastToTruffleStringNode castToTruffleStringNode,
                         @Shared("tsEqual") @Cached TruffleString.EqualNode equalNode) {
-            return string(self, castToTruffleStringNode.execute(inliningTarget, key), -1, equalNode);
+            return string(self, castToTruffleStringNode.execute(inliningTarget, key), -1, owner, equalNode);
         }
 
         @Specialization(guards = "!isBuiltinString.execute(inliningTarget, key)", limit = "1")
-        static Object notString(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hashIn,
+        static Object notString(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hashIn, PHashingCollection owner,
                         @SuppressWarnings("unused") @Exclusive @Cached PyUnicodeCheckExactNode isBuiltinString,
                         @Cached PyObjectHashNode hashNode,
-                        @Cached PyObjectRichCompareBool eqNode) {
+                        @Cached PyObjectRichCompareBool eqNode) throws StorageChangedException {
             long hash = hashIn == -1 ? hashNode.execute(frame, inliningTarget, key) : hashIn;
+            if (owner != null) {
+                owner.checkStorage(self);
+            }
             for (int i = 0; i < self.keywords.length; i++) {
                 TruffleString currentKey = self.keywords[i].getName();
                 long keyHash = hashNode.execute(frame, inliningTarget, currentKey);
-                if (keyHash == hash && eqNode.executeEq(frame, inliningTarget, key, currentKey)) {
-                    LoopNode.reportLoopCount(inliningTarget, i);
-                    return self.keywords[i].getValue();
+                if (keyHash == hash) {
+                    boolean equal = eqNode.executeEq(frame, inliningTarget, key, currentKey);
+                    if (owner != null) {
+                        owner.checkStorage(self);
+                    }
+                    if (equal) {
+                        LoopNode.reportLoopCount(inliningTarget, i);
+                        return self.keywords[i].getValue();
+                    }
                 }
             }
             LoopNode.reportLoopCount(inliningTarget, self.keywords.length);
@@ -157,11 +167,12 @@ public class KeywordsStorage extends HashingStorage {
         }
     }
 
-    void addAllTo(Node inliningTarget, HashingStorage storage, SpecializedSetStringKey putNode) {
+    HashingStorage addAllTo(Node inliningTarget, HashingStorage storage, SpecializedSetStringKey putNode) {
         for (PKeyword entry : keywords) {
-            putNode.execute(inliningTarget, storage, entry.getName(), entry.getValue());
+            storage = putNode.execute(inliningTarget, storage, entry.getName(), entry.getValue());
         }
         LoopNode.reportLoopCount(inliningTarget, keywords.length);
+        return storage;
     }
 
     public HashingStorage copy() {

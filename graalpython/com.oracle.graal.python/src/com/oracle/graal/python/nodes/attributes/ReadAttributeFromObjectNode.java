@@ -42,7 +42,7 @@ package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItemStringKey;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.nodes.PGuards;
@@ -59,6 +59,7 @@ import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.NeverDefault;
 import com.oracle.truffle.api.dsl.ReportPolymorphism;
 import com.oracle.truffle.api.dsl.Specialization;
+import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.PropertyGetter;
 import com.oracle.truffle.api.object.Shape;
@@ -83,11 +84,11 @@ public abstract class ReadAttributeFromObjectNode extends PNodeWithContext {
         return ReadAttributeFromObjectNodeGen.getUncached();
     }
 
-    public abstract Object execute(Object object, TruffleString key);
+    public abstract Object execute(Frame frame, Object object, TruffleString key);
 
-    public abstract Object execute(PythonObject object, TruffleString key);
+    public abstract Object execute(Frame frame, PythonObject object, TruffleString key);
 
-    public abstract Object execute(PythonAbstractNativeObject object, TruffleString key);
+    public abstract Object execute(Frame frame, PythonAbstractNativeObject object, TruffleString key);
 
     // fast-path for objects without "materialized" dict
     @Specialization(guards = {"!hasMaterializedDict(cachedShape)", "key == cachedKey", "getter != null", "getter.accepts(object)"}, limit = "2")
@@ -103,18 +104,18 @@ public abstract class ReadAttributeFromObjectNode extends PNodeWithContext {
 
     // any python object attribute read
     @Specialization(replaces = "readDirect")
-    static Object readObjectAttribute(PythonObject object, TruffleString key,
+    static Object readObjectAttribute(Frame frame, PythonObject object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Shared @Cached InlinedConditionProfile profileHasDict,
                     @Cached GetDictIfMaterializedNode getDict,
                     @Shared @Cached(inline = true) ReadAttributeFromPythonObjectNode readAttributeFromPythonObjectNode,
-                    @Shared @Cached HashingStorageGetItemStringKey getItem) {
+                    @Shared @Cached GetItemStringKeyNode getItem) {
         var dict = getDict.execute(object);
         assert object.checkDictFlags(dict);
         if (profileHasDict.profile(inliningTarget, dict == null)) {
             return readAttributeFromPythonObjectNode.execute(inliningTarget, object, key);
         } else {
-            Object value = getItem.execute(inliningTarget, dict.getDictStorage(), key);
+            Object value = getItem.execute(frame, inliningTarget, dict, key);
             if (value == null) {
                 return PNone.NO_VALUE;
             } else {
@@ -124,13 +125,13 @@ public abstract class ReadAttributeFromObjectNode extends PNodeWithContext {
     }
 
     @Specialization
-    static Object readNativeObject(PythonAbstractNativeObject object, TruffleString key,
+    static Object readNativeObject(Frame frame, PythonAbstractNativeObject object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Cached GetDictIfExistsNode getDict,
-                    @Shared @Cached HashingStorageGetItemStringKey getItem) {
+                    @Shared @Cached GetItemStringKeyNode getItem) {
         PDict dict = getDict.execute(object);
         if (dict != null) {
-            Object result = getItem.execute(inliningTarget, dict.getDictStorage(), key);
+            Object result = getItem.execute(frame, inliningTarget, dict, key);
             if (result != null) {
                 return result;
             }

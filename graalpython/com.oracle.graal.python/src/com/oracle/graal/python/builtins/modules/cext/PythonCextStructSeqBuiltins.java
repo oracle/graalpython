@@ -141,7 +141,7 @@ public final class PythonCextStructSeqBuiltins {
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode,
                         @Cached CallNode callTypeNewNode,
                         @Bind PythonLanguage language) {
-            Object typeBuiltin = readTypeBuiltinNode.execute(getCore().getBuiltins(), BuiltinNames.T_TYPE);
+            Object typeBuiltin = readTypeBuiltinNode.execute(null, getCore().getBuiltins(), BuiltinNames.T_TYPE);
             PTuple bases = PFactory.createTuple(language, new Object[]{PythonBuiltinClassType.PTuple});
             PDict namespace = PFactory.createDict(language, new PKeyword[]{new PKeyword(SpecialAttributeNames.T___DOC__, typeDoc)});
             Object cls = callTypeNewNode.executeWithoutFrame(typeBuiltin, typeName, bases, namespace);
@@ -164,7 +164,7 @@ public final class PythonCextStructSeqBuiltins {
                         @Cached TypeNodes.GetInstanceShape getInstanceShape,
                         @Cached PRaiseNode raiseNode) {
             try {
-                Object realSizeObj = readRealSizeNode.execute(cls, StructSequence.T_N_FIELDS);
+                Object realSizeObj = readRealSizeNode.execute(null, cls, StructSequence.T_N_FIELDS);
                 if (realSizeObj == PNone.NO_VALUE) {
                     throw raiseNode.raise(inliningTarget, SystemError, ErrorMessages.BAD_ARG_TO_INTERNAL_FUNC, EMPTY_OBJECT_ARRAY);
                 } else {

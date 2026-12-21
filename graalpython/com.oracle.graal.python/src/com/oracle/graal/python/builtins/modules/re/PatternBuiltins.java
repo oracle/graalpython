@@ -1547,7 +1547,7 @@ public final class PatternBuiltins extends PythonBuiltins {
                         @Cached ReadAttributeFromModuleNode readAttribute,
                         @Cached CallNode callNode) {
             PythonModule module = context.lookupBuiltinModule(T__SRE);
-            Object errorType = readAttribute.execute(module, T_ERROR);
+            Object errorType = readAttribute.execute(frame, module, T_ERROR);
             assert !(errorType instanceof PNone);
             Object exception = callNode.execute(frame, errorType, message, pattern, position);
             throw PRaiseNode.raiseExceptionObjectStatic(inliningTarget, exception);

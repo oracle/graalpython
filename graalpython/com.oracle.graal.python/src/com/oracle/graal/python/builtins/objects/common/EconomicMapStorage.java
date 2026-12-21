@@ -50,7 +50,6 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Speci
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.DictKey;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.MapCursor;
 import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
-import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.RemoveNode;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
@@ -103,15 +102,32 @@ public class EconomicMapStorage extends ObjectHashMap {
     @TruffleBoundary
     public static EconomicMapStorage create(LinkedHashMap<String, Object> map) {
         EconomicMapStorage result = new EconomicMapStorage(map.size());
-        putAllUncached(map, result);
-        return result;
+        return putAllUncached(map, result);
     }
 
     public static EconomicMapStorage createGeneric(LinkedHashMap<Object, Object> map) {
         CompilerAsserts.neverPartOfCompilation();
         EconomicMapStorage result = new EconomicMapStorage(map.size());
-        putAllUncachedGeneric(map, result);
-        return result;
+        return putAllUncachedGeneric(map, result);
+    }
+
+    @Override
+    protected EconomicMapStorage newEmptyGeneration(int capacity) {
+        return new EconomicMapStorage(capacity, true);
+    }
+
+    private EconomicMapStorage(int capacity, boolean forRebuild) {
+        super(capacity, forRebuild);
+    }
+
+    @Override
+    public EconomicMapStorage ensureCapacity(long capacity) {
+        return (EconomicMapStorage) super.ensureCapacity(capacity);
+    }
+
+    @Override
+    public EconomicMapStorage clear() {
+        return (EconomicMapStorage) super.clear();
     }
 
     public int length() {
@@ -144,53 +160,50 @@ public class EconomicMapStorage extends ObjectHashMap {
         loopProfile.profileCounted(inliningTarget, size);
         LoopNode.reportLoopCount(putNode, size);
         while (loopProfile.inject(inliningTarget, advance(cursor))) {
-            putNode.put(frame, inliningTarget, this, getDictKey(cursor), value);
+            cursor.setValue(value);
         }
     }
 
     @TruffleBoundary
-    public Object removeUncached(Object key, long hash) {
-        return RemoveNode.removeUncached(this, key, hash);
+    public EconomicMapStorage putUncachedAssumingStableStorage(TruffleString key, Object value) {
+        return (EconomicMapStorage) PutNode.putUncachedAssumingStableStorage(this, key, PyObjectHashNode.hash(key, HashCodeNode.getUncached()), value);
     }
 
     @TruffleBoundary
-    public void putUncached(TruffleString key, Object value) {
-        PutNode.putUncached(this, key, PyObjectHashNode.hash(key, HashCodeNode.getUncached()), value);
+    public EconomicMapStorage putUncachedAssumingStableStorage(Object key, Object value) {
+        return (EconomicMapStorage) PutNode.putUncachedAssumingStableStorage(this, key, PyObjectHashNode.executeUncached(key), value);
     }
 
     @TruffleBoundary
-    public void putUncached(Object key, Object value) {
-        PutNode.putUncached(this, key, PyObjectHashNode.executeUncached(key), value);
+    public EconomicMapStorage putUncachedAssumingStableStorage(Object key, long hash, Object value) {
+        return (EconomicMapStorage) PutNode.putUncachedAssumingStableStorage(this, key, hash, value);
     }
 
     @TruffleBoundary
-    public void putUncached(Object key, long hash, Object value) {
-        PutNode.putUncached(this, key, hash, value);
+    public EconomicMapStorage putUncachedAssumingStableStorage(int key, Object value) {
+        return (EconomicMapStorage) PutNode.putUncachedAssumingStableStorage(this, key, PyObjectHashNode.hash(key), value);
     }
 
     @TruffleBoundary
-    public void putUncached(int key, Object value) {
-        PutNode.putUncached(this, key, PyObjectHashNode.hash(key), value);
-    }
-
-    @TruffleBoundary
-    public void putUncached(String key, Object value) {
+    public EconomicMapStorage putUncachedAssumingStableStorage(String key, Object value) {
         TruffleString ts = toTruffleStringUncached(key);
-        putUncached(ts, value);
+        return putUncachedAssumingStableStorage(ts, value);
     }
 
-    private static void putAllUncached(LinkedHashMap<String, Object> map, EconomicMapStorage result) {
+    private static EconomicMapStorage putAllUncached(LinkedHashMap<String, Object> map, EconomicMapStorage result) {
         CompilerAsserts.neverPartOfCompilation();
         for (Entry<String, Object> entry : map.entrySet()) {
-            result.putUncached(TruffleString.fromJavaStringUncached(entry.getKey(), TS_ENCODING), entry.getValue());
+            result = result.putUncachedAssumingStableStorage(TruffleString.fromJavaStringUncached(entry.getKey(), TS_ENCODING), entry.getValue());
         }
+        return result;
     }
 
-    private static void putAllUncachedGeneric(LinkedHashMap<Object, Object> map, EconomicMapStorage result) {
+    private static EconomicMapStorage putAllUncachedGeneric(LinkedHashMap<Object, Object> map, EconomicMapStorage result) {
         CompilerAsserts.neverPartOfCompilation();
         for (Entry<Object, Object> entry : map.entrySet()) {
-            result.putUncached(entry.getKey(), entry.getValue());
+            result = result.putUncachedAssumingStableStorage(entry.getKey(), entry.getValue());
         }
+        return result;
     }
 
     @Override
@@ -220,10 +233,10 @@ public class EconomicMapStorage extends ObjectHashMap {
     @GenerateCached(false)
     public abstract static class EconomicMapSetStringKey extends SpecializedSetStringKey {
         @Specialization
-        static void doIt(Node inliningTarget, HashingStorage self, TruffleString key, Object value,
+        static EconomicMapStorage doIt(Node inliningTarget, HashingStorage self, TruffleString key, Object value,
                         @Cached PyObjectHashNode hashNode,
                         @Cached ObjectHashMap.PutNode putNode) {
-            putNode.put(null, inliningTarget, (EconomicMapStorage) self, key, hashNode.execute(null, inliningTarget, key), value);
+            return (EconomicMapStorage) putNode.putAssumingStableStorage(null, inliningTarget, (EconomicMapStorage) self, key, hashNode.execute(null, inliningTarget, key), value);
         }
     }
 }

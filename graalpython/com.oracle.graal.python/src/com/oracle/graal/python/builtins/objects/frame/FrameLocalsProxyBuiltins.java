@@ -51,9 +51,9 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cell.PCell;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageDelItem;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetItem;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
@@ -78,6 +78,7 @@ import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.bytecode_dsl.BytecodeDSLFrameInfo;
 import com.oracle.graal.python.nodes.bytecode_dsl.PBytecodeDSLRootNode;
+import com.oracle.graal.python.nodes.frame.GetFrameLocalsNode.CopyExtraLocalsNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
@@ -139,7 +140,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         bytecodeFrame.setLocalValue(slot, value);
     }
 
-    private static Object lookup(VirtualFrame frame, Node inliningTarget, PFrameLocalsProxy self, Object key, PyObjectRichCompareBool equals, HashingStorageGetItem getItem) {
+    private static Object lookup(VirtualFrame frame, Node inliningTarget, PFrameLocalsProxy self, Object key, PyObjectRichCompareBool equals, HashingCollectionNodes.GetItemNode getItem) {
         int slot = findSlot(frame, inliningTarget, self, key, equals);
         if (slot >= 0) {
             Object value = getSlotValue(self, slot);
@@ -148,7 +149,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
             }
         }
         PDict extra = self.getFrame().getExtraLocals();
-        return extra == null ? null : getItem.execute(frame, inliningTarget, extra.getDictStorage(), key);
+        return extra == null ? null : getItem.execute(frame, inliningTarget, extra, key);
     }
 
     private static PDict extras(PFrameLocalsProxy self, PythonLanguage language) {
@@ -161,7 +162,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         return result;
     }
 
-    private static PDict snapshot(PFrameLocalsProxy self, PythonLanguage language, Node inliningTarget, HashingStorageSetItem setItem) {
+    private static PDict snapshot(VirtualFrame frame, PFrameLocalsProxy self, PythonLanguage language, Node inliningTarget, HashingStorageSetItem setItem, CopyExtraLocalsNode copyExtraLocals) {
         PDict result = PFactory.createDict(language);
         BytecodeFrame bytecodeFrame = self.getBytecodeFrame();
         BytecodeDSLFrameInfo info = bytecodeFrame == null ? null : (BytecodeDSLFrameInfo) bytecodeFrame.getFrameDescriptorInfo();
@@ -175,7 +176,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         LoopNode.reportLoopCount(inliningTarget, varCount);
         PDict extra = self.getFrame().getExtraLocals();
         if (extra != null) {
-            result.update(extra);
+            copyExtraLocals.execute(frame, inliningTarget, extra, result);
         }
         return result;
     }
@@ -186,12 +187,13 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         ITEMS
     }
 
-    private static Object[] snapshotEntries(PFrameLocalsProxy self, PythonLanguage language, Node inliningTarget, HashingStorageSetItem setItem, SnapshotEntryKind kind,
+    private static Object[] snapshotEntries(VirtualFrame frame, PFrameLocalsProxy self, PythonLanguage language, Node inliningTarget, HashingStorageSetItem setItem,
+                    CopyExtraLocalsNode copyExtraLocals, SnapshotEntryKind kind,
                     HashingStorageGetIterator getIterator,
                     HashingStorageIteratorNext iteratorNext,
                     HashingStorageIteratorKey iteratorKey,
                     HashingStorageIteratorValue iteratorValue) {
-        PDict snapshot = snapshot(self, language, inliningTarget, setItem);
+        PDict snapshot = snapshot(frame, self, language, inliningTarget, setItem, copyExtraLocals);
         HashingStorage storage = snapshot.getDictStorage();
         HashingStorageIterator iterator = getIterator.execute(inliningTarget, storage);
         ArrayBuilder<Object> result = new ArrayBuilder<>();
@@ -215,7 +217,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static Object get(VirtualFrame frame, PFrameLocalsProxy self, Object key,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached HashingStorageGetItem getItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
                         @Cached PRaiseNode raise) {
             Object value = lookup(frame, inliningTarget, self, key, equals, getItem);
             if (value != null) {
@@ -233,7 +235,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static Object get(VirtualFrame frame, PFrameLocalsProxy self, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached HashingStorageGetItem getItem) {
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
             Object value = lookup(frame, inliningTarget, self, key, equals, getItem);
             if (value == null) {
                 return defaultValue == PNone.NO_VALUE ? PNone.NONE : defaultValue;
@@ -250,9 +252,9 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached HashingStorageGetItem getItem,
-                        @Cached HashingStorageSetItem setItem,
-                        @Cached HashingStorageDelItem delItem,
+                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached HashingCollectionNodes.SetItemNode setItem,
+                        @Cached DelItemNode delItem,
                         @Cached PRaiseNode raise) {
             int slot = findSlot(frame, inliningTarget, self, key, equals);
             if (slot >= 0) {
@@ -267,13 +269,13 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                 }
             } else if (value == PNone.NO_VALUE) {
                 PDict extra = self.getFrame().getExtraLocals();
-                if (extra == null || getItem.execute(frame, inliningTarget, extra.getDictStorage(), key) == null) {
+                if (extra == null || getItem.execute(frame, inliningTarget, extra, key) == null) {
                     throw raise.raise(inliningTarget, PythonBuiltinClassType.KeyError, new Object[]{key});
                 }
-                delItem.execute(frame, inliningTarget, extra.getDictStorage(), key, extra);
+                delItem.execute(frame, inliningTarget, extra, key);
             } else {
                 PDict extra = extras(self, language);
-                extra.setDictStorage(setItem.execute(frame, inliningTarget, extra.getDictStorage(), key, value));
+                setItem.execute(frame, inliningTarget, extra, key, value);
             }
         }
     }
@@ -312,8 +314,9 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectGetIter getIter,
-                        @Cached HashingStorageSetItem setItem) {
-            return getIter.execute(frame, inliningTarget, snapshot(self, language, inliningTarget, setItem));
+                        @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals) {
+            return getIter.execute(frame, inliningTarget, snapshot(frame, self, language, inliningTarget, setItem, copyExtraLocals));
         }
     }
 
@@ -321,11 +324,12 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class CopyNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static PDict copy(PFrameLocalsProxy self,
+        static PDict copy(VirtualFrame frame, PFrameLocalsProxy self,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
-                        @Cached HashingStorageSetItem setItem) {
-            return snapshot(self, language, inliningTarget, setItem);
+                        @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals) {
+            return snapshot(frame, self, language, inliningTarget, setItem, copyExtraLocals);
         }
     }
 
@@ -333,15 +337,17 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class KeysNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static PList keys(PFrameLocalsProxy self,
+        static PList keys(VirtualFrame frame, PFrameLocalsProxy self,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext iteratorNext,
                         @Cached HashingStorageIteratorKey iteratorKey,
                         @Cached HashingStorageIteratorValue iteratorValue) {
-            return PFactory.createList(language, snapshotEntries(self, language, inliningTarget, setItem, SnapshotEntryKind.KEYS, getIterator, iteratorNext, iteratorKey, iteratorValue));
+            return PFactory.createList(language, snapshotEntries(frame, self, language, inliningTarget, setItem, copyExtraLocals, SnapshotEntryKind.KEYS, getIterator, iteratorNext, iteratorKey,
+                            iteratorValue));
         }
     }
 
@@ -349,15 +355,17 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class ValuesNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static PList values(PFrameLocalsProxy self,
+        static PList values(VirtualFrame frame, PFrameLocalsProxy self,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext iteratorNext,
                         @Cached HashingStorageIteratorKey iteratorKey,
                         @Cached HashingStorageIteratorValue iteratorValue) {
-            return PFactory.createList(language, snapshotEntries(self, language, inliningTarget, setItem, SnapshotEntryKind.VALUES, getIterator, iteratorNext, iteratorKey, iteratorValue));
+            return PFactory.createList(language, snapshotEntries(frame, self, language, inliningTarget, setItem, copyExtraLocals, SnapshotEntryKind.VALUES, getIterator, iteratorNext, iteratorKey,
+                            iteratorValue));
         }
     }
 
@@ -365,15 +373,17 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class ItemsNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static PList items(PFrameLocalsProxy self,
+        static PList items(VirtualFrame frame, PFrameLocalsProxy self,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext iteratorNext,
                         @Cached HashingStorageIteratorKey iteratorKey,
                         @Cached HashingStorageIteratorValue iteratorValue) {
-            return PFactory.createList(language, snapshotEntries(self, language, inliningTarget, setItem, SnapshotEntryKind.ITEMS, getIterator, iteratorNext, iteratorKey, iteratorValue));
+            return PFactory.createList(language, snapshotEntries(frame, self, language, inliningTarget, setItem, copyExtraLocals, SnapshotEntryKind.ITEMS, getIterator, iteratorNext, iteratorKey,
+                            iteratorValue));
         }
     }
 
@@ -384,7 +394,7 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PFrameLocalsProxy self, Object key,
                         @Bind Node inliningTarget,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached HashingStorageGetItem getItem) {
+                        @Cached HashingCollectionNodes.GetItemNode getItem) {
             return lookup(frame, inliningTarget, self, key, equals, getItem) != null;
         }
     }
@@ -393,12 +403,13 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     abstract static class ReprNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static TruffleString repr(PFrameLocalsProxy self,
+        static TruffleString repr(VirtualFrame frame, PFrameLocalsProxy self,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectReprAsTruffleStringNode repr,
-                        @Cached HashingStorageSetItem setItem) {
-            return repr.execute(null, inliningTarget, snapshot(self, language, inliningTarget, setItem));
+                        @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals) {
+            return repr.execute(frame, inliningTarget, snapshot(frame, self, language, inliningTarget, setItem, copyExtraLocals));
         }
     }
 
@@ -410,8 +421,9 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectRichCompare compare,
-                        @Cached HashingStorageSetItem setItem) {
-            return compare.execute(frame, inliningTarget, snapshot(self, language, inliningTarget, setItem), other, op);
+                        @Cached HashingStorageSetItem setItem,
+                        @Cached CopyExtraLocalsNode copyExtraLocals) {
+            return compare.execute(frame, inliningTarget, snapshot(frame, self, language, inliningTarget, setItem, copyExtraLocals), other, op);
         }
     }
 }
