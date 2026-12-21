@@ -6,7 +6,7 @@ test.test_dbm_sqlite3.DataTypes.test_datatypes_values @ darwin-arm64,linux-aarch
 test.test_dbm_sqlite3.Misuse.test_misuse_double_close @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_dbm_sqlite3.Misuse.test_misuse_double_create @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_dbm_sqlite3.Misuse.test_misuse_double_delete @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
-test.test_dbm_sqlite3.Misuse.test_misuse_empty_filename @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_dbm_sqlite3.Misuse.test_misuse_empty_filename @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64
 test.test_dbm_sqlite3.Misuse.test_misuse_invalid_flag @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_dbm_sqlite3.Misuse.test_misuse_invalid_key @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
 test.test_dbm_sqlite3.Misuse.test_misuse_iter_close1 @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
