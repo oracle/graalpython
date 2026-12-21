@@ -53,7 +53,7 @@ suite = {
             },
             {
                 "name": "tools",
-                "version": "539b1508c4a9b2d4205d4b5861e5b98f534db702",
+                "version": "e99bb1721a47d994d0d5f1dd8134fab4570c6380",
                 "subdir": True,
                 "urls": [
                     {"url": "https://github.com/oracle/graal", "kind": "git"},
@@ -61,7 +61,7 @@ suite = {
             },
             {
                 "name": "regex",
-                "version": "539b1508c4a9b2d4205d4b5861e5b98f534db702",
+                "version": "e99bb1721a47d994d0d5f1dd8134fab4570c6380",
                 "subdir": True,
                 "urls": [
                     {"url": "https://github.com/oracle/graal", "kind": "git"},
