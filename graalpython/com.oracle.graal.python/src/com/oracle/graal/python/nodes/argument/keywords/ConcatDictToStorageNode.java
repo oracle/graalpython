@@ -40,6 +40,7 @@
  */
 package com.oracle.graal.python.nodes.argument.keywords;
 
+import static com.oracle.graal.python.builtins.PythonBuiltinClassType.RuntimeError;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.T_KEYS;
 
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
@@ -59,6 +60,7 @@ import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
+import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.builtins.ListNodes;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectProfile;
 import com.oracle.graal.python.nodes.object.GetClassNode.GetPythonObjectClassNode;
@@ -103,15 +105,19 @@ public abstract class ConcatDictToStorageNode extends PNodeWithContext {
                     @SuppressWarnings("unused") @Exclusive @Cached GetCachedTpSlotsNode getSlots,
                     @Exclusive @Cached PrivateHashingStorageHasKey resultHasKey,
                     @Exclusive @Cached HashingStorageNodes.HashingStorageSetItem resultSetItem,
+                    @Cached PRaiseNode raiseNode,
+                    @Cached HashingStorageNodes.HashingStorageLen lenNode,
                     @Cached HashingStorageNodes.HashingStorageGetIterator getIterator,
                     @Cached HashingStorageNodes.HashingStorageIteratorNext iterNext,
                     @Cached HashingStorageNodes.HashingStorageIteratorKey iterKey,
+                    @Cached InlinedBranchProfile storageChangedProfile,
                     @Cached HashingStorageNodes.HashingStorageIteratorValue iterValue,
                     @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
                     @Exclusive @Cached StringNodes.CastToTruffleStringChecked0Node castToStringNode,
                     @Exclusive @Cached InlinedBranchProfile sameKeyProfile) throws SameDictKeyException {
         HashingStorage result = dest;
         HashingStorage otherStorage = other.getDictStorage();
+        int initialSize = lenNode.execute(inliningTarget, otherStorage);
         HashingStorageNodes.HashingStorageIterator it = getIterator.execute(inliningTarget, otherStorage);
         while (loopProfile.profile(inliningTarget, iterNext.execute(inliningTarget, otherStorage, it))) {
             Object key = iterKey.execute(inliningTarget, otherStorage, it);
@@ -122,6 +128,15 @@ public abstract class ConcatDictToStorageNode extends PNodeWithContext {
                 throw new SameDictKeyException(keyName);
             }
             result = resultSetItem.execute(frame, inliningTarget, result, key, value);
+            HashingStorage current = other.getDictStorage();
+            if (initialSize != lenNode.execute(inliningTarget, current)) {
+                throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
+            }
+            if (current != otherStorage) {
+                storageChangedProfile.enter(inliningTarget);
+                it.checkStorageTransition(otherStorage, current);
+                otherStorage = current;
+            }
         }
         return result;
     }

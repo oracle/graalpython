@@ -815,6 +815,7 @@ public final class PythonCextDictBuiltins {
                         @Cached SetItemWithHashNode setAItem,
                         @Cached HashingStorageLen lenNode,
                         @Cached PRaiseNode raiseNode,
+                        @Exclusive @Cached InlinedBranchProfile storageChangedProfile,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile) {
             HashingStorage bStorage = b.getDictStorage();
             int initialSize = lenNode.execute(inliningTarget, bStorage);
@@ -831,6 +832,7 @@ public final class PythonCextDictBuiltins {
                     throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.RuntimeError, MUTATED_DURING_UPDATE, "dict");
                 }
                 if (current != bStorage) {
+                    storageChangedProfile.enter(inliningTarget);
                     bIt.checkStorageTransition(bStorage, current);
                     bStorage = current;
                 }
@@ -850,7 +852,7 @@ public final class PythonCextDictBuiltins {
                         @Cached HashingCollectionNodes.GetItemNode getItemA,
                         @Cached SetItemNode setItemA,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
-                        @Cached InlinedBranchProfile noKeyProfile) {
+                        @Exclusive @Cached InlinedBranchProfile noKeyProfile) {
             Object attr = getKeys.execute(null, inliningTarget, b, T_KEYS);
             PList keys = listNode.execute(null, callNode.execute(null, attr));
 

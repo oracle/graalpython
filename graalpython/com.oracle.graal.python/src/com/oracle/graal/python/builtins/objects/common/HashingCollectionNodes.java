@@ -108,6 +108,8 @@ public abstract class HashingCollectionNodes {
     public abstract static class GetItemNode extends Node {
         public abstract Object execute(Frame frame, Node inliningTarget, Object collection, Object key);
 
+        public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, Object key);
+
         public final boolean hasKey(Frame frame, Node inliningTarget, Object collection, Object key) {
             return execute(frame, inliningTarget, collection, key) != null;
         }

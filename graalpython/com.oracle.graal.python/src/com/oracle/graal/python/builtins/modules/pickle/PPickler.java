@@ -141,6 +141,7 @@ import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.LoopNode;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
+import com.oracle.truffle.api.profiles.BranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedIntValueProfile;
 import com.oracle.truffle.api.strings.TranscodingErrorHandler;
@@ -592,6 +593,7 @@ public class PPickler extends PythonBuiltinObject {
 
         @CompilationFinal private long seenTypes;
 
+        private final BranchProfile storageChangedProfile = BranchProfile.create();
         private final int depth;
         // Keep recursive profiles separate for each role in the pickle stream.
         @Child private SaveNode dictKeySaveNode;
@@ -1155,6 +1157,7 @@ public class PPickler extends PythonBuiltinObject {
                     }
                     HashingStorage current = collection.getDictStorage();
                     if (current != storage) {
+                        storageChangedProfile.enter();
                         it.checkStorageTransition(storage, current);
                         storage = current;
                     }

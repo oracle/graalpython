@@ -122,6 +122,7 @@ public abstract class PyDictMerge extends PNodeWithContext {
                         @Cached HashingStorageGetIterator getMappingIter,
                         @Cached HashingStorageIteratorNext iterNext,
                         @Cached HashingStorageLen mappingLenNode,
+                        @Cached InlinedBranchProfile storageChangedProfile,
                         @Cached InlinedConditionProfile targetIsMapProfile,
                         @Cached PRaiseNode raiseNode) {
             if (target == mapping) {
@@ -150,6 +151,7 @@ public abstract class PyDictMerge extends PNodeWithContext {
                     throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.MUTATED_DURING_UPDATE, "dict");
                 }
                 if (current != mappingStorage) {
+                    storageChangedProfile.enter(inliningTarget);
                     iterator.checkStorageTransition(mappingStorage, current);
                     mappingStorage = current;
                 }

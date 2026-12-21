@@ -141,6 +141,7 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -440,18 +441,27 @@ public final class BuiltinFunctions extends PythonBuiltins {
      */
     @GenerateInline(false) // footprint reduction 68 -> 50
     abstract static class AllOrAnyHashingStorageNode extends PNodeWithContext {
-        abstract boolean execute(Frame frame, HashingStorage storageObj, AnyOrAllNodeType nodeType);
+        abstract boolean execute(Frame frame, PHashingCollection collection, AnyOrAllNodeType nodeType);
 
         @Specialization
-        protected boolean doHashStorage(VirtualFrame frame, HashingStorage hashingStorage, AnyOrAllNodeType nodeType,
+        protected boolean doHashStorage(VirtualFrame frame, PHashingCollection collection, AnyOrAllNodeType nodeType,
                         @Bind Node inliningTarget,
                         @Cached PyObjectIsTrueNode isTrueNode,
                         @Cached InlinedLoopConditionProfile loopConditionProfile,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached PRaiseNode raiseNode,
+                        @Cached InlinedBranchProfile storageChangedProfile,
                         @Cached HashingStorageGetIterator getIter,
                         @Cached HashingStorageIteratorNext getIterNext,
                         @Cached HashingStorageIteratorKey getIterKey) {
+            HashingStorage hashingStorage = collection.getDictStorage();
+            int size = lenNode.execute(inliningTarget, hashingStorage);
+            int remaining = size;
             HashingStorageIterator it = getIter.execute(inliningTarget, hashingStorage);
             while (loopConditionProfile.profile(inliningTarget, getIterNext.execute(inliningTarget, hashingStorage, it))) {
+                if (remaining-- == 0 && collection instanceof PDict) {
+                    throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.DICTIONARY_KEYS_CHANGED_DURING_ITERATION);
+                }
                 Object key = getIterKey.execute(inliningTarget, hashingStorage, it);
                 if (nodeType == AnyOrAllNodeType.ALL) {
                     if (!isTrueNode.execute(frame, key)) {
@@ -459,6 +469,15 @@ public final class BuiltinFunctions extends PythonBuiltins {
                     }
                 } else if (nodeType == AnyOrAllNodeType.ANY && isTrueNode.execute(frame, key)) {
                     return true;
+                }
+                HashingStorage current = collection.getDictStorage();
+                if (lenNode.execute(inliningTarget, current) != size) {
+                    throw raiseNode.raise(inliningTarget, RuntimeError, ErrorMessages.CHANGED_SIZE_DURING_ITERATION, collection instanceof PDict ? "dictionary" : "Set");
+                }
+                if (current != hashingStorage) {
+                    storageChangedProfile.enter(inliningTarget);
+                    it.checkStorageTransition(hashingStorage, current);
+                    hashingStorage = current;
                 }
             }
             return nodeType == AnyOrAllNodeType.ALL;
@@ -486,7 +505,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
         @Specialization(guards = "isBuiltinHashingCollection(object)")
         static boolean doHashColl(VirtualFrame frame, PHashingCollection object,
                         @Cached AllOrAnyHashingStorageNode allOrAnyNode) {
-            return allOrAnyNode.execute(frame, object.getDictStorage(), AnyOrAllNodeType.ALL);
+            return allOrAnyNode.execute(frame, object, AnyOrAllNodeType.ALL);
         }
 
         @Specialization
@@ -539,7 +558,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
         @Specialization(guards = "isBuiltinHashingCollection(object)")
         static boolean doHashColl(VirtualFrame frame, PHashingCollection object,
                         @Cached AllOrAnyHashingStorageNode allOrAnyNode) {
-            return allOrAnyNode.execute(frame, object.getDictStorage(), AnyOrAllNodeType.ANY);
+            return allOrAnyNode.execute(frame, object, AnyOrAllNodeType.ANY);
         }
 
         @Specialization

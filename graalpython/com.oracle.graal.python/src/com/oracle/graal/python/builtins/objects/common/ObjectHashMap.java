@@ -662,6 +662,7 @@ public class ObjectHashMap extends HashingStorage {
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
+                    checkStorage(owner, map);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
@@ -826,6 +827,7 @@ public class ObjectHashMap extends HashingStorage {
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
+                    checkStorage(owner, expectedStorage);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
@@ -1019,6 +1021,7 @@ public class ObjectHashMap extends HashingStorage {
             int i = 0;
             try {
                 for (; i < searchLimit; i++) {
+                    checkStorage(owner, map);
                     perturb >>>= PERTURB_SHIFT;
                     compactIndex = nextIndex(indicesLen, compactIndex, perturb);
                     int index = getIndex(metadata, indicesOffset, indexByteSize, compactIndex);
@@ -1030,6 +1033,7 @@ public class ObjectHashMap extends HashingStorage {
                                     map.keysEqual(frame, inliningTarget, unwrappedIndex, key, keyHash, owner, map, eqNode, indicesOffset, indexByteSize, compactIndex))) {
                         return removeEntry(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, unwrappedIndex);
                     }
+                    TruffleSafepoint.poll(inliningTarget);
                 }
             } finally {
                 LoopNode.reportLoopCount(eqNode, i);
@@ -1055,6 +1059,12 @@ public class ObjectHashMap extends HashingStorage {
         }
     }
 
+    private static void checkStorage(PHashingCollection owner, HashingStorage expectedStorage) throws StorageChangedException {
+        if (owner != null) {
+            owner.checkStorage(expectedStorage);
+        }
+    }
+
     private boolean keysEqual(Frame frame, Node inliningTarget, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
                     PyObjectRichCompareBool eqNode, int indicesOffset, int indexByteSize, int compactIndex) throws RestartLookupException, StorageChangedException {
         if (getHash(index) != keyHash) {
@@ -1065,9 +1075,7 @@ public class ObjectHashMap extends HashingStorage {
             return true;
         }
         boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
-        if (owner != null) {
-            owner.checkStorage(expectedStorage);
-        }
+        checkStorage(owner, expectedStorage);
         // Like CPython, verify that the dense entry still holds the original key. Our callers
         // also use the sparse bucket, which can move on reinsertion even for the same dense entry.
         if (getKey(index) != originalKey || unwrapIndex(getIndex(metadata, indicesOffset, indexByteSize, compactIndex)) != index) {
