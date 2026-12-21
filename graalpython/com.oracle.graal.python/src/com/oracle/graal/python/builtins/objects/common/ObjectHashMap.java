@@ -604,7 +604,7 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile foundEqKey,
                         @Cached InlinedCountingConditionProfile collisionFoundNoValue,
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
-                        @Cached PyObjectRichCompareBool eqNode) throws StorageChangedException {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
                     return doGet(frame, map, key, keyHash, owner, indexByteSize, entryCapacity, inliningTarget, foundNullKey, foundSameHashKey,
@@ -623,7 +623,7 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException, StorageChangedException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
@@ -636,7 +636,7 @@ public class ObjectHashMap extends HashingStorage {
             }
             if (foundSameHashKey.profile(inliningTarget, index != DUMMY_INDEX)) {
                 int unwrappedIndex = unwrapIndex(index);
-                if (foundEqKey.profile(inliningTarget, map.keysEqual(frame, inliningTarget, unwrappedIndex, key, keyHash, owner, map, eqNode, indicesOffset, indexByteSize, compactIndex))) {
+                if (foundEqKey.profile(inliningTarget, eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
                     return map.getValue(unwrappedIndex);
                 } else if (!isCollision(getIndex(metadata, indicesOffset, indexByteSize, compactIndex))) {
                     // ^ note: we need to re-read the bucket,
@@ -653,7 +653,7 @@ public class ObjectHashMap extends HashingStorage {
         private static Object getCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner, Node inliningTarget,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int indicesLen, int compactIndex) throws RestartLookupException,
+                        KeysEqualNode eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int indicesLen, int compactIndex) throws RestartLookupException,
                         StorageChangedException {
             int index;
             // collision: intentionally counted loop
@@ -671,7 +671,7 @@ public class ObjectHashMap extends HashingStorage {
                     }
                     if (index != DUMMY_INDEX) {
                         int unwrappedIndex = unwrapIndex(index);
-                        if (collisionFoundEqKey.profile(inliningTarget, map.keysEqual(frame, inliningTarget, unwrappedIndex, key, keyHash, owner, map, eqNode, indicesOffset, indexByteSize,
+                        if (collisionFoundEqKey.profile(inliningTarget, eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize,
                                         compactIndex))) {
                             return map.getValue(unwrappedIndex);
                         } else if (!isCollision(getIndex(metadata, indicesOffset, indexByteSize, compactIndex))) {
@@ -744,7 +744,7 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
                         @Cached InlinedBranchProfile rehash1Profile,
                         @Cached InlinedBranchProfile rehash2Profile,
-                        @Cached PyObjectRichCompareBool eqNode) throws StorageChangedException {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
                     return doPut(frame, map, key, keyHash, value, owner, expectedStorage, keepExisting, entryCapacity, indexByteSize, inliningTarget, foundNullKey, foundEqKey,
@@ -766,7 +766,7 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile collisionFoundEqKey,
                         InlinedBranchProfile rehash1Profile,
                         InlinedBranchProfile rehash2Profile,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException, StorageChangedException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
@@ -781,7 +781,7 @@ public class ObjectHashMap extends HashingStorage {
             }
 
             if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
-                            map.keysEqual(frame, inliningTarget, unwrapIndex(index), key, keyHash, owner, expectedStorage, eqNode, indicesOffset, indexByteSize, compactIndex))) {
+                            eqNode.execute(frame, inliningTarget, map, unwrapIndex(index), key, keyHash, owner, expectedStorage, indicesOffset, indexByteSize, compactIndex))) {
                 return putExisting(map, index, value, keepExisting);
             }
 
@@ -816,7 +816,7 @@ public class ObjectHashMap extends HashingStorage {
         private static Object putCollision(Frame frame, ObjectHashMap map, Object key, long keyHash, Object value, PHashingCollection owner, HashingStorage expectedStorage, boolean keepExisting,
                         Node inliningTarget,
                         InlinedCountingConditionProfile collisionFoundNoValue, InlinedCountingConditionProfile collisionFoundEqKey,
-                        InlinedBranchProfile rehash2Profile, PyObjectRichCompareBool eqNode,
+                        InlinedBranchProfile rehash2Profile, KeysEqualNode eqNode,
                         byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int entryCapacity, int indicesLen, int compactIndex, int index)
                         throws RestartLookupException, StorageChangedException {
             markCollision(metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex);
@@ -841,7 +841,7 @@ public class ObjectHashMap extends HashingStorage {
                                         reuseDummy ? firstDummy : compactIndex, reuseDummy, owner, keepExisting);
                     }
                     if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
-                                    map.keysEqual(frame, inliningTarget, unwrapIndex(index), key, keyHash, owner, expectedStorage, eqNode, indicesOffset, indexByteSize, compactIndex))) {
+                                    eqNode.execute(frame, inliningTarget, map, unwrapIndex(index), key, keyHash, owner, expectedStorage, indicesOffset, indexByteSize, compactIndex))) {
                         return putExisting(map, index, value, keepExisting);
                     }
                     // Finish the lookup before reusing a dummy. An equal key can follow it.
@@ -959,7 +959,7 @@ public class ObjectHashMap extends HashingStorage {
                         @Cached InlinedCountingConditionProfile foundEqKey,
                         @Cached InlinedCountingConditionProfile collisionFoundNoValue,
                         @Cached InlinedCountingConditionProfile collisionFoundEqKey,
-                        @Cached PyObjectRichCompareBool eqNode) throws StorageChangedException {
+                        @Cached KeysEqualNode eqNode) throws StorageChangedException {
             while (true) {
                 try {
                     return doRemove(frame, inliningTarget, map, key, keyHash, owner, entryCapacity, indexByteSize, foundNullKey, foundEqKey,
@@ -977,7 +977,7 @@ public class ObjectHashMap extends HashingStorage {
                         InlinedCountingConditionProfile foundEqKey,
                         InlinedCountingConditionProfile collisionFoundNoValue,
                         InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode) throws RestartLookupException, StorageChangedException {
+                        KeysEqualNode eqNode) throws RestartLookupException, StorageChangedException {
             assert map.checkInternalState(entryCapacity, indexByteSize);
             byte[] metadata = map.metadata;
             int indicesLen = getBucketsCount(metadata, entryCapacity, indexByteSize);
@@ -994,7 +994,7 @@ public class ObjectHashMap extends HashingStorage {
 
             int unwrappedIndex = unwrapIndex(index);
             if (foundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
-                            map.keysEqual(frame, inliningTarget, unwrappedIndex, key, keyHash, owner, map, eqNode, indicesOffset, indexByteSize, compactIndex))) {
+                            eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
                 return removeEntry(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, unwrappedIndex);
             }
             return removeCollision(frame, inliningTarget, map, key, keyHash, owner, collisionFoundNoValue, collisionFoundEqKey, eqNode, metadata, indicesOffset, indexByteSize,
@@ -1013,7 +1013,7 @@ public class ObjectHashMap extends HashingStorage {
         @InliningCutoff
         private static Object removeCollision(Frame frame, Node inliningTarget, ObjectHashMap map, Object key, long keyHash, PHashingCollection owner,
                         InlinedCountingConditionProfile collisionFoundNoValue, InlinedCountingConditionProfile collisionFoundEqKey,
-                        PyObjectRichCompareBool eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int indicesLen, int compactIndex)
+                        KeysEqualNode eqNode, byte[] metadata, int indicesOffset, int indexByteSize, int physicalCollisionMask, int indicesLen, int compactIndex)
                         throws RestartLookupException, StorageChangedException {
             int unwrappedIndex;
             long perturb = keyHash;
@@ -1030,7 +1030,7 @@ public class ObjectHashMap extends HashingStorage {
                     }
                     unwrappedIndex = unwrapIndex(index);
                     if (collisionFoundEqKey.profile(inliningTarget, index != DUMMY_INDEX &&
-                                    map.keysEqual(frame, inliningTarget, unwrappedIndex, key, keyHash, owner, map, eqNode, indicesOffset, indexByteSize, compactIndex))) {
+                                    eqNode.execute(frame, inliningTarget, map, unwrappedIndex, key, keyHash, owner, map, indicesOffset, indexByteSize, compactIndex))) {
                         return removeEntry(map, metadata, indicesOffset, indexByteSize, physicalCollisionMask, compactIndex, unwrappedIndex);
                     }
                     TruffleSafepoint.poll(inliningTarget);
@@ -1044,7 +1044,7 @@ public class ObjectHashMap extends HashingStorage {
         }
     }
 
-    private static final class RestartLookupException extends Exception {
+    static final class RestartLookupException extends Exception {
         private static final long serialVersionUID = -5517471989238569331L;
         private static final RestartLookupException INSTANCE = new RestartLookupException();
 
@@ -1065,23 +1065,38 @@ public class ObjectHashMap extends HashingStorage {
         }
     }
 
-    private boolean keysEqual(Frame frame, Node inliningTarget, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
-                    PyObjectRichCompareBool eqNode, int indicesOffset, int indexByteSize, int compactIndex) throws RestartLookupException, StorageChangedException {
-        if (getHash(index) != keyHash) {
-            return false;
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class KeysEqualNode extends Node {
+        abstract boolean execute(Frame frame, Node inliningTarget, ObjectHashMap map, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
+                        int indicesOffset, int indexByteSize, int compactIndex) throws RestartLookupException, StorageChangedException;
+
+        @Specialization
+        static boolean compare(Frame frame, Node inliningTarget, ObjectHashMap map, int index, Object key, long keyHash, PHashingCollection owner, HashingStorage expectedStorage,
+                        int indicesOffset, int indexByteSize, int compactIndex,
+                        @Cached InlinedConditionProfile bothStrings,
+                        @Cached TruffleString.EqualNode equalNode,
+                        @Cached PyObjectRichCompareBool eqNode) throws RestartLookupException, StorageChangedException {
+            if (map.getHash(index) != keyHash) {
+                return false;
+            }
+            Object originalKey = map.getKey(index);
+            if (originalKey == key) {
+                return true;
+            }
+            if (bothStrings.profile(inliningTarget, originalKey instanceof TruffleString && key instanceof TruffleString)) {
+                return equalNode.execute((TruffleString) originalKey, (TruffleString) key, TS_ENCODING);
+            }
+            boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
+            checkStorage(owner, expectedStorage);
+            // Like CPython, verify that the dense entry still holds the original key. Our callers
+            // also use the sparse bucket, which can move on reinsertion even for the same dense entry.
+            if (map.getKey(index) != originalKey || unwrapIndex(getIndex(map.metadata, indicesOffset, indexByteSize, compactIndex)) != index) {
+                throw RestartLookupException.INSTANCE;
+            }
+            return result;
         }
-        Object originalKey = getKey(index);
-        if (originalKey == key) {
-            return true;
-        }
-        boolean result = eqNode.executeEq(frame, inliningTarget, originalKey, key);
-        checkStorage(owner, expectedStorage);
-        // Like CPython, verify that the dense entry still holds the original key. Our callers
-        // also use the sparse bucket, which can move on reinsertion even for the same dense entry.
-        if (getKey(index) != originalKey || unwrapIndex(getIndex(metadata, indicesOffset, indexByteSize, compactIndex)) != index) {
-            throw RestartLookupException.INSTANCE;
-        }
-        return result;
     }
 
     /**
