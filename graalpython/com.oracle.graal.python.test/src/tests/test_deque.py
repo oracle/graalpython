@@ -86,6 +86,16 @@ class TestBasic(unittest.TestCase):
         self.assertEqual(right, list(range(150, 400)))
         self.assertEqual(list(d), list(range(50, 150)))
 
+    def test_truth_with_overridden_len(self):
+        class InvertedDeque(deque):
+            def __len__(self):
+                return 0 if super().__len__() else 2
+
+        d = InvertedDeque()
+        self.assertIs(d or 0, d)
+        d.append(1)
+        self.assertFalse(d)
+
     def test_maxlen(self):
         self.assertRaises(ValueError, deque, 'abc', -1)
         self.assertRaises(ValueError, deque, 'abc', -2)
