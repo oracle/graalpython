@@ -338,9 +338,9 @@ test.test_sqlite3.test_regression.RegressionTests.test_table_lock_cursor_non_rea
 test.test_sqlite3.test_regression.RegressionTests.test_table_lock_cursor_replace_stmt @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_regression.RegressionTests.test_type_map_usage @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_regression.RegressionTests.test_workaround_for_buggy_sqlite_transfer_bindings @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_ctx_mgr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
-test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_executescript @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
-test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_default @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_ctx_mgr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64-github
+test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_compat_executescript @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64-github
+test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_default @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_delete @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_disabled_ctx_mgr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
@@ -354,7 +354,7 @@ test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_enabled_
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_enabled_then_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_enabled_txn_ctl @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_explicit_then_disabled @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_setget @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github
+test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_setget @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64-github
 test.test_sqlite3.test_transactions.AutocommitAttribute.test_autocommit_setget_invalid @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.IsolationLevelFromInit.test_isolation_level_begin @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_sqlite3.test_transactions.IsolationLevelFromInit.test_isolation_level_default @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
