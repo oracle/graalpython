@@ -46,6 +46,7 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.util.List;
 
+import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.Slot;
 import com.oracle.graal.python.annotations.Slot.SlotKind;
 import com.oracle.graal.python.annotations.Slot.SlotSignature;
@@ -123,32 +124,33 @@ public final class ClassmethodBuiltins extends PythonBuiltins {
     @GenerateUncached
     @GenerateNodeFactory
     abstract static class GetNode extends DescrGetBuiltinNode {
+        // Like CPython's cm_descr_get, wrap even a builtin descriptor in an ordinary method.
         // If self.getCallable() is null, let the next @Specialization handle that
         @Specialization(guards = {"isSingleContext()", "isNoValue(type) == typeIsNoValue", "cachedSelf == self", "cachedCallable != null"}, limit = "3")
         static Object getCached(@SuppressWarnings("unused") PDecoratedMethod self, Object obj, Object type,
                         @Bind Node inliningTarget,
+                        @Bind PythonLanguage language,
                         @SuppressWarnings("unused") @Cached(value = "self", weak = true) PDecoratedMethod cachedSelf,
                         @Cached(value = "self.getCallable()", weak = true) Object cachedCallable,
                         @Cached("isNoValue(type)") boolean typeIsNoValue,
-                        @Exclusive @Cached GetClassNode getClass,
-                        @Exclusive @Cached MethodNodes.MakeMethodNode makeMethod) {
+                        @Exclusive @Cached GetClassNode getClass) {
             Object actualType = typeIsNoValue ? getClass.execute(inliningTarget, obj) : type;
-            return makeMethod.execute(inliningTarget, actualType, cachedCallable);
+            return PFactory.createMethod(language, actualType, cachedCallable);
         }
 
         @InliningCutoff
         @Specialization(replaces = "getCached")
         static Object get(PDecoratedMethod self, Object obj, Object type,
                         @Bind Node inliningTarget,
+                        @Bind PythonLanguage language,
                         @Exclusive @Cached GetClassNode getClass,
-                        @Exclusive @Cached MethodNodes.MakeMethodNode makeMethod,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             Object actualType = PGuards.isNoValue(type) ? getClass.execute(inliningTarget, obj) : type;
             Object callable = self.getCallable();
             if (callable == null) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.RuntimeError, ErrorMessages.UNINITIALIZED_S_OBJECT, "classmethod");
             }
-            return makeMethod.execute(inliningTarget, actualType, callable);
+            return PFactory.createMethod(language, actualType, callable);
         }
     }
 

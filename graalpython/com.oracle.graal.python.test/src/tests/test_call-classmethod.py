@@ -150,6 +150,27 @@ def test_classmethod_wraps_bound_method():
     assert D().method() == (receiver, D)
 
 
+def test_classmethod_wraps_builtin_descriptor():
+    from types import MethodType
+    from unittest import TestCase
+
+    class C:
+        append = classmethod(list.append)
+        get_mro = classmethod(type.mro)
+
+    class D(C):
+        pass
+
+    for obj, cls in ((C, C), (C(), C), (D, D), (D(), D)):
+        method = obj.append
+        assert type(method) is MethodType
+        assert method.__self__ is cls
+        assert method.__func__ is list.append
+        with TestCase().assertRaises(TypeError):
+            method(1)
+        assert obj.get_mro() == list(cls.__mro__)
+
+
 def test_classmethod_descriptor_get_errors():
     descriptor = dict.__dict__["fromkeys"]
 
