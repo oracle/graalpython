@@ -67,6 +67,9 @@ public final class PythonSourceOptions {
         default -> throw new IllegalArgumentException("Expected file, eval, single, or an empty value.");
     }));
 
+    @Option(category = OptionCategory.INTERNAL, stability = OptionStability.STABLE, help = "Filename given to compile() for this source, reported instead of the source path") //
+    public static final OptionKey<String> Filename = new OptionKey<>("");
+
     @Option(category = OptionCategory.USER, stability = OptionStability.STABLE, help = "Run this source with a fresh globals dictionary instead of the main module globals") //
     public static final OptionKey<Boolean> NewGlobals = new OptionKey<>(false);
 

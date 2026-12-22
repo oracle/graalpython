@@ -927,6 +927,9 @@ public final class PythonLanguage extends TruffleLanguage<PythonContext> {
                         if (src.length() == truffleFile.size() || src.getBytes().length == truffleFile.size()) {
                             sourceBuilder = Source.newBuilder(ID, truffleFile);
                             sourceBuilder.content(src);
+                            // The path of the source is canonical; SyntaxError.filename uses the
+                            // given name, like co_filename.
+                            sourceBuilder.option("python.Filename", name.toJavaStringUncached());
                         }
                     }
                 } catch (SecurityException | IOException | InvalidPathException e) {

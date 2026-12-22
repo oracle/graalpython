@@ -147,11 +147,11 @@ public abstract class PythonManagedClass extends PythonObject implements PythonA
      * Invoke metaclass mro() method and set the result as new method resolution order.
      */
     @TruffleBoundary
-    public void invokeMro(Node node) {
-        PythonAbstractClass[] mro = ComputeMroNode.invokeMro(node, this);
-        if (mro != null) {
-            this.setMRO(mro);
-        }
+    void invokeMro(Node node, Object mroMeth) {
+        setMRO(ComputeMroNode.invokeMro(node, this, mroMeth));
+    }
+
+    void markMroInitialized() {
         mroInitialized = true;
     }
 

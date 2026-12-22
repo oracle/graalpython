@@ -60,6 +60,7 @@ import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObject
 import com.oracle.graal.python.pegparser.ParserCallbacks;
 import com.oracle.graal.python.pegparser.tokenizer.SourceRange;
 import com.oracle.graal.python.runtime.PythonContext;
+import com.oracle.graal.python.runtime.PythonSourceOptions;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.exception.PIncompleteSourceException;
 import com.oracle.graal.python.runtime.object.PFactory;
@@ -205,7 +206,8 @@ public class ParserCallbacksImpl implements ParserCallbacks {
     }
 
     private static TruffleString getFilename(Source source) {
-        TruffleString filename = toTruffleStringUncached(source.getPath());
+        String given = source.getOptions(PythonLanguage.get(null)).get(PythonSourceOptions.Filename);
+        TruffleString filename = toTruffleStringUncached(given.isEmpty() ? source.getPath() : given);
         if (filename == null) {
             filename = toTruffleStringUncached(source.getName());
             if (filename == null) {

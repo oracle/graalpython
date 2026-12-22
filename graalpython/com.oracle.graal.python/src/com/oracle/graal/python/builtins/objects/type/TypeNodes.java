@@ -1414,6 +1414,27 @@ public abstract class TypeNodes {
         }
     }
 
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    abstract static class LookupCustomMroNode extends Node {
+        abstract Object execute(VirtualFrame frame, Node inliningTarget, Object metaclass, PythonAbstractClass cls);
+
+        @Specialization
+        static Object lookup(VirtualFrame frame, Node inliningTarget, Object metaclass, PythonAbstractClass cls,
+                        @Cached BuiltinClassProfiles.IsBuiltinClassExactProfile isType,
+                        @Cached LookupSpecialMethodNode.Dynamic lookupMro) {
+            if (isType.profileClass(inliningTarget, metaclass, PythonBuiltinClassType.PythonClass)) {
+                return null;
+            }
+            Object method = lookupMro.execute(frame, inliningTarget, metaclass, T_MRO, cls);
+            if (method instanceof PBuiltinFunction f && f.getBuiltinNodeFactory() instanceof TypeBuiltinsFactory.MroNodeFactory) {
+                return null;
+            }
+            return method;
+        }
+    }
+
     public abstract static class ComputeMroNode extends Node {
 
         @TruffleBoundary
@@ -1427,17 +1448,7 @@ public abstract class TypeNodes {
         }
 
         @TruffleBoundary
-        static PythonAbstractClass[] invokeMro(Node node, PythonAbstractClass cls) {
-            Object type = GetClassNode.executeUncached(cls);
-            if (BuiltinClassProfiles.IsBuiltinClassExactProfile.profileClassSlowPath(type, PythonBuiltinClassType.PythonClass)) {
-                // Default type.mro
-                return null;
-            }
-            Object mroMeth = LookupSpecialMethodNode.Dynamic.executeUncached(type, T_MRO, cls);
-            if (mroMeth instanceof PBuiltinFunction f && f.getNodeClass() != null && TypeBuiltins.MroNode.class.isAssignableFrom(f.getNodeClass())) {
-                // Default type.mro
-                return null;
-            }
+        static PythonAbstractClass[] invokeMro(Node node, PythonAbstractClass cls, Object mroMeth) {
             Object mroObj = CallUnaryMethodNode.getUncached().executeObject(mroMeth, cls);
             PTuple mroTuple = TupleNodes.ConstructTupleNode.getUncached().execute(null, mroObj);
             SequenceStorage mroStorage = mroTuple.getSequenceStorage();
@@ -1449,9 +1460,9 @@ public abstract class TypeNodes {
 
             PythonAbstractClass[] currentMRO;
             if (invokeMro) {
-                PythonAbstractClass[] mro = invokeMro(node, cls);
-                if (mro != null) {
-                    return mro;
+                Object mroMeth = TypeNodesFactory.LookupCustomMroNodeGen.getUncached().execute(null, null, GetClassNode.executeUncached(cls), cls);
+                if (mroMeth != null) {
+                    return invokeMro(node, cls, mroMeth);
                 }
             }
 
@@ -1881,6 +1892,9 @@ public abstract class TypeNodes {
             }
 
             // Call __init_subclass__ on the parent of a newly generated type
+            if (!mroContains(getMroStorageNode.execute(inliningTarget, newType), newType)) {
+                throw raise.raise(inliningTarget, TypeError, ErrorMessages.SUPER_OBJ_S_N_IS_NOT_INST_OR_SUBTYPE_OF_N, "type", newType, newType);
+            }
             SuperObject superObject = PFactory.createSuperObject(language);
             superObject.init(newType, newType, newType);
             callInitSubclassNode.execute(frame, getInitSubclassNode.execute(frame, superObject), PythonUtils.EMPTY_OBJECT_ARRAY, kwds);
@@ -1888,6 +1902,15 @@ public abstract class TypeNodes {
             newType.initializeMroShape(language);
 
             return newType;
+        }
+
+        private static boolean mroContains(MroSequenceStorage mro, Object cls) {
+            for (int i = 0; i < mro.length(); i++) {
+                if (mro.getPythonClassItemNormalized(i) == cls) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
@@ -1928,6 +1951,8 @@ public abstract class TypeNodes {
         static PythonClass typeMetaclass(VirtualFrame frame, TruffleString name, PTuple bases, PDict namespace, Object metaclass,
                         @Bind Node inliningTarget,
                         @Cached("createFor($node)") BoundaryCallData boundaryCallData,
+                        @Cached LookupCustomMroNode lookupCustomMro,
+                        @Cached InlinedConditionProfile hasCustomMro,
                         @Cached SetItemWithHashNode setHashingStorageItem,
                         @Cached GetOrCreateDictNode getOrCreateDictNode,
                         @Cached HashingStorageGetIterator getHashingStorageIterator,
@@ -2004,7 +2029,16 @@ public abstract class TypeNodes {
             }
 
             // 3.) invoke metaclass mro() method
-            pythonClass.invokeMro(inliningTarget);
+            Object mroMeth = lookupCustomMro.execute(frame, inliningTarget, metaclass, pythonClass);
+            if (hasCustomMro.profile(inliningTarget, mroMeth != null)) {
+                Object mroState = BoundaryCallContext.enter(frame, language, context, boundaryCallData);
+                try {
+                    pythonClass.invokeMro(inliningTarget, mroMeth);
+                } finally {
+                    BoundaryCallContext.exit(frame, language, context, mroState);
+                }
+            }
+            pythonClass.markMroInitialized();
 
             // see cpython://Objects/typeobject.c#type_new_slots
             // may_add_dict = base->tp_dictoffset == 0
