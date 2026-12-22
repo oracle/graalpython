@@ -90,7 +90,7 @@ def test_compile_invalid_optimize_is_value_error():
 def test_compile_syntax_error_keeps_given_filename():
     import os, tempfile
     src = "x = (\n"
-    with tempfile.TemporaryDirectory() as d:
+    with tempfile.TemporaryDirectory(dir=os.getcwd()) as d:
         dirname = os.path.join(d, "real")
         os.mkdir(dirname)
         try:
@@ -100,7 +100,7 @@ def test_compile_syntax_error_keeps_given_filename():
             pass
         for base in ["mod1.py"] + ([] if os.name == "nt" else ["mod:2.py"]):
             path = os.path.join(dirname, base)
-            with open(path, "w") as f:
+            with open(path, "w", newline="") as f:
                 f.write(src)
             # a relative name and an absolute one through a symlink, neither of them canonical
             for name in (os.path.relpath(path), path):
