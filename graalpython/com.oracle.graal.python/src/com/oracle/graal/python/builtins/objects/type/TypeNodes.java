@@ -1881,6 +1881,9 @@ public abstract class TypeNodes {
             }
 
             // Call __init_subclass__ on the parent of a newly generated type
+            if (!mroContains(getMroStorageNode.execute(inliningTarget, newType), newType)) {
+                throw raise.raise(inliningTarget, TypeError, ErrorMessages.SUPER_OBJ_S_N_IS_NOT_INST_OR_SUBTYPE_OF_N, "type", newType, newType);
+            }
             SuperObject superObject = PFactory.createSuperObject(language);
             superObject.init(newType, newType, newType);
             callInitSubclassNode.execute(frame, getInitSubclassNode.execute(frame, superObject), PythonUtils.EMPTY_OBJECT_ARRAY, kwds);
@@ -1888,6 +1891,15 @@ public abstract class TypeNodes {
             newType.initializeMroShape(language);
 
             return newType;
+        }
+
+        private static boolean mroContains(MroSequenceStorage mro, Object cls) {
+            for (int i = 0; i < mro.length(); i++) {
+                if (mro.getPythonClassItemNormalized(i) == cls) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
