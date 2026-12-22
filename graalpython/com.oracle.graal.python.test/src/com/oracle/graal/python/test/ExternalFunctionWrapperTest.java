@@ -47,6 +47,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
@@ -91,6 +92,7 @@ import com.oracle.graal.python.nodes.function.PythonBuiltinFrameArgsNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.runtime.CallerFlags;
+import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.util.PythonUtils.PrototypeNodeFactory;
 import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.Truffle;
@@ -261,7 +263,7 @@ public class ExternalFunctionWrapperTest {
                 assertArrayEquals(extras, (Object[]) value);
                 varargs++;
             } else if (reader instanceof ReadVarKeywordsNode) {
-                assertArrayEquals(keywords, (PKeyword[]) value);
+                assertSame(keywords, value);
                 kwargs++;
             } else {
                 fail("unexpected production reader: " + reader.getClass());
@@ -318,7 +320,7 @@ public class ExternalFunctionWrapperTest {
                 Field vararg = Signature.class.getDeclaredField("varArgIndex");
                 vararg.setAccessible(true);
                 assertEquals(spec.vararg, vararg.getInt(signature));
-                assertEquals(-1, signature.getPositionalOnlyArgIndex());
+                assertEquals(parameters.size(), signature.getPositionalOnlyArgIndex());
                 assertEquals(spec.kwargs, signature.takesVarKeywordArgs());
                 assertEquals(spec.owner, signature.checkEnclosingType());
                 assertEquals(spec.hidden, signature.isHidden());
@@ -348,6 +350,12 @@ public class ExternalFunctionWrapperTest {
                     Object[] user = new Object[positional.length - upfront + extras.length];
                     System.arraycopy(positional, upfront, user, 0, positional.length - upfront);
                     System.arraycopy(extras, 0, user, positional.length - upfront, extras.length);
+                    if (spec.closure && size == 0) {
+                        for (TruffleString name : signature.getKeywordNames()) {
+                            PKeyword[] override = {new PKeyword(name, new Object())};
+                            assertThrows(PException.class, () -> CreateArgumentsNode.executeUncached(NAME, user, override, signature, positional[0], cls, new Object[0], defaults, true));
+                        }
+                    }
                     Object[] bound = CreateArgumentsNode.executeUncached(NAME, user, keywords, signature, positional[0], cls, new Object[0], defaults, true);
                     WrapperBase body = (WrapperBase) production.getFactory().createNode();
                     initializeReaders(body, signature);

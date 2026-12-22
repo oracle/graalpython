@@ -113,7 +113,7 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
      *            may be empty).
      * @param signature The callee's signature (i.e. specifies how the callee needs to be invoked).
      * @param self The primary (aka. self) object.
-     * @param classObject The class object (if the invoked method is a class method).
+     * @param classObject The defining class, used only for native METH_METHOD calls.
      * @param defaults Array of default values for positional arguments.
      * @param kwdefaults Array of default values for keyword arguments.
      * @param methodcall Indicates if this creates arguments for a method call. This is only used
@@ -168,21 +168,25 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
             if (cachedMaxPos > 0) {
                 PArguments.setArgument(pArguments, 0, self);
             }
-            if (classObject != null) {
-                upfront++;
-                PArguments.setArgument(pArguments, 1, classObject);
-            }
+        }
+
+        int positionalLimit = cachedMaxPos;
+        if (classObject != null) {
+            // Only self comes from Python. Keep the defining class in the wrapper's second
+            // argument and forward every positional argument after self to *args.
+            positionalLimit = 1;
+            PArguments.setArgument(pArguments, 1, classObject);
         }
 
         int avail = cachedLen + upfront;
 
         // put as many positional input arguments into place as available
-        int input_argcount = applyPositional.execute(inliningTarget, userArguments, pArguments, upfront, cachedMaxPos, cachedLen);
+        int input_argcount = applyPositional.execute(inliningTarget, userArguments, pArguments, upfront, positionalLimit, cachedLen);
 
         int nextIndex = cachedMaxPos + cachedNumKwds;
         // collect extra positional arguments into the *vararg
         if (signature.takesVarArgs()) {
-            int args_left = cachedMaxPos - upfront;
+            int args_left = positionalLimit - upfront;
             Object[] varargs;
             if (args_left < 0) {
                 // everything goes to starargs, including any magic self
@@ -200,9 +204,6 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
             tooManyArgs = true;
         }
 
-        // handle keyword arguments
-        // match the keywords given at the call site to the argument names.
-        // the called node takes and collect the rest in the keywords.
         if (keywords.length > 0) {
             // the lazy node acts as a profile
             applyKeywords.get(inliningTarget).execute(callableOrName, signature, pArguments, keywords, nextIndex);
@@ -445,11 +446,15 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                         @Cached("cachedSignature.takesVarKeywordArgs()") boolean takesVarKwds,
                         @Cached(value = "cachedSignature.getParameterIds()", dimensions = 1) TruffleString[] parameters,
                         @Cached("parameters.length") int positionalParamNum,
-                        @Cached(value = "cachedSignature.getKeywordNames()", dimensions = 1) TruffleString[] kwNames,
+                        @Cached(value = "cachedSignature.getVisibleKeywordNames()", dimensions = 1) TruffleString[] kwNames,
                         @Exclusive @Cached InlinedBranchProfile posArgOnlyPassedAsKeywordProfile,
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
                         @Exclusive @Cached SearchNamedParameterNode searchKwNode) {
+            if (cachedSignature.forwardsAllKeywords()) {
+                PArguments.setArgument(pArguments, kwargsIndex, keywords);
+                return;
+            }
             PKeyword[] unusedKeywords = takesVarKwds ? PKeyword.create(kwLen) : null;
             // same as below
             int k = 0;
@@ -501,10 +506,15 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                         @Exclusive @Cached InlinedBranchProfile posArgOnlyPassedAsKeywordProfile,
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
-                        @Exclusive @Cached SearchNamedParameterNode searchKwNode) {
+                        @Exclusive @Cached SearchNamedParameterNode searchKwNode,
+                        @Cached InlinedConditionProfile forwardKeywordsProfile) {
+            if (forwardKeywordsProfile.profile(inliningTarget, calleeSignature.forwardsAllKeywords())) {
+                PArguments.setArgument(pArguments, kwargsIndex, keywords);
+                return;
+            }
             TruffleString[] parameters = calleeSignature.getParameterIds();
             int positionalParamNum = parameters.length;
-            TruffleString[] kwNames = calleeSignature.getKeywordNames();
+            TruffleString[] kwNames = calleeSignature.getVisibleKeywordNames();
             int kwLen = keywords.length;
             PKeyword[] unusedKeywords = calleeSignature.takesVarKeywordArgs() ? PKeyword.create(kwLen) : null;
             // same as above
