@@ -36,6 +36,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+import inspect
 import itertools
 import sys
 
@@ -1779,6 +1780,11 @@ def test_richcmp():
                                    ''',
                                    tp_methods='{"set_values", (PyCFunction)set_values, METH_O, NULL}',
                                    tp_richcompare='custom_type_richcmp')
+
+    signature = inspect.signature(RichCmpMockType.__eq__)
+    receiver, other = signature.parameters.values()
+    assert receiver.kind == other.kind == inspect.Parameter.POSITIONAL_ONLY
+    assert_raises(TypeError, RichCmpMockType.__eq__, RichCmpMockType(), other=None)
 
     def create_mock(lt=-1, le=-1, eq=-1, ne=-1, gt=-1, ge=-1):
         mock = RichCmpMockType()

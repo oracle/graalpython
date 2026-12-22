@@ -126,11 +126,18 @@ class TestMethod(unittest.TestCase):
             {"meth_static_fastcall_keywords", (PyCFunction)meth_fastcall_keywords, METH_STATIC | METH_FASTCALL | METH_KEYWORDS, ""}
             """,
         )
-        
+
         class TestMethodsSubclass(TestMethods):
             pass
 
         obj = TestMethodsSubclass()
+        for descriptor in (TestMethods.meth_noargs, TestMethods.meth_varargs_keywords, TestMethods.meth_fastcall_keywords):
+            with self.assertRaises(TypeError):
+                descriptor(self=obj)
+        for descriptor in (TestMethods.meth_varargs_keywords, TestMethods.meth_fastcall_keywords):
+            assert descriptor(obj, self=42) == (obj, (), {'self': 42})
+        assert obj.meth_method(self=42) == (obj, TestMethods, (), {'self': 42})
+
         # instance methods
         assert obj.meth_o(1) == (obj, 1)
         assert obj.meth_noargs() == (obj, None)
@@ -187,7 +194,7 @@ class TestMethod(unittest.TestCase):
                 self->object = NULL;
                 return 0;
             }
-            
+
             static int force_native_storage(PyObject *args) {
                 PyObject *first = PyTuple_GET_ITEM(args, 0);
                 if (!first) {
@@ -196,7 +203,7 @@ class TestMethod(unittest.TestCase):
                 }
                 return 0;
             }
-            
+
             static PyObject* hold(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -204,7 +211,7 @@ class TestMethod(unittest.TestCase):
                 Py_XSETREF(self->object, Py_NewRef(args));
                 Py_RETURN_NONE;
             }
-            
+
             static PyObject* steal(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -213,7 +220,7 @@ class TestMethod(unittest.TestCase):
                 PyList_SetItem(self->container, 0, args);
                 Py_RETURN_NONE;
             }
-            
+
             static PyObject* give_to_managed(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -222,7 +229,7 @@ class TestMethod(unittest.TestCase):
                 self->stolen_element = PyTuple_GET_ITEM(args, 0);
                 return PyObject_CallOneArg(self->appender, args);
             }
-            
+
             static PyObject* recursive(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;

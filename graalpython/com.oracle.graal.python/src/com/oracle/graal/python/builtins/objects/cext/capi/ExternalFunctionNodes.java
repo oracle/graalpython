@@ -494,11 +494,14 @@ public abstract class ExternalFunctionNodes {
     }
 
     private static Signature createSignature(boolean takesVarKeywordArgs, int varArgIndex, TruffleString[] parameters, boolean checkEnclosingType, boolean hidden) {
-        return new Signature(-1, takesVarKeywordArgs, varArgIndex, parameters, KEYWORDS_HIDDEN_CALLABLE, checkEnclosingType, T_EMPTY_STRING, hidden);
+        // Fixed-arity slots take only positional arguments. Methods accepting **kwargs forward "self" to the native callable.
+        int positionalOnlyCount = takesVarKeywordArgs ? 1 : parameters.length;
+        return new Signature(positionalOnlyCount, takesVarKeywordArgs, varArgIndex, parameters, KEYWORDS_HIDDEN_CALLABLE, checkEnclosingType, T_EMPTY_STRING, hidden);
     }
 
     private static Signature createSignatureWithClosure(boolean takesVarKeywordArgs, int varArgIndex, TruffleString[] parameters, boolean checkEnclosingType, boolean hidden) {
-        return new Signature(-1, takesVarKeywordArgs, varArgIndex, parameters, KEYWORDS_HIDDEN_CALLABLE_AND_CLOSURE, checkEnclosingType, T_EMPTY_STRING, hidden);
+        int positionalOnlyCount = takesVarKeywordArgs ? 1 : parameters.length;
+        return new Signature(positionalOnlyCount, takesVarKeywordArgs, varArgIndex, parameters, KEYWORDS_HIDDEN_CALLABLE_AND_CLOSURE, checkEnclosingType, T_EMPTY_STRING, hidden);
     }
 
     public abstract static class WrapperBase extends PythonBuiltinFrameArgsNode {
