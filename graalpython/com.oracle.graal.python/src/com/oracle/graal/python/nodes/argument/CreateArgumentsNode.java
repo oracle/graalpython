@@ -390,9 +390,17 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
         public abstract int execute(Node inliningTarget, Object[] args_w, Object[] pArguments, int upfront, int co_argcount, int num_args);
 
         @Specialization(guards = "upfront < co_argcount")
+        @ExplodeLoop
         static int doIt(Object[] args_w, Object[] pArguments, int upfront, int co_argcount, int num_args) {
             int take = Math.min(num_args, co_argcount - upfront);
-            PythonUtils.arraycopy(args_w, 0, pArguments, PArguments.USER_ARGUMENTS_OFFSET + upfront, take);
+            // Direct stores let Graal eliminate the temporary argument array even for indirect calls. Workaround for GR-82219
+            if (CompilerDirectives.inCompiledCode() && CompilerDirectives.isPartialEvaluationConstant(take) && take <= 8) {
+                for (int i = 0; i < take; i++) {
+                    PArguments.setArgument(pArguments, upfront + i, args_w[i]);
+                }
+            } else {
+                PythonUtils.arraycopy(args_w, 0, pArguments, PArguments.USER_ARGUMENTS_OFFSET + upfront, take);
+            }
             return upfront + take;
         }
 
