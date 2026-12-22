@@ -73,6 +73,7 @@ import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.CompilerDirectives.EarlyInline;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -438,73 +439,24 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
      *
      * @author tim
      */
-    // TODO qualified name is a workaround for a DSL bug
-    @com.oracle.truffle.api.dsl.GenerateUncached
+    @GenerateUncached
     @GenerateInline(false) // Intentionally lazy
     protected abstract static class ApplyKeywordsNode extends PNodeWithContext {
         public abstract void execute(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex);
 
-        @Specialization(guards = {"kwLen == keywords.length", "calleeSignature == cachedSignature", "kwLen <= 32"}, limit = "3")
+        @Specialization(guards = {"kwLen == keywords.length", "kwLen <= 32"}, limit = "3")
         @ExplodeLoop
-        static void applyCached(Object callee, @SuppressWarnings("unused") Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex,
+        static void applyCached(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex,
                         @Bind Node inliningTarget,
-                        @Exclusive @Cached PRaiseNode raise,
                         @Cached("keywords.length") int kwLen,
-                        @SuppressWarnings("unused") @Cached("calleeSignature") Signature cachedSignature,
-                        @Cached("cachedSignature.takesVarKeywordArgs()") boolean takesVarKwds,
-                        @Cached(value = "cachedSignature.getParameterIds()", dimensions = 1) TruffleString[] parameters,
-                        @Cached("parameters.length") int positionalParamNum,
-                        @Cached(value = "cachedSignature.getVisibleKeywordNames()", dimensions = 1) TruffleString[] kwNames,
+                        @Exclusive @Cached PRaiseNode raise,
                         @Exclusive @Cached InlinedBranchProfile posArgOnlyPassedAsKeywordProfile,
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
-                        @Exclusive @Cached SearchNamedParameterNode searchKwNode) {
-            if (cachedSignature.forwardsAllKeywords()) {
-                PArguments.setArgument(pArguments, kwargsIndex, keywords);
-                return;
-            }
-            PKeyword[] unusedKeywords = takesVarKwds ? PKeyword.create(kwLen) : null;
-            // same as below
-            int k = 0;
-            int additionalKwds = 0;
-            TruffleString lastWrongKeyword = null;
-            int positionalOnlyArgIndex = calleeSignature.getPositionalOnlyArgIndex();
-            List<TruffleString> posArgOnlyPassedAsKeywordNames = null;
-            for (int i = 0; i < kwLen; i++) {
-                PKeyword kwArg = keywords[i];
-                TruffleString name = kwArg.getName();
-                int kwIdx = searchParamNode.execute(inliningTarget, parameters, name);
-                if (kwIdx == -1) {
-                    int kwOnlyIdx = searchKwNode.execute(inliningTarget, kwNames, name);
-                    if (kwOnlyIdx != -1) {
-                        kwOnlyIdxFoundProfile.enter(inliningTarget);
-                        kwIdx = kwOnlyIdx + positionalParamNum;
-                    }
-                }
-
-                if (kwIdx != -1) {
-                    if (positionalOnlyArgIndex > -1 && kwIdx < positionalOnlyArgIndex) {
-                        if (unusedKeywords != null) {
-                            unusedKeywords[k++] = kwArg;
-                        } else {
-                            posArgOnlyPassedAsKeywordProfile.enter(inliningTarget);
-                            posArgOnlyPassedAsKeywordNames = addPosArgOnlyPassedAsKeyword(posArgOnlyPassedAsKeywordNames, name);
-                        }
-                    } else {
-                        if (PArguments.getArgument(pArguments, kwIdx) != null) {
-                            throw raise.raise(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.S_PAREN_GOT_MULTIPLE_VALUES_FOR_ARG, getName(callee, cachedSignature), name);
-                        }
-                        PArguments.setArgument(pArguments, kwIdx, kwArg.getValue());
-                    }
-                } else if (unusedKeywords != null) {
-                    unusedKeywords[k++] = kwArg;
-                } else {
-                    additionalKwds++;
-                    lastWrongKeyword = name;
-                }
-            }
-            storeKeywordsOrRaise(callee, pArguments, kwargsIndex, unusedKeywords, k, additionalKwds, lastWrongKeyword, posArgOnlyPassedAsKeywordNames, inliningTarget, posArgOnlyPassedAsKeywordProfile,
-                            raise, cachedSignature);
+                        @Exclusive @Cached SearchNamedParameterNode searchKwNode,
+                        @Exclusive @Cached InlinedConditionProfile forwardKeywordsProfile) {
+            applyKeywords(callee, calleeSignature, pArguments, keywords, kwargsIndex, kwLen, inliningTarget, raise, posArgOnlyPassedAsKeywordProfile, kwOnlyIdxFoundProfile, searchParamNode,
+                            searchKwNode, forwardKeywordsProfile);
         }
 
         @Specialization(replaces = "applyCached")
@@ -515,7 +467,16 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
                         @Exclusive @Cached SearchNamedParameterNode searchKwNode,
-                        @Cached InlinedConditionProfile forwardKeywordsProfile) {
+                        @Exclusive @Cached InlinedConditionProfile forwardKeywordsProfile) {
+            applyKeywords(callee, calleeSignature, pArguments, keywords, kwargsIndex, keywords.length, inliningTarget, raise, posArgOnlyPassedAsKeywordProfile, kwOnlyIdxFoundProfile, searchParamNode,
+                            searchKwNode, forwardKeywordsProfile);
+        }
+
+        // Inline before partial evaluation so that only applyCached explodes the loop.
+        @EarlyInline
+        private static void applyKeywords(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex, int kwLen, Node inliningTarget, PRaiseNode raise,
+                        InlinedBranchProfile posArgOnlyPassedAsKeywordProfile, InlinedBranchProfile kwOnlyIdxFoundProfile, SearchNamedParameterNode searchParamNode,
+                        SearchNamedParameterNode searchKwNode, InlinedConditionProfile forwardKeywordsProfile) {
             if (forwardKeywordsProfile.profile(inliningTarget, calleeSignature.forwardsAllKeywords())) {
                 PArguments.setArgument(pArguments, kwargsIndex, keywords);
                 return;
@@ -523,9 +484,7 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
             TruffleString[] parameters = calleeSignature.getParameterIds();
             int positionalParamNum = parameters.length;
             TruffleString[] kwNames = calleeSignature.getVisibleKeywordNames();
-            int kwLen = keywords.length;
             PKeyword[] unusedKeywords = calleeSignature.takesVarKeywordArgs() ? PKeyword.create(kwLen) : null;
-            // same as above
             int k = 0;
             int additionalKwds = 0;
             TruffleString lastWrongKeyword = null;
@@ -564,7 +523,6 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                     lastWrongKeyword = name;
                 }
             }
-            LoopNode.reportLoopCount(inliningTarget, kwLen);
             storeKeywordsOrRaise(callee, pArguments, kwargsIndex, unusedKeywords, k, additionalKwds, lastWrongKeyword,
                             posArgOnlyPassedAsKeywordNames, inliningTarget, posArgOnlyPassedAsKeywordProfile, raise, calleeSignature);
         }
