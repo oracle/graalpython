@@ -58,7 +58,6 @@ import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetDictViewCollectionNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageForXorNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
@@ -92,6 +91,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotLen.LenBuiltinN
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotRichCompare;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.SqContainsBuiltinNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -99,6 +99,7 @@ import com.oracle.graal.python.lib.PyObjectIsTrueNode;
 import com.oracle.graal.python.lib.PyObjectRichCompareBool;
 import com.oracle.graal.python.lib.PyObjectSizeNode;
 import com.oracle.graal.python.lib.PySequenceContainsNode;
+import com.oracle.graal.python.lib.PySetAdd;
 import com.oracle.graal.python.lib.PyTupleCheckNode;
 import com.oracle.graal.python.lib.RichCmpOp;
 import com.oracle.graal.python.nodes.PGuards;
@@ -224,7 +225,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
         @Specialization
         static boolean contains(VirtualFrame frame, PDictKeysView self, Object key,
                         @Bind Node inliningTarget,
-                        @Exclusive @Cached GetItemNode getItem) {
+                        @Exclusive @Cached PyDictGetItem getItem) {
             return getItem.hasKey(frame, inliningTarget, self.getWrappedDict(), key);
         }
 
@@ -232,7 +233,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PDictItemsView self, Object key,
                         @Bind Node inliningTarget,
                         @SuppressWarnings("unused") @Exclusive @Cached PyTupleCheckNode tupleCheckNode,
-                        @Exclusive @Cached GetItemNode getItem,
+                        @Exclusive @Cached PyDictGetItem getItem,
                         @Cached TupleNodes.GetTupleStorage getTupleStorage,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached InlinedConditionProfile tupleLenProfile,
@@ -523,7 +524,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode next,
                         @Cached PySequenceContainsNode contains,
-                        @Cached HashingCollectionNodes.SetItemNode add) {
+                        @Cached PySetAdd add) {
             Object view = left instanceof PDictKeysView || left instanceof PDictItemsView ? left : right;
             Object other = view == left ? right : left;
             if (!(view instanceof PDictView dictView)) {
@@ -560,7 +561,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         }
                     }
                 } else if (contains.execute(frame, inliningTarget, toSearch, key)) {
-                    add.execute(frame, inliningTarget, result, key, PNone.NONE);
+                    add.execute(frame, inliningTarget, result, key);
                 }
                 if (CompilerDirectives.hasNextTier() && count < Integer.MAX_VALUE) {
                     count++;

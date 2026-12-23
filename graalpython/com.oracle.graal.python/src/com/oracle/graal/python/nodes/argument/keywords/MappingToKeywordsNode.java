@@ -140,7 +140,7 @@ public abstract class MappingToKeywordsNode extends PNodeWithContext {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    abstract static class HashingStorageToKeywords extends PNodeWithContext {
+    public abstract static class HashingStorageToKeywords extends PNodeWithContext {
         public abstract PKeyword[] execute(VirtualFrame frame, Node inliningTarget, HashingStorage storage);
 
         @Specialization

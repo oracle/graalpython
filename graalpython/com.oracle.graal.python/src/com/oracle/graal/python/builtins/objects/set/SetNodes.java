@@ -48,7 +48,6 @@ import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetLookupOperandNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
@@ -69,13 +68,12 @@ import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
+import com.oracle.graal.python.lib.PySetAdd;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerDirectives;
-import com.oracle.truffle.api.bytecode.OperationProxy;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Cached.Exclusive;
@@ -110,7 +108,7 @@ public abstract class SetNodes {
         static PSet setIterable(VirtualFrame frame, Object iterable,
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
-                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setItemNode,
+                        @Exclusive @Cached PySetAdd addNode,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode) {
             PSet set = PFactory.createSet(language);
@@ -122,7 +120,7 @@ public abstract class SetNodes {
                 } catch (IteratorExhausted e) {
                     return set;
                 }
-                setItemNode.execute(frame, inliningTarget, set, next, PNone.NONE);
+                addNode.execute(frame, inliningTarget, set, next);
             }
         }
 
@@ -139,29 +137,6 @@ public abstract class SetNodes {
 
         public static ConstructSetNode getUncached() {
             return SetNodesFactory.ConstructSetNodeGen.getUncached();
-        }
-    }
-
-    @GenerateUncached
-    @OperationProxy.Proxyable(storeBytecodeIndex = true, allowUncached = true)
-    @GenerateInline(false)       // footprint reduction 92 -> 73
-    public abstract static class AddNode extends PNodeWithContext {
-        public abstract void execute(Frame frame, PSet self, Object o);
-
-        @Specialization
-        public static void add(VirtualFrame frame, PSet self, Object o,
-                        @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.SetItemNode setItemNode) {
-            setItemNode.execute(frame, inliningTarget, self, o, PNone.NONE);
-        }
-
-        @NeverDefault
-        public static AddNode create() {
-            return SetNodesFactory.AddNodeGen.create();
-        }
-
-        public static AddNode getUncached() {
-            return SetNodesFactory.AddNodeGen.getUncached();
         }
     }
 
@@ -338,20 +313,6 @@ public abstract class SetNodes {
             if (dest.getDictStorage() instanceof EconomicMapStorage remaining) {
                 dest.setDictStorage(remaining.compactAfterBulkRemoval());
             }
-        }
-    }
-
-    public abstract static class DiscardNode extends PythonBinaryBuiltinNode {
-
-        public abstract boolean execute(VirtualFrame frame, PSet self, Object key);
-
-        @Specialization
-        boolean discard(VirtualFrame frame, PSet self, Object key,
-                        @Bind Node inliningTarget,
-                        @Cached BaseSetBuiltins.ConvertKeyNode conv,
-                        @Cached DelItemNode delItem) {
-            Object checkedKey = conv.execute(inliningTarget, key);
-            return delItem.execute(frame, inliningTarget, self, checkedKey);
         }
     }
 }

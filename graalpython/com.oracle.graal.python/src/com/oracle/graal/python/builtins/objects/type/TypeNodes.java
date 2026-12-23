@@ -115,9 +115,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
@@ -172,7 +169,10 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.IsSameType
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.IsTypeNodeGen;
 import com.oracle.graal.python.builtins.objects.type.TypeNodesFactory.SetTypeFlagsNodeGen;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotHashFun;
+import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictMerge;
+import com.oracle.graal.python.lib.PyDictPop;
 import com.oracle.graal.python.lib.PyEvalGetGlobals;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.lib.PyObjectSizeNode;
@@ -630,7 +630,7 @@ public abstract class TypeNodes {
             CompilerAsserts.neverPartOfCompilation();
             PDict dict = executeUncached(base);
             drainQueue(dict);
-            Object removed = DelItemNode.executePopUncached(dict, getSubclassKey(null, subclass));
+            Object removed = PyDictPop.executeUncached(dict, getSubclassKey(null, subclass));
             if (removed instanceof PReferenceType ref) {
                 ref.clearRef();
             }
@@ -1758,13 +1758,13 @@ public abstract class TypeNodes {
                         @Cached GetCachedTpSlotsNode getNamespaceSlots,
                         @Cached PyDictMerge mergeNamespace,
                         @Cached InlinedConditionProfile hasBuiltinDictIter,
-                        @Cached GetItemStringKeyNode getItemGlobals,
-                        @Cached GetItemStringKeyNode getItemNamespace,
+                        @Cached PyDictGetItem.StringKey getItemGlobals,
+                        @Cached PyDictGetItem.StringKey getItemNamespace,
                         @Cached HashingStorageGetIterator getIterator,
                         @Cached HashingStorageIteratorNext itNext,
                         @Cached HashingStorageIteratorKey itKey,
                         @Cached HashingStorageIteratorValue itValue,
-                        @Cached DelItemNode delItemNamespace,
+                        @Cached PyDictDelItem.IfExists delItemNamespace,
                         @Cached PyUnicodeCheckNode stringCheck,
                         @Cached GetClassNode getClassNode,
                         @Cached("create(T___SET_NAME__)") LookupSpecialMethodNode getSetNameNode,
@@ -1803,7 +1803,7 @@ public abstract class TypeNodes {
             }
 
             // delete __qualname__ from namespace
-            delItemNamespace.execute(inliningTarget, namespace, T___QUALNAME__);
+            delItemNamespace.execute(frame, inliningTarget, namespace, T___QUALNAME__);
 
             // initialize '__doc__' attribute
             if (newType.getAttribute(SpecialAttributeNames.T___DOC__) == PNone.NO_VALUE) {
@@ -1818,7 +1818,7 @@ public abstract class TypeNodes {
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
+                delItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSCELL__);
             }
 
             // set __classdict__ cell contents
@@ -1829,7 +1829,7 @@ public abstract class TypeNodes {
                 } else {
                     throw raise.raise(inliningTarget, TypeError, ErrorMessages.MUST_BE_A_CELL, "__classdictcell__");
                 }
-                delItemNamespace.execute(inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
+                delItemNamespace.execute(frame, inliningTarget, namespace, SpecialAttributeNames.T___CLASSDICTCELL__);
             }
 
             // Initialization of the type slots:
@@ -1913,7 +1913,7 @@ public abstract class TypeNodes {
             return false;
         }
 
-        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, GetItemStringKeyNode getItem) {
+        private Object getModuleNameFromGlobals(VirtualFrame frame, Node inliningTarget, PythonObject globals, PyDictGetItem.StringKey getItem) {
             Object nameAttr;
             if (globals instanceof PythonModule) {
                 nameAttr = ensureReadAttrNode().execute(frame, globals, SpecialAttributeNames.T___NAME__);
@@ -2384,7 +2384,7 @@ public abstract class TypeNodes {
                 // Passing 'null' frame is fine because the caller already transfers the exception
                 // state to the context.
                 if (!T___CLASSCELL__.equalsUncached(slotName, TS_ENCODING) && !T___CLASSDICTCELL__.equalsUncached(slotName, TS_ENCODING) && !T___QUALNAME__.equalsUncached(slotName, TS_ENCODING) &&
-                                GetItemNode.executeUncached(namespace, slotName) != null) {
+                                PyDictGetItem.executeUncached(namespace, slotName) != null) {
                     // __qualname__, __classcell__ and __classdictcell__ will be deleted later
                     throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.ValueError, ErrorMessages.S_S_CONFLICTS_WITH_CLASS_VARIABLE, slotName, "__slots__");
                 }

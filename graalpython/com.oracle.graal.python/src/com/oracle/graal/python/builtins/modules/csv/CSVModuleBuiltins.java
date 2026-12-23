@@ -58,13 +58,14 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyLongAsLongNode;
 import com.oracle.graal.python.lib.PyLongCheckExactNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
@@ -135,7 +136,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Cached PyUnicodeCheckNode nameCheckNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached CallNode callNode,
-                        @Cached HashingCollectionNodes.SetItemNode setItem,
+                        @Cached PyDictSetItem setItem,
                         @Cached PRaiseNode raiseNode) {
             if (!nameCheckNode.execute(inliningTarget, nameObj)) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.MUST_BE_STRING, "dialect name");
@@ -162,7 +163,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PyDictDelItem delItem,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached PRaiseNode raiseNode) {
 
             // TODO GR-38165: unchecked cast to PDict
@@ -193,7 +194,7 @@ public final class CSVModuleBuiltins extends PythonBuiltins {
         @Specialization
         static CSVDialect get(VirtualFrame frame, PythonModule module, Object nameObj,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItemNode,
+                        @Cached PyDictGetItem getItemNode,
                         @Cached ReadAttributeFromModuleNode readNode,
                         @Cached PRaiseNode raiseNode) {
 

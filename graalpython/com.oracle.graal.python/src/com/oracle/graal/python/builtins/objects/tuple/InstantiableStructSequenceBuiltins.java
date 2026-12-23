@@ -50,11 +50,11 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.builtins.ListNodes;
@@ -117,7 +117,7 @@ public class InstantiableStructSequenceBuiltins extends PythonBuiltins {
                         @Cached BuiltinClassProfiles.IsBuiltinObjectProfile notASequenceProfile,
                         @Cached InlinedBranchProfile wrongLenProfile,
                         @Cached TypeNodes.GetInstanceShape getInstanceShape,
-                        @Cached GetItemStringKeyNode dictGetItem,
+                        @Cached PyDictGetItem.StringKey dictGetItem,
                         @Cached InlinedConditionProfile hasDictProfile,
                         @Cached PRaiseNode raiseNode) {
             SequenceStorage seq;
