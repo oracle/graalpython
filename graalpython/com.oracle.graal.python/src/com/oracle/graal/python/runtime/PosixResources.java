@@ -45,10 +45,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.channels.ByteChannel;
 import java.nio.channels.Channel;
 import java.nio.channels.Channels;
 import java.nio.channels.FileLock;
+import java.nio.channels.NonReadableChannelException;
+import java.nio.channels.NonWritableChannelException;
 import java.nio.channels.Pipe;
+import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.channels.WritableByteChannel;
 import java.util.ArrayList;
@@ -161,11 +165,11 @@ abstract class PosixResources extends PosixSupport implements Closeable {
         }
     }
 
-    private static class FlushingWritableByteChannel implements WritableByteChannel {
+    static final class FlushingWritableByteChannel implements WritableByteChannel {
         private final OutputStream stream;
         private final WritableByteChannel delegate;
 
-        private FlushingWritableByteChannel(OutputStream stream) {
+        FlushingWritableByteChannel(OutputStream stream) {
             this.stream = stream;
             delegate = Channels.newChannel(stream);
         }
@@ -220,6 +224,49 @@ abstract class PosixResources extends PosixSupport implements Closeable {
         void setNewChannel(OutputStream outputStream) {
             this.channel = new FlushingWritableByteChannel(outputStream);
             this.cnt = 1;
+        }
+    }
+
+    /**
+     * An additional reference to the channel of a file descriptor, see {@link #shareChannel(int)}.
+     */
+    private final class SharedChannel implements ByteChannel {
+        private final ChannelWrapper channelWrapper;
+        private volatile boolean open = true;
+
+        private SharedChannel(ChannelWrapper channelWrapper) {
+            this.channelWrapper = channelWrapper;
+        }
+
+        @Override
+        public int read(ByteBuffer dst) throws IOException {
+            if (channelWrapper.channel instanceof ReadableByteChannel readableChannel) {
+                return readableChannel.read(dst);
+            }
+            throw new NonReadableChannelException();
+        }
+
+        @Override
+        public int write(ByteBuffer src) throws IOException {
+            if (channelWrapper.channel instanceof WritableByteChannel writableChannel) {
+                return writableChannel.write(src);
+            }
+            throw new NonWritableChannelException();
+        }
+
+        @Override
+        public boolean isOpen() {
+            return open;
+        }
+
+        @Override
+        public void close() throws IOException {
+            synchronized (files) {
+                if (open) {
+                    open = false;
+                    releaseChannel(channelWrapper);
+                }
+            }
         }
     }
 
@@ -315,11 +362,7 @@ abstract class PosixResources extends PosixSupport implements Closeable {
 
         if (channelWrapper != null) {
             synchronized (files) {
-                if (channelWrapper.cnt == 1) {
-                    channelWrapper.channel.close();
-                } else if (channelWrapper.cnt > 1) {
-                    channelWrapper.cnt -= 1;
-                }
+                releaseChannel(channelWrapper);
 
                 files.remove(fd);
                 fileModes.remove(fd);
@@ -328,6 +371,36 @@ abstract class PosixResources extends PosixSupport implements Closeable {
             return true;
         }
         return false;
+    }
+
+    /**
+     * ATTENTION: This method must be used in a synchronized block (sync on {@link #files}).
+     */
+    private static void releaseChannel(ChannelWrapper channelWrapper) throws IOException {
+        if (channelWrapper.cnt == 1) {
+            channelWrapper.channel.close();
+        } else if (channelWrapper.cnt > 1) {
+            channelWrapper.cnt -= 1;
+        }
+    }
+
+    /**
+     * Returns a channel that is backed by the channel of the given file descriptor and that keeps it
+     * open even if the file descriptor gets closed, like a file descriptor inherited by a child
+     * process does. The caller must close the returned channel.
+     *
+     * @return the channel or {@code null} if the file descriptor is not open
+     */
+    @TruffleBoundary
+    protected ByteChannel shareChannel(int fd) {
+        synchronized (files) {
+            ChannelWrapper channelWrapper = files.get(fd);
+            if (channelWrapper == null) {
+                return null;
+            }
+            channelWrapper.cnt += 1;
+            return new SharedChannel(channelWrapper);
+        }
     }
 
     /**
