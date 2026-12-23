@@ -62,12 +62,12 @@ import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
 import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetNodes;
-import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
 import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectHashNode;
+import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -297,10 +297,11 @@ public final class AsyncioModuleBuiltins extends PythonBuiltins {
 
         @Specialization
         public Object unregisterEagerTask(VirtualFrame frame, PythonModule self, Object task,
+                        @Bind Node inliningTarget,
                         @Cached ObjectBuiltins.GetAttributeNode getattr,
-                        @Cached DiscardNode discardNode) {
+                        @Cached PySetDiscard discardNode) {
             PSet set = (PSet) getattr.execute(frame, self, EAGER_TASKS_ATTR);
-            discardNode.execute(frame, set, task);
+            discardNode.execute(frame, inliningTarget, set, task);
             return PNone.NONE;
         }
     }

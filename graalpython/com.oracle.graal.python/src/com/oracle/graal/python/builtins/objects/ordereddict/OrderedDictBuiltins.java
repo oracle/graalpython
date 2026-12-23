@@ -75,7 +75,6 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.PopItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
@@ -223,7 +222,6 @@ public class OrderedDictBuiltins extends PythonBuiltins {
         static void delitem(VirtualFrame frame, POrderedDict self, Object key, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached PyObjectHashNode hashNode,
-                        @Cached DelItemNode delItem,
                         @Cached PopItemWithHashNode removeNode,
                         @Cached PRaiseNode raiseNode) {
             long hash = hashNode.execute(frame, inliningTarget, key);
@@ -232,8 +230,7 @@ public class OrderedDictBuiltins extends PythonBuiltins {
                 throw raiseNode.raise(inliningTarget, KeyError, new Object[]{key});
             }
             self.remove(node);
-            // TODO with hash
-            delItem.execute(frame, inliningTarget, self, key);
+            removeNode.execute(frame, inliningTarget, self, key, hash);
         }
     }
 

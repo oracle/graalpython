@@ -41,36 +41,65 @@
 package com.oracle.graal.python.lib;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
+import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.PopItemWithHashNode;
+import com.oracle.graal.python.builtins.objects.dict.DictNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.lib.PyDictDelItemNodeGen.IfExistsNodeGen;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.truffle.api.dsl.Cached;
+import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.Frame;
-import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 
-/**
- * Equivalent to use for PyDict_DelItem and PyDict_DelItemString functions available in CPython.
- * Note that these functions lead to places where there are hard casts to PyDictObject anyway, so we
- * just accept PDict.
- */
+/** Equivalent to {@code PyDict_DelItem}. Raises {@code KeyError} if the key is absent. */
 @GenerateUncached
 @GenerateInline
 @GenerateCached(false)
 public abstract class PyDictDelItem extends Node {
-
     public abstract void execute(Frame frame, Node inliningTarget, PDict dict, Object key);
 
+    public abstract void execute(Frame frame, Node inliningTarget, Object dict, Object key);
+
     @Specialization
-    static void delItem(VirtualFrame frame, Node inliningTarget, PDict dict, Object key,
-                    @Cached DelItemNode delItem,
+    static void delItem(Frame frame, Node inliningTarget, Object dict, Object key,
+                    @Cached IfExists delItem,
                     @Cached PRaiseNode raiseNode) {
         if (!delItem.execute(frame, inliningTarget, dict, key)) {
             throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.KeyError, new Object[]{key});
+        }
+    }
+
+    /** Returns whether the key was removed. Hashing and comparison errors propagate. */
+    @GenerateUncached
+    @GenerateInline
+    @GenerateCached(false)
+    public abstract static class IfExists extends Node {
+        public abstract boolean execute(Frame frame, Node inliningTarget, Object dict, Object key);
+
+        public abstract boolean execute(Frame frame, Node inliningTarget, PDict dict, Object key);
+
+        public static boolean executeUncached(PDict dict, Object key) {
+            return IfExistsNodeGen.getUncached().execute(null, null, dict, key);
+        }
+
+        @Specialization
+        static boolean doManaged(Frame frame, Node inliningTarget, PDict dict, Object key,
+                        @Cached PyObjectHashNode hashNode,
+                        @Cached PopItemWithHashNode removeItem) {
+            long hash = hashNode.execute(frame, inliningTarget, key);
+            return removeItem.execute(frame, inliningTarget, dict, key, hash) != null;
+        }
+
+        @Fallback
+        static boolean doForeign(Node inliningTarget, Object dict, Object key,
+                        @Cached DictNodes.GetDictStorageNode getStorageNode,
+                        @Cached ForeignHashingStorage.RemoveNode removeNode) {
+            return removeNode.execute(inliningTarget, (ForeignHashingStorage) getStorageNode.execute(inliningTarget, dict), key);
         }
     }
 }

@@ -42,7 +42,6 @@ package com.oracle.graal.python.builtins.objects.common;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.DelItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetClonedHashingStorageNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetItemWithHashNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.SetItemNodeGen;
@@ -68,7 +67,6 @@ import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.runtime.object.PFactory;
-import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.TruffleSafepoint;
@@ -159,77 +157,23 @@ public abstract class HashingCollectionNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    public abstract static class DelItemNode extends Node {
-        public static boolean executeUncached(PHashingCollection collection, Object key) {
-            return DelItemNodeGen.getUncached().execute(null, null, collection, key);
-        }
-
-        public static Object executePopUncached(PHashingCollection collection, Object key) {
-            return DelItemNodeGen.getUncached().executePop(null, null, collection, key);
-        }
-
-        public final boolean execute(Node inliningTarget, PHashingCollection collection, TruffleString key) {
-            return execute(null, inliningTarget, collection, key);
-        }
-
-        public final boolean execute(Frame frame, Node inliningTarget, Object collection, Object key) {
-            return (boolean) executeImpl(frame, inliningTarget, collection, key, false);
-        }
-
-        public final Object executePop(Frame frame, Node inliningTarget, Object collection, Object key) {
-            return executeImpl(frame, inliningTarget, collection, key, true);
-        }
-
-        abstract Object executeImpl(Frame frame, Node inliningTarget, Object collection, Object key, boolean needsValue);
-
-        @Specialization
-        static Object doManaged(Frame frame, Node inliningTarget, PHashingCollection collection, Object key, boolean needsValue,
-                        @Cached PyObjectHashNode hashNode,
-                        @Cached RemoveItemNode removeItem,
-                        @Cached InlinedBranchProfile retryProfile) {
-            CompilerAsserts.partialEvaluationConstant(needsValue);
-            // The hash callback can replace the storage. Retrying an equality probe reuses this hash.
-            long hash = hashNode.execute(frame, inliningTarget, key);
-            return removeFromCollection(frame, inliningTarget, key, hash, needsValue, collection, removeItem, retryProfile);
-        }
-
-        @Fallback
-        static Object doForeign(Node inliningTarget, Object collection, Object key, boolean needsValue,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached ForeignHashingStorage.RemoveNode removeNode,
-                        @Cached ForeignHashingStorage.PopNode popNode) {
-            CompilerAsserts.partialEvaluationConstant(needsValue);
-            var storage = (ForeignHashingStorage) getStorageNode.execute(inliningTarget, collection);
-            if (needsValue) {
-                return popNode.execute(inliningTarget, storage, key);
-            }
-            return removeNode.execute(inliningTarget, storage, key);
-        }
-
-        static Object removeFromCollection(Frame frame, Node inliningTarget, Object key, long hash, boolean needsValue, PHashingCollection collection,
-                        RemoveItemNode removeItem, InlinedBranchProfile retryProfile) {
-            while (true) {
-                try {
-                    return removeItem.execute(frame, inliningTarget, collection.getDictStorage(), key, hash, needsValue, collection);
-                } catch (StorageChangedException e) {
-                    retryProfile.enter(inliningTarget);
-                    TruffleSafepoint.poll(inliningTarget);
-                }
-            }
-        }
-    }
-
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
     public abstract static class PopItemWithHashNode extends Node {
+        /** Returns the removed value or {@code null} if the key was absent. */
         public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, Object key, long hash);
 
         @Specialization
         static Object doManaged(Frame frame, Node inliningTarget, PHashingCollection collection, Object key, long hash,
                         @Cached RemoveItemNode removeItem,
                         @Cached InlinedBranchProfile retryProfile) {
-            return DelItemNode.removeFromCollection(frame, inliningTarget, key, hash, true, collection, removeItem, retryProfile);
+            // Hashing can replace the storage. Retry equality probes with the original hash.
+            while (true) {
+                try {
+                    return removeItem.execute(frame, inliningTarget, collection.getDictStorage(), key, hash, collection);
+                } catch (StorageChangedException e) {
+                    retryProfile.enter(inliningTarget);
+                    TruffleSafepoint.poll(inliningTarget);
+                }
+            }
         }
     }
 

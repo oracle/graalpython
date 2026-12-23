@@ -68,8 +68,8 @@ import com.oracle.graal.python.builtins.objects.set.PBaseSet;
 import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetBuiltins.ClearNode;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.ConstructSetNode;
-import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
 import com.oracle.graal.python.lib.PySetContains;
+import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.runtime.object.PFactory;
@@ -149,10 +149,11 @@ public final class PythonCextSetBuiltins {
     @CApiBuiltin(ret = Int, args = {PyObject, PyObject}, call = Direct, retConversion = int.class, argConversions = {NativeToPythonNode.class, NativeToPythonNode.class})
     abstract static class PySet_Discard extends CApiBinaryBuiltinNode {
 
-        @Specialization(guards = {"!isNone(s)", "!isNoValue(s)"})
-        static Object discard(PSet s, Object key,
-                        @Cached DiscardNode discardNode) {
-            return discardNode.execute(null, s, key) ? 1 : 0;
+        @Specialization
+        static int discard(PSet s, Object key,
+                        @Bind Node inliningTarget,
+                        @Cached PySetDiscard discardNode) {
+            return PInt.intValue(discardNode.execute(null, inliningTarget, s, key));
         }
 
         @Fallback

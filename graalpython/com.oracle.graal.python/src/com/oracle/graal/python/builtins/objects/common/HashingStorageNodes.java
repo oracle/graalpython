@@ -47,7 +47,6 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.NormalizeStringKeyNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage.UpdateStringSubclassKey;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage.EconomicMapSetStringKey;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToCollectionNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageAddAllToOtherNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodesFactory.HashingStorageCopyNodeGen;
@@ -510,28 +509,22 @@ public class HashingStorageNodes {
     @GenerateCached(false)
     @ImportStatic(PGuards.class)
     abstract static class RemoveItemNode extends Node {
-        /*
-         * When needsValue is true, this node either returns the value which was associated with key
-         * if found, and null otherwise. When needsValue is false, it returns true if it found and
-         * removed the key and false otherwise.
-         */
-        abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate) throws StorageChangedException;
+        abstract Object execute(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, PHashingCollection toUpdate) throws StorageChangedException;
 
         @Specialization(guards = "isEconomicMapOrEmpty(self)")
-        static Object economicMap(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate,
+        static Object economicMap(Frame frame, Node inliningTarget, HashingStorage self, Object key, long hash, PHashingCollection toUpdate,
                         @Exclusive @Cached InlinedBranchProfile isEconomicMapProfile,
                         @Exclusive @Cached ObjectHashMap.RemoveNode removeNode) throws StorageChangedException {
             if (self instanceof EconomicMapStorage economicMap) {
                 isEconomicMapProfile.enter(inliningTarget);
-                Object result = removeNode.executeChecked(frame, inliningTarget, economicMap, key, hash, toUpdate);
-                return needsValue ? result : result != null;
+                return removeNode.executeChecked(frame, inliningTarget, economicMap, key, hash, toUpdate);
             }
-            return needsValue ? null : false;
+            return null;
         }
 
         @Specialization
         @InliningCutoff
-        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, long hash, boolean needsValue, PHashingCollection toUpdate,
+        static Object domStringKey(Frame frame, Node inliningTarget, DynamicObjectStorage self, Object keyObj, long hash, PHashingCollection toUpdate,
                         @Cached DynamicObjectStorage.NormalizeStringKeyNode normalizeStringKeyNode,
                         @Exclusive @Cached PyObjectHashNode hashNode,
                         @Cached PyObjectRichCompareBool eqNode,
@@ -542,7 +535,7 @@ public class HashingStorageNodes {
                         @Cached DynamicObject.SetShapeFlagsNode setShapeFlagsNode) throws StorageChangedException {
             Object match = keyObj instanceof TruffleString ? keyObj : normalizeStringKeyNode.execute(inliningTarget, keyObj);
             if (match == PNone.NO_VALUE) {
-                return needsValue ? null : false;
+                return null;
             }
             TruffleString key;
             if (match instanceof TruffleString string) {
@@ -562,27 +555,26 @@ public class HashingStorageNodes {
                     }
                 }
                 if (key == null) {
-                    return needsValue ? null : false;
+                    return null;
                 }
             }
             Object value = getNode.execute(self.store, key, PNone.NO_VALUE);
             if (value == PNone.NO_VALUE) {
-                return needsValue ? null : false;
+                return null;
             }
             self.setStringKey(inliningTarget, key, PNone.NO_VALUE, putNode, invalidateLengthProfile, setShapeFlagsNode);
-            return needsValue ? value : true;
+            return value;
         }
 
         @Specialization
         @InliningCutoff
-        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hash, boolean needsValue, PHashingCollection toUpdate,
+        static Object keywords(Frame frame, Node inliningTarget, KeywordsStorage self, Object key, long hash, PHashingCollection toUpdate,
                         @Exclusive @Cached ObjectHashMap.RemoveNode removeNode,
                         @Cached EconomicMapSetStringKey specializedPutNode) throws StorageChangedException {
             EconomicMapStorage newStorage = EconomicMapStorage.create(self.length());
             newStorage = (EconomicMapStorage) self.addAllTo(inliningTarget, newStorage, specializedPutNode);
             toUpdate.setDictStorage(newStorage);
-            Object result = removeNode.executeChecked(frame, inliningTarget, newStorage, key, hash, toUpdate);
-            return needsValue ? result : result != null;
+            return removeNode.executeChecked(frame, inliningTarget, newStorage, key, hash, toUpdate);
         }
     }
 
@@ -1219,20 +1211,21 @@ public class HashingStorageNodes {
             return popNode.execute(inliningTarget, self);
         }
 
-        // Other storages should not have any side effects, it's OK if they call __eq__
         @Fallback
         static Object[] others(Node inliningTarget, HashingStorage storage, Object toUpdate,
-                        @Cached DelItemNode delItem,
                         @Cached HashingStorageGetReverseIterator getReverseIterator,
                         @Cached HashingStorageIteratorNext iterNext,
                         @Cached HashingStorageIteratorKey iterKey,
-                        @Cached HashingStorageIteratorValue iterValue) {
+                        @Cached HashingStorageIteratorKeyHash iterHash,
+                        @Cached HashingCollectionNodes.PopItemWithHashNode popItem) {
+            // Foreign mappings reject reverse iteration, so only managed collections reach the pop.
             HashingStorageIterator it = getReverseIterator.execute(inliningTarget, storage);
             if (iterNext.execute(inliningTarget, storage, it)) {
                 Object key = iterKey.execute(inliningTarget, storage, it);
-                var result = new Object[]{key, iterValue.execute(inliningTarget, storage, it)};
-                delItem.execute(null, inliningTarget, toUpdate, key);
-                return result;
+                long hash = iterHash.execute(null, inliningTarget, storage, it);
+                Object value = popItem.execute(null, inliningTarget, (PHashingCollection) toUpdate, key, hash);
+                assert value != null;
+                return new Object[]{key, value};
             }
             return null;
         }
@@ -1440,7 +1433,7 @@ public class HashingStorageNodes {
             long hash = iterHash.execute(frame, inliningTarget, src, it);
             while (true) {
                 try {
-                    if (!(boolean) removeItem.execute(frame, inliningTarget, dest.getDictStorage(), key, hash, false, dest)) {
+                    if (removeItem.execute(frame, inliningTarget, dest.getDictStorage(), key, hash, dest) == null) {
                         HashingStorage storage = dest.getDictStorage();
                         dest.setDictStorage(setItem.execute(frame, inliningTarget, storage, key, hash, value, dest));
                     }
@@ -1526,11 +1519,10 @@ public class HashingStorageNodes {
         static PHashingCollection remove(Frame frame, Node inliningTarget, HashingStorage source, HashingStorageIterator it, PHashingCollection dest,
                         @Cached HashingStorageIteratorKey iterKey,
                         @Cached HashingStorageIteratorKeyHash iterHash,
-                        @Cached RemoveItemNode removeItem,
-                        @Cached InlinedBranchProfile retryProfile) {
+                        @Cached HashingCollectionNodes.PopItemWithHashNode removeItem) {
             Object key = iterKey.execute(inliningTarget, source, it);
             long hash = iterHash.execute(frame, inliningTarget, source, it);
-            DelItemNode.removeFromCollection(frame, inliningTarget, key, hash, false, dest, removeItem, retryProfile);
+            removeItem.execute(frame, inliningTarget, dest, key, hash);
             return dest;
         }
     }

@@ -88,7 +88,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
@@ -115,6 +114,7 @@ import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictMerge;
+import com.oracle.graal.python.lib.PyDictPop;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -184,7 +184,7 @@ public final class PythonCextDictBuiltins {
             if (!(dictObj instanceof PDict dict)) {
                 throw PRaiseNode.raiseStatic(null, SystemError, BAD_ARG_TO_INTERNAL_FUNC);
             }
-            Object value = DelItemNode.executePopUncached(dict, key);
+            Object value = PyDictPop.executeUncached(dict, key);
             if (value == null) {
                 return 0;
             }
@@ -492,7 +492,7 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached CharPtrToPythonStrictNode fromCharPointerNode,
-                        @Cached DelItemNode delItemNode,
+                        @Cached PyDictPop popNode,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
@@ -501,7 +501,7 @@ public final class PythonCextDictBuiltins {
                     throw PRaiseNode.raiseStatic(inliningTarget, SystemError, BAD_ARG_TO_INTERNAL_FUNC);
                 }
                 Object key = fromCharPointerNode.execute(keyPtr);
-                Object value = delItemNode.executePop(null, inliningTarget, dict, key);
+                Object value = popNode.execute(null, inliningTarget, dict, key);
                 if (value == null) {
                     return 0;
                 }

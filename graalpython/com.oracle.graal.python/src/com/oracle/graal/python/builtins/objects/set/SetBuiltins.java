@@ -70,6 +70,7 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
+import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -778,9 +779,10 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static Object remove(VirtualFrame frame, PSet self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode discardNode,
+                        @Cached BaseSetBuiltins.ConvertKeyNode conv,
+                        @Cached PySetDiscard discardNode,
                         @Cached PRaiseNode raiseNode) {
-            if (!discardNode.execute(frame, self, key)) {
+            if (!discardNode.execute(frame, inliningTarget, self, conv.execute(inliningTarget, key))) {
                 throw raiseNode.raise(inliningTarget, PythonErrorType.KeyError, new Object[]{key});
             }
             return PNone.NONE;
@@ -792,8 +794,10 @@ public final class SetBuiltins extends PythonBuiltins {
     abstract static class DiscardNode extends PythonBinaryBuiltinNode {
         @Specialization
         static Object discard(VirtualFrame frame, PSet self, Object key,
-                        @Cached com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode discardNode) {
-            discardNode.execute(frame, self, key);
+                        @Bind Node inliningTarget,
+                        @Cached BaseSetBuiltins.ConvertKeyNode conv,
+                        @Cached PySetDiscard discardNode) {
+            discardNode.execute(frame, inliningTarget, self, conv.execute(inliningTarget, key));
             return PNone.NONE;
         }
     }

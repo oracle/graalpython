@@ -51,7 +51,6 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cell.PCell;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
@@ -69,6 +68,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotLen.LenBuiltinN
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotMpAssSubscript.MpAssSubscriptBuiltinNode;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotRichCompare.RichCmpBuiltinNode;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.SqContainsBuiltinNode;
+import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
@@ -253,9 +253,8 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached PyObjectRichCompareBool equals,
-                        @Cached PyDictGetItem getItem,
                         @Cached HashingCollectionNodes.SetItemNode setItem,
-                        @Cached DelItemNode delItem,
+                        @Cached PyDictDelItem.IfExists delItem,
                         @Cached PRaiseNode raise) {
             int slot = findSlot(frame, inliningTarget, self, key, equals);
             if (slot >= 0) {
@@ -270,10 +269,9 @@ public final class FrameLocalsProxyBuiltins extends PythonBuiltins {
                 }
             } else if (value == PNone.NO_VALUE) {
                 PDict extra = self.getFrame().getExtraLocals();
-                if (extra == null || getItem.execute(frame, inliningTarget, extra, key) == null) {
+                if (extra == null || !delItem.execute(frame, inliningTarget, extra, key)) {
                     throw raise.raise(inliningTarget, PythonBuiltinClassType.KeyError, new Object[]{key});
                 }
-                delItem.execute(frame, inliningTarget, extra, key);
             } else {
                 PDict extra = extras(self, language);
                 setItem.execute(frame, inliningTarget, extra, key, value);

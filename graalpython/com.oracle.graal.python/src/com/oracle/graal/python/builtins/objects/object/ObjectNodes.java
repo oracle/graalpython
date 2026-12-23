@@ -89,7 +89,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePython
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionInvoker;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageSetItem;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
@@ -116,6 +115,7 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotDescrSet.CallSlotDescrSet;
 import com.oracle.graal.python.builtins.objects.typing.PNoDefault;
 import com.oracle.graal.python.lib.PyDictCheckNode;
+import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyImportImport;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
@@ -953,7 +953,7 @@ public abstract class ObjectNodes {
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CallSlotDescrSet callSetNode,
                         @Cached(inline = false) LookupAttributeInMRONode.Dynamic getExisting,
-                        @Cached DelItemNode delHashingStorageItem,
+                        @Cached PyDictDelItem.IfExists delHashingStorageItem,
                         @Cached HashingStorageSetItem setHashingStorageItem,
                         @Cached InlinedConditionProfile isDeleteProfile,
                         @Cached InlinedBranchProfile changedStorageProfile,
