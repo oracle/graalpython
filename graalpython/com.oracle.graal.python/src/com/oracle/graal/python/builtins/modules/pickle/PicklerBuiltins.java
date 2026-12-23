@@ -148,7 +148,7 @@ public class PicklerBuiltins extends PythonBuiltins {
 
     // functions
 
-    @Builtin(name = J_METHOD_DUMP, minNumOfPositionalArgs = 2, parameterNames = {"$self", "obj"})
+    @Builtin(name = J_METHOD_DUMP, minNumOfPositionalArgs = 2, numOfPositionalOnlyArgs = 2, parameterNames = {"$self", "obj"})
     @GenerateNodeFactory
     public abstract static class PicklerDumpNode extends PythonBinaryBuiltinNode {
         @Specialization
