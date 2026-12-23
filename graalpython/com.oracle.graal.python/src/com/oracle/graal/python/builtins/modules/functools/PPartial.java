@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -41,8 +41,6 @@
 package com.oracle.graal.python.builtins.modules.functools;
 
 import com.oracle.graal.python.PythonLanguage;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageCopy;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
@@ -98,15 +96,6 @@ public final class PPartial extends PythonBuiltinObject {
             kw = PFactory.createDict(language);
         }
         return kw;
-    }
-
-    public PDict getKwCopy(Node inliningTarget, PythonLanguage language, HashingStorageCopy copyNode) {
-        assert kw != null;
-        return PFactory.createDict(language, copyNode.execute(inliningTarget, kw.getDictStorage()));
-    }
-
-    public boolean hasKw(Node inliningTarget, HashingStorageLen lenNode) {
-        return lenNode.execute(inliningTarget, kw.getDictStorage()) > 0;
     }
 
     public void setKw(PDict kwArgs) {

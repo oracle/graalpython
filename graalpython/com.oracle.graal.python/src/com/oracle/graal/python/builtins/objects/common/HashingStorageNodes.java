@@ -1617,25 +1617,23 @@ public class HashingStorageNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    @ImportStatic({PGuards.class})
     public abstract static class IsKeysSubset extends Node {
         public abstract boolean execute(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b);
 
-        @Specialization(guards = "sameStorage(a, b)")
-        @SuppressWarnings("unused")
-        static boolean doSame(PHashingCollection a, PHashingCollection b) {
-            return true;
-        }
-
-        @Specialization(guards = "!sameStorage(a, b)")
+        @Specialization
         static boolean doGeneric(Frame frame, Node inliningTarget, PHashingCollection a, PHashingCollection b,
+                        @Cached InlinedConditionProfile sameStorageProfile,
                         @Cached HashingStorageLen aLenNode,
                         @Cached HashingStorageLen bLenNode,
                         @Cached HashingStorageForEach forEachA,
                         @Cached HashingStorageCompareKeysCallback callback) {
             HashingStorage aStorage = a.getDictStorage();
+            HashingStorage bStorage = b.getDictStorage();
+            if (sameStorageProfile.profile(inliningTarget, aStorage == bStorage)) {
+                return true;
+            }
             int aLen = aLenNode.execute(inliningTarget, aStorage);
-            int bLen = bLenNode.execute(inliningTarget, b.getDictStorage());
+            int bLen = bLenNode.execute(inliningTarget, bStorage);
             if (aLen > bLen) {
                 return false;
             }
@@ -1645,10 +1643,6 @@ public class HashingStorageNodes {
                 return false;
             }
             return true;
-        }
-
-        static boolean sameStorage(PHashingCollection a, PHashingCollection b) {
-            return a.getDictStorage() == b.getDictStorage();
         }
     }
 

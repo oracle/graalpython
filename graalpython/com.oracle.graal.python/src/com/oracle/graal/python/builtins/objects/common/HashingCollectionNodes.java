@@ -118,14 +118,15 @@ public abstract class HashingCollectionNodes {
             return GetItemNodeGen.getUncached().execute(null, null, collection, key);
         }
 
-        @Specialization(guards = "isDynamicStorage(collection)")
-        static Object doDynamicString(Node inliningTarget, PHashingCollection collection, TruffleString key,
+        @Specialization(guards = "isDynamicStorage(storage)")
+        static Object doDynamicString(Node inliningTarget, @SuppressWarnings("unused") PHashingCollection collection, TruffleString key,
+                        @Bind("collection.getDictStorage()") HashingStorage storage,
                         @Cached ReadAttributeFromPythonObjectNode readKey,
                         @Cached InlinedConditionProfile noValueProfile) {
-            return DynamicObjectStorage.GetItemNode.string(inliningTarget, (DynamicObjectStorage) collection.getDictStorage(), key, readKey, noValueProfile);
+            return DynamicObjectStorage.GetItemNode.string(inliningTarget, (DynamicObjectStorage) storage, key, readKey, noValueProfile);
         }
 
-        @Specialization(guards = "!isDynamicStorage(collection) || !isTruffleString(key)")
+        @Specialization
         static Object doManaged(Frame frame, Node inliningTarget, PHashingCollection collection, Object key,
                         @Cached PyObjectHashNode hashNode,
                         @Cached GetItemWithHashNode getItem) {
@@ -138,10 +139,6 @@ public abstract class HashingCollectionNodes {
                         @Cached DictNodes.GetDictStorageNode getStorageNode,
                         @Cached ForeignHashingStorage.GetNode getItem) {
             return getItem.execute(inliningTarget, (ForeignHashingStorage) getStorageNode.execute(inliningTarget, collection), key);
-        }
-
-        static boolean isDynamicStorage(PHashingCollection collection) {
-            return collection.getDictStorage() instanceof DynamicObjectStorage;
         }
     }
 
@@ -174,15 +171,16 @@ public abstract class HashingCollectionNodes {
     @GenerateUncached
     @GenerateInline
     @GenerateCached(false)
-    @ImportStatic(GetItemNode.class)
+    @ImportStatic(PGuards.class)
     public abstract static class GetItemStringKeyNode extends Node {
         public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, TruffleString key);
 
-        @Specialization(guards = "isDynamicStorage(collection)")
+        @Specialization(guards = "isDynamicStorage(storage)")
         static Object doDynamicString(Node inliningTarget, PHashingCollection collection, TruffleString key,
+                        @Bind("collection.getDictStorage()") HashingStorage storage,
                         @Cached ReadAttributeFromPythonObjectNode readKey,
                         @Cached InlinedConditionProfile noValueProfile) {
-            return GetItemNode.doDynamicString(inliningTarget, collection, key, readKey, noValueProfile);
+            return GetItemNode.doDynamicString(inliningTarget, collection, key, storage, readKey, noValueProfile);
         }
 
         @Fallback
@@ -354,11 +352,11 @@ public abstract class HashingCollectionNodes {
             getUncached().execute(null, null, collection, key, value);
         }
 
-        @Specialization(guards = "isDynamicStorage(collection)")
+        @Specialization(guards = "isDynamicStorage(storage)")
         static void doDynamicString(Node inliningTarget, PHashingCollection collection, TruffleString key, Object value,
+                        @Bind("collection.getDictStorage()") HashingStorage storage,
                         @Exclusive @Cached HashingStorageSetItem setItem,
                         @Cached InlinedBranchProfile updateProfile) {
-            HashingStorage storage = collection.getDictStorage();
             HashingStorage result = setItem.execute(inliningTarget, storage, key, value);
             if (result != storage) {
                 updateProfile.enter(inliningTarget);
@@ -371,10 +369,6 @@ public abstract class HashingCollectionNodes {
                         @Cached PyObjectHashNode hashNode,
                         @Cached SetItemWithHashNode setItem) {
             setItem.execute(frame, inliningTarget, collection, key, hashNode.execute(frame, inliningTarget, key), value);
-        }
-
-        static boolean isDynamicStorage(PHashingCollection collection) {
-            return GetItemNode.isDynamicStorage(collection);
         }
 
         @Fallback
