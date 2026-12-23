@@ -61,22 +61,20 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.set.FrozenSetBuiltins.FrozenSetNode;
 import com.oracle.graal.python.builtins.objects.set.PBaseSet;
-import com.oracle.graal.python.builtins.objects.set.PFrozenSet;
 import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetBuiltins.ClearNode;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.ConstructSetNode;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode;
+import com.oracle.graal.python.lib.PySetContains;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.nodes.Node;
@@ -106,17 +104,10 @@ public final class PythonCextSetBuiltins {
     @CApiBuiltin(ret = Int, args = {PyObject, PyObject}, call = Direct, retConversion = int.class, argConversions = {NativeToPythonNode.class, NativeToPythonNode.class})
     abstract static class PySet_Contains extends CApiBinaryBuiltinNode {
         @Specialization
-        static int contains(PSet anyset, Object item,
+        static int contains(PBaseSet anyset, Object item,
                         @Bind Node inliningTarget,
-                        @Shared @Cached GetItemNode getItem) {
-            return PInt.intValue(getItem.hasKey(null, inliningTarget, anyset, item));
-        }
-
-        @Specialization
-        static int contains(PFrozenSet anyset, Object item,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached GetItemNode getItem) {
-            return PInt.intValue(getItem.hasKey(null, inliningTarget, anyset, item));
+                        @Cached PySetContains contains) {
+            return PInt.intValue(contains.execute(null, inliningTarget, anyset, item));
         }
 
         @Fallback

@@ -88,7 +88,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
@@ -114,6 +113,7 @@ import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
 import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictMerge;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
@@ -324,7 +324,7 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static Object doPDict(Node inliningTarget, PDict dict, Object key,
                         @Bind PythonContext context,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
@@ -373,7 +373,7 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static Object doPDict(Node inliningTarget, PDict dict, Object key,
                         @Bind PythonContext context,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
@@ -413,7 +413,7 @@ public final class PythonCextDictBuiltins {
         static int getItem(PDict dict, Object key, long resultPtr,
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
@@ -452,7 +452,7 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Cached CharPtrToPythonStrictNode fromCharPointerNode,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
                         @Cached SetItemNode setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
@@ -723,7 +723,7 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static int contains(PDict dict, Object key,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+                        @Cached PyDictGetItem getItem) {
             return PInt.intValue(getItem.hasKey(null, inliningTarget, dict, key));
         }
 
@@ -849,7 +849,7 @@ public final class PythonCextDictBuiltins {
                         @Cached ConstructListNode listNode,
                         @Cached GetItemNode getKeyNode,
                         @Cached com.oracle.graal.python.lib.PyObjectGetItem getValueNode,
-                        @Cached HashingCollectionNodes.GetItemNode getItemA,
+                        @Cached PyDictGetItem getItemA,
                         @Cached SetItemNode setItemA,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
                         @Exclusive @Cached InlinedBranchProfile noKeyProfile) {

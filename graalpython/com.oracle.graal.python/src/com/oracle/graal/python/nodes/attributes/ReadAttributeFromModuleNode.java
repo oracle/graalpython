@@ -41,8 +41,8 @@
 package com.oracle.graal.python.nodes.attributes;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.object.GetDictIfExistsNode;
 import com.oracle.truffle.api.dsl.Bind;
@@ -75,7 +75,7 @@ public abstract class ReadAttributeFromModuleNode extends PNodeWithContext {
     static Object readModuleAttribute(Frame frame, PythonModule object, TruffleString key,
                     @Bind Node inliningTarget,
                     @Cached GetDictIfExistsNode getDict,
-                    @Cached GetItemStringKeyNode getItem) {
+                    @Cached PyDictGetItem.StringKey getItem) {
         var dict = getDict.execute(object);
         assert object.checkDictFlags(dict);
         Object value = getItem.execute(frame, inliningTarget, dict, key);

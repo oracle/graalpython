@@ -77,6 +77,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotRichCompare.Ric
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.SqContainsBuiltinNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyDictCheckNode;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
@@ -317,7 +318,7 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static Object doWithDefault(VirtualFrame frame, Object self, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+                        @Cached PyDictGetItem getItem) {
             final Object value = getItem.execute(frame, inliningTarget, self, key);
             return value != null ? value : (defaultValue == PNone.NO_VALUE ? PNone.NONE : defaultValue);
         }
@@ -332,7 +333,7 @@ public final class DictBuiltins extends PythonBuiltins {
         Object getItem(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
                         @Cached InlinedConditionProfile notFoundProfile,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached PRaiseNode raiseNode) {
             final Object result = getItem.execute(frame, inliningTarget, self, key);
             if (notFoundProfile.profile(inliningTarget, result == null)) {
@@ -460,7 +461,7 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static boolean run(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+                        @Cached PyDictGetItem getItem) {
             return getItem.hasKey(frame, inliningTarget, self, key);
         }
     }

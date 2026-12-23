@@ -58,7 +58,6 @@ import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetDictViewCollectionNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetStorageForXorNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToOther;
@@ -92,6 +91,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotLen.LenBuiltinN
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotRichCompare;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.SqContainsBuiltinNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -224,7 +224,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
         @Specialization
         static boolean contains(VirtualFrame frame, PDictKeysView self, Object key,
                         @Bind Node inliningTarget,
-                        @Exclusive @Cached GetItemNode getItem) {
+                        @Exclusive @Cached PyDictGetItem getItem) {
             return getItem.hasKey(frame, inliningTarget, self.getWrappedDict(), key);
         }
 
@@ -232,7 +232,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PDictItemsView self, Object key,
                         @Bind Node inliningTarget,
                         @SuppressWarnings("unused") @Exclusive @Cached PyTupleCheckNode tupleCheckNode,
-                        @Exclusive @Cached GetItemNode getItem,
+                        @Exclusive @Cached PyDictGetItem getItem,
                         @Cached TupleNodes.GetTupleStorage getTupleStorage,
                         @Cached PyObjectRichCompareBool eqNode,
                         @Cached InlinedConditionProfile tupleLenProfile,

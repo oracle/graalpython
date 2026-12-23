@@ -42,8 +42,8 @@ package com.oracle.graal.python.nodes.frame;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectGetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectProfile;
@@ -78,7 +78,7 @@ public abstract class ReadFromLocalsNode extends PNodeWithContext implements Acc
 
     @Specialization(guards = "isBuiltinDict(locals)")
     static Object readFromLocalsDict(VirtualFrame frame, Node inliningTarget, PDict locals, TruffleString name,
-                    @Cached GetItemStringKeyNode getItem) {
+                    @Cached PyDictGetItem.StringKey getItem) {
         Object result = getItem.execute(frame, inliningTarget, locals, name);
         if (result == null) {
             return PNone.NO_VALUE;

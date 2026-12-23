@@ -42,10 +42,8 @@ package com.oracle.graal.python.builtins.objects.common;
 
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.CachedGetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.DelItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetClonedHashingStorageNodeGen;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.GetItemWithHashNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.SetItemNodeGen;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodesFactory.SetItemWithHashNodeGen;
@@ -69,7 +67,6 @@ import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
-import com.oracle.graal.python.nodes.attributes.ReadAttributeFromPythonObjectNode;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
@@ -90,106 +87,10 @@ import com.oracle.truffle.api.frame.Frame;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.profiles.InlinedBranchProfile;
-import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.profiles.InlinedLoopConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
 public abstract class HashingCollectionNodes {
-
-    /**
-     * Equivalent to the various {@code PyDict_GetItem*} functions for dictionaries. CPython casts
-     * the dictionary to {@code PyDictObject} internally, so callers of these APIs can pass a
-     * {@code PDict} directly. Returns {@code null} when the key is not present.
-     */
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    @ImportStatic(PGuards.class)
-    public abstract static class GetItemNode extends Node {
-        public abstract Object execute(Frame frame, Node inliningTarget, Object collection, Object key);
-
-        public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, Object key);
-
-        public final boolean hasKey(Frame frame, Node inliningTarget, Object collection, Object key) {
-            return execute(frame, inliningTarget, collection, key) != null;
-        }
-
-        public static Object executeUncached(PHashingCollection collection, Object key) {
-            return GetItemNodeGen.getUncached().execute(null, null, collection, key);
-        }
-
-        @Specialization(guards = "isDynamicStorage(storage)")
-        static Object doDynamicString(Node inliningTarget, @SuppressWarnings("unused") PHashingCollection collection, TruffleString key,
-                        @Bind("collection.getDictStorage()") HashingStorage storage,
-                        @Cached ReadAttributeFromPythonObjectNode readKey,
-                        @Cached InlinedConditionProfile noValueProfile) {
-            return DynamicObjectStorage.GetItemNode.string(inliningTarget, (DynamicObjectStorage) storage, key, readKey, noValueProfile);
-        }
-
-        @Specialization
-        static Object doManaged(Frame frame, Node inliningTarget, PHashingCollection collection, Object key,
-                        @Cached PyObjectHashNode hashNode,
-                        @Cached GetItemWithHashNode getItem) {
-            // The hash callback can replace the storage. The next node reads it after hashing.
-            return getItem.execute(frame, inliningTarget, collection, key, hashNode.execute(frame, inliningTarget, key));
-        }
-
-        @Fallback
-        static Object doForeign(Node inliningTarget, Object collection, Object key,
-                        @Cached DictNodes.GetDictStorageNode getStorageNode,
-                        @Cached ForeignHashingStorage.GetNode getItem) {
-            return getItem.execute(inliningTarget, (ForeignHashingStorage) getStorageNode.execute(inliningTarget, collection), key);
-        }
-    }
-
-    @GenerateInline(false)
-    @GenerateUncached
-    public abstract static class CachedGetItemNode extends Node {
-        public abstract Object execute(Frame frame, Object collection, Object key);
-
-        @Specialization
-        static Object doIt(Frame frame, Object collection, Object key,
-                        @Bind Node inliningTarget,
-                        @Cached GetItemNode getItem) {
-            return getItem.execute(frame, inliningTarget, collection, key);
-        }
-
-        @NeverDefault
-        public static CachedGetItemNode create() {
-            return CachedGetItemNodeGen.create();
-        }
-
-        public static CachedGetItemNode getUncached() {
-            return CachedGetItemNodeGen.getUncached();
-        }
-    }
-
-    /**
-     * Keep attribute reads small enough for host inlining. String hashing cannot call Python,
-     * but key comparison can replace the storage, so the hashed lookup still needs the owner.
-     */
-    @GenerateUncached
-    @GenerateInline
-    @GenerateCached(false)
-    @ImportStatic(PGuards.class)
-    public abstract static class GetItemStringKeyNode extends Node {
-        public abstract Object execute(Frame frame, Node inliningTarget, PHashingCollection collection, TruffleString key);
-
-        @Specialization(guards = "isDynamicStorage(storage)")
-        static Object doDynamicString(Node inliningTarget, PHashingCollection collection, TruffleString key,
-                        @Bind("collection.getDictStorage()") HashingStorage storage,
-                        @Cached ReadAttributeFromPythonObjectNode readKey,
-                        @Cached InlinedConditionProfile noValueProfile) {
-            return GetItemNode.doDynamicString(inliningTarget, collection, key, storage, readKey, noValueProfile);
-        }
-
-        @Fallback
-        static Object doHashed(Frame frame, Node inliningTarget, PHashingCollection collection, TruffleString key,
-                        @Cached TruffleString.HashCodeNode hashCodeNode,
-                        @Cached GetItemWithHashNode getItem) {
-            return getItem.execute(frame, inliningTarget, collection, key, PyObjectHashNode.hash(key, hashCodeNode));
-        }
-    }
 
     @GenerateUncached
     @GenerateInline

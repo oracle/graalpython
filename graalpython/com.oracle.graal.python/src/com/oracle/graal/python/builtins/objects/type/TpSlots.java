@@ -166,7 +166,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.TpSlotWrapper.Ssizeobj
 import com.oracle.graal.python.builtins.objects.cext.capi.TpSlotWrapper.UnaryFuncWrapper;
 import com.oracle.graal.python.builtins.objects.cext.common.CExtCommonNodes;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
@@ -210,6 +209,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.TpSl
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotUnaryFunc.TpSlotUnaryFuncBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotNewBuiltin;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotVarargs.TpSlotVarargsBuiltin;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
@@ -1365,7 +1365,7 @@ public record TpSlots(TpSlot nb_bool, //
                     // Ignore inherited slots
                     continue;
                 }
-                Object existingValue = GetItemNode.executeUncached(dict, tpSlotDef.name);
+                Object existingValue = PyDictGetItem.executeUncached(dict, tpSlotDef.name);
                 if (existingValue != null) {
                     continue;
                 }
