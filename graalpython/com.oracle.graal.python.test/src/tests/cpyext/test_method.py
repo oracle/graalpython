@@ -156,6 +156,16 @@ class TestMethod(unittest.TestCase):
         assert obj.meth_static_varargs_keywords(1, 2, 3, a=1, b=2) == (None, (1, 2, 3), {'a': 1, 'b': 2})
         assert obj.meth_static_fastcall(1, 2, 3) == (None, (1, 2, 3))
         assert obj.meth_static_fastcall_keywords(1, 2, 3, a=1, b=2) == (None, (1, 2, 3), {'a': 1, 'b': 2})
+        # instance methods called through the type
+        assert TestMethods.meth_o(obj, 1) == (obj, 1)
+        assert TestMethods.meth_noargs(obj) == (obj, None)
+        assert TestMethods.meth_varargs(obj, 1, 2, 3) == (obj, (1, 2, 3))
+        assert TestMethods.meth_varargs_keywords(obj, 1, 2, 3, a=1, b=2) == (obj, (1, 2, 3), {'a': 1, 'b': 2})
+        assert TestMethods.meth_fastcall(obj, 1, 2, 3) == (obj, (1, 2, 3))
+        assert TestMethods.meth_fastcall_keywords(obj, 1, 2, 3, a=1, b=2) == (obj, (1, 2, 3), {'a': 1, 'b': 2})
+        assert TestMethods.meth_method(obj) == (obj, TestMethods, (), None)
+        assert TestMethods.meth_method(obj, 1, 2, 3, a=1, b=2) == (obj, TestMethods, (1, 2, 3), {'a': 1, 'b': 2})
+        assert TestMethodsSubclass.meth_method(obj, 1) == (obj, TestMethods, (1,), None)
 
         assert_raises(TypeError, obj.meth_noargs, 1)
         assert_raises(TypeError, obj.meth_o)
@@ -172,6 +182,8 @@ class TestMethod(unittest.TestCase):
         assert_raises(TypeError, obj.meth_static_o, 1, 2)
         assert_raises(TypeError, obj.meth_static_varargs, 1, 2, a=1)
         assert_raises(TypeError, obj.meth_static_fastcall, 1, 2, a=1)
+        assert_raises(TypeError, TestMethods.meth_method)
+        assert_raises(TypeError, TestMethods.meth_method, object(), 1)
 
 
     def test_meth_varargs_with_escaping_args_tuple(self):
