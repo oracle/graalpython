@@ -422,6 +422,7 @@ public final class MMapBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonContext context,
                         @Exclusive @Cached InlinedConditionProfile emptyProfile,
+                        @Exclusive @Cached InlinedConditionProfile step1Profile,
                         @Cached CoerceToIntSlice sliceCast,
                         @Cached ComputeIndices compute,
                         @Cached LenOfRangeNode sliceLenNode,
@@ -433,10 +434,21 @@ public final class MMapBuiltins extends PythonBuiltins {
                 if (emptyProfile.profile(inliningTarget, len == 0)) {
                     return PFactory.createEmptyBytes(context.getLanguage(inliningTarget));
                 }
-                byte[] result = readBytes(frame, inliningTarget, self, context.getPosixSupport(), info.start, len, constructAndRaiseNode);
+                byte[] result;
+                if (step1Profile.profile(inliningTarget, info.step == 1)) {
+                    result = readBytes(frame, inliningTarget, self, context.getPosixSupport(), info.start, len, constructAndRaiseNode);
+                } else {
+                    result = new byte[len];
+                    for (int cur = info.start, i = 0; i < len; cur += info.step, i++) {
+                        result[i] = context.getPosixSupport().mmapReadByte(self.getPosixSupportHandle(), cur);
+                    }
+                    LoopNode.reportLoopCount(inliningTarget, len);
+                }
                 return PFactory.createBytes(context.getLanguage(inliningTarget), result);
             } catch (OverflowException e) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.OverflowError, e);
+            } catch (PosixException e) {
+                throw constructAndRaiseNode.get(inliningTarget).raiseOSErrorFromPosixException(frame, e);
             }
         }
     }

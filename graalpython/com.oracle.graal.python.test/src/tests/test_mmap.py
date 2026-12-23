@@ -169,6 +169,16 @@ def test_getitem():
             assert False, "expected IndexError"
 
 
+def test_getitem_extended_slice():
+    data = bytes(range(10))
+    with mmap.mmap(-1, len(data)) as m:
+        m[:] = data
+        for start in (None, 0, 1, 7, 20, -1, -3, -20):
+            for stop in (None, 0, 1, 7, 20, -1, -3, -20):
+                for step in (None, 1, 2, 3, 20, -1, -2, -3, -20):
+                    assert m[start:stop:step] == data[start:stop:step], (start, stop, step)
+
+
 def test_setitem_negative_index_boundary():
     m = mmap.mmap(-1, 5)
     m[:] = b'abcde'
