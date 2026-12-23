@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2025, Oracle and/or its affiliates.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates.
  * Copyright (c) 2013, Regents of the University of California
  *
  * All rights reserved.
@@ -26,15 +26,10 @@
 package com.oracle.graal.python.builtins.objects.function;
 
 import static com.oracle.graal.python.nodes.StringLiterals.T_EMPTY_STRING;
-import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
-
-import java.util.ArrayList;
-import java.util.List;
 
 import com.oracle.graal.python.nodes.PRootNode;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives.CompilationFinal;
-import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.RootCallTarget;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -48,6 +43,7 @@ public final class Signature {
     private final boolean checkEnclosingType;
     // See javadoc for isHidden
     private final boolean hidden;
+    private final boolean hiddenKeywordDefaults;
 
     @CompilationFinal(dimensions = 1) private final TruffleString[] positionalParameterNames;
     @CompilationFinal(dimensions = 1) private final TruffleString[] keywordOnlyNames;
@@ -71,11 +67,19 @@ public final class Signature {
 
     public Signature(int positionOnlyArgIndex, boolean takesVarKeywordArgs, int takesVarArgs,
                     TruffleString[] parameterIds, TruffleString[] keywordNames, boolean checkEnclosingType, TruffleString raiseErrorName) {
-        this(positionOnlyArgIndex, takesVarKeywordArgs, takesVarArgs, parameterIds, keywordNames, checkEnclosingType, raiseErrorName, false);
+        this(positionOnlyArgIndex, takesVarKeywordArgs, takesVarArgs, parameterIds, keywordNames, checkEnclosingType, raiseErrorName, false, false);
     }
 
-    public Signature(int positionOnlyArgIndex, boolean takesVarKeywordArgs, int takesVarArgs,
-                    TruffleString[] parameterIds, TruffleString[] keywordNames, boolean checkEnclosingType, TruffleString raiseErrorName, boolean hidden) {
+    /**
+     * Native wrappers use keyword defaults for internal arguments such as the callable and closure.
+     * These must be excluded from keyword matching even when the signature itself is visible.
+     */
+    public static Signature forNativeWrapper(boolean takesVarKeywordArgs, int varArgIndex, TruffleString[] parameters, TruffleString[] internalNames, boolean checkEnclosingType, boolean hidden) {
+        return new Signature(parameters.length, takesVarKeywordArgs, varArgIndex, parameters, internalNames, checkEnclosingType, T_EMPTY_STRING, hidden, true);
+    }
+
+    private Signature(int positionOnlyArgIndex, boolean takesVarKeywordArgs, int takesVarArgs,
+                    TruffleString[] parameterIds, TruffleString[] keywordNames, boolean checkEnclosingType, TruffleString raiseErrorName, boolean hidden, boolean hiddenKeywordDefaults) {
         this.positionalOnlyArgIndex = positionOnlyArgIndex;
         this.takesVarKeywordArgs = takesVarKeywordArgs;
         this.varArgIndex = takesVarArgs;
@@ -84,6 +88,7 @@ public final class Signature {
         this.checkEnclosingType = checkEnclosingType;
         this.raiseErrorName = raiseErrorName;
         this.hidden = hidden;
+        this.hiddenKeywordDefaults = hiddenKeywordDefaults;
     }
 
     public int getNumOfRequiredKeywords() {
@@ -119,19 +124,12 @@ public final class Signature {
         return keywordOnlyNames;
     }
 
-    @TruffleBoundary
     public TruffleString[] getVisibleKeywordNames() {
-        /*
-         * C slot wrappers (ab)use keyword defaults for storing the function pointers, we need to
-         * filter them out. Their names start with a dollar sign.
-         */
-        List<TruffleString> visibleKeywordNames = new ArrayList<>(keywordOnlyNames.length);
-        for (TruffleString k : keywordOnlyNames) {
-            if (k.byteLength(TS_ENCODING) > 0 && k.codePointAtByteIndexUncached(0, TS_ENCODING) != '$') {
-                visibleKeywordNames.add(k);
-            }
-        }
-        return visibleKeywordNames.toArray(TruffleString[]::new);
+        return hiddenKeywordDefaults ? PythonUtils.EMPTY_TRUFFLESTRING_ARRAY : keywordOnlyNames;
+    }
+
+    public boolean forwardsAllKeywords() {
+        return hiddenKeywordDefaults && takesVarKeywordArgs;
     }
 
     public boolean takesKeywordArgs() {

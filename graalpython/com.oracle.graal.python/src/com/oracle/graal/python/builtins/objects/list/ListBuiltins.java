@@ -665,7 +665,7 @@ public final class ListBuiltins extends PythonBuiltins {
     }
 
     // list.count(x)
-    @Builtin(name = "count", minNumOfPositionalArgs = 2, parameterNames = {"$self", "value"})
+    @Builtin(name = "count", minNumOfPositionalArgs = 2, numOfPositionalOnlyArgs = 2, parameterNames = {"$self", "value"})
     @GenerateNodeFactory
     public abstract static class ListCountNode extends PythonBuiltinNode {
 

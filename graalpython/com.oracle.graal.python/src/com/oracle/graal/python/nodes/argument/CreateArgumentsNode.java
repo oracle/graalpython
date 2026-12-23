@@ -73,6 +73,7 @@ import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
+import com.oracle.truffle.api.CompilerDirectives.EarlyInline;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -113,7 +114,7 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
      *            may be empty).
      * @param signature The callee's signature (i.e. specifies how the callee needs to be invoked).
      * @param self The primary (aka. self) object.
-     * @param classObject The class object (if the invoked method is a class method).
+     * @param classObject The defining class, used only for native METH_METHOD calls.
      * @param defaults Array of default values for positional arguments.
      * @param kwdefaults Array of default values for keyword arguments.
      * @param methodcall Indicates if this creates arguments for a method call. This is only used
@@ -168,21 +169,25 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
             if (cachedMaxPos > 0) {
                 PArguments.setArgument(pArguments, 0, self);
             }
-            if (classObject != null) {
-                upfront++;
-                PArguments.setArgument(pArguments, 1, classObject);
-            }
+        }
+
+        int positionalLimit = cachedMaxPos;
+        if (classObject != null) {
+            // Only self comes from Python. Keep the defining class in the wrapper's second
+            // argument and forward every positional argument after self to *args.
+            positionalLimit = 1;
+            PArguments.setArgument(pArguments, 1, classObject);
         }
 
         int avail = cachedLen + upfront;
 
         // put as many positional input arguments into place as available
-        int input_argcount = applyPositional.execute(inliningTarget, userArguments, pArguments, upfront, cachedMaxPos, cachedLen);
+        int input_argcount = applyPositional.execute(inliningTarget, userArguments, pArguments, upfront, positionalLimit, cachedLen);
 
         int nextIndex = cachedMaxPos + cachedNumKwds;
         // collect extra positional arguments into the *vararg
         if (signature.takesVarArgs()) {
-            int args_left = cachedMaxPos - upfront;
+            int args_left = positionalLimit - upfront;
             Object[] varargs;
             if (args_left < 0) {
                 // everything goes to starargs, including any magic self
@@ -200,9 +205,6 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
             tooManyArgs = true;
         }
 
-        // handle keyword arguments
-        // match the keywords given at the call site to the argument names.
-        // the called node takes and collect the rest in the keywords.
         if (keywords.length > 0) {
             // the lazy node acts as a profile
             applyKeywords.get(inliningTarget).execute(callableOrName, signature, pArguments, keywords, nextIndex);
@@ -389,9 +391,17 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
         public abstract int execute(Node inliningTarget, Object[] args_w, Object[] pArguments, int upfront, int co_argcount, int num_args);
 
         @Specialization(guards = "upfront < co_argcount")
+        @ExplodeLoop
         static int doIt(Object[] args_w, Object[] pArguments, int upfront, int co_argcount, int num_args) {
             int take = Math.min(num_args, co_argcount - upfront);
-            PythonUtils.arraycopy(args_w, 0, pArguments, PArguments.USER_ARGUMENTS_OFFSET + upfront, take);
+            // Direct stores let Graal eliminate the temporary argument array even for indirect calls. Workaround for GR-82219
+            if (CompilerDirectives.inCompiledCode() && CompilerDirectives.isPartialEvaluationConstant(take) && take <= 8) {
+                for (int i = 0; i < take; i++) {
+                    PArguments.setArgument(pArguments, upfront + i, args_w[i]);
+                }
+            } else {
+                PythonUtils.arraycopy(args_w, 0, pArguments, PArguments.USER_ARGUMENTS_OFFSET + upfront, take);
+            }
             return upfront + take;
         }
 
@@ -429,69 +439,24 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
      *
      * @author tim
      */
-    // TODO qualified name is a workaround for a DSL bug
-    @com.oracle.truffle.api.dsl.GenerateUncached
+    @GenerateUncached
     @GenerateInline(false) // Intentionally lazy
     protected abstract static class ApplyKeywordsNode extends PNodeWithContext {
         public abstract void execute(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex);
 
-        @Specialization(guards = {"kwLen == keywords.length", "calleeSignature == cachedSignature", "kwLen <= 32"}, limit = "3")
+        @Specialization(guards = {"kwLen == keywords.length", "kwLen <= 32"}, limit = "3")
         @ExplodeLoop
-        static void applyCached(Object callee, @SuppressWarnings("unused") Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex,
+        static void applyCached(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex,
                         @Bind Node inliningTarget,
-                        @Exclusive @Cached PRaiseNode raise,
                         @Cached("keywords.length") int kwLen,
-                        @SuppressWarnings("unused") @Cached("calleeSignature") Signature cachedSignature,
-                        @Cached("cachedSignature.takesVarKeywordArgs()") boolean takesVarKwds,
-                        @Cached(value = "cachedSignature.getParameterIds()", dimensions = 1) TruffleString[] parameters,
-                        @Cached("parameters.length") int positionalParamNum,
-                        @Cached(value = "cachedSignature.getKeywordNames()", dimensions = 1) TruffleString[] kwNames,
+                        @Exclusive @Cached PRaiseNode raise,
                         @Exclusive @Cached InlinedBranchProfile posArgOnlyPassedAsKeywordProfile,
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
-                        @Exclusive @Cached SearchNamedParameterNode searchKwNode) {
-            PKeyword[] unusedKeywords = takesVarKwds ? PKeyword.create(kwLen) : null;
-            // same as below
-            int k = 0;
-            int additionalKwds = 0;
-            TruffleString lastWrongKeyword = null;
-            int positionalOnlyArgIndex = calleeSignature.getPositionalOnlyArgIndex();
-            List<TruffleString> posArgOnlyPassedAsKeywordNames = null;
-            for (int i = 0; i < kwLen; i++) {
-                PKeyword kwArg = keywords[i];
-                TruffleString name = kwArg.getName();
-                int kwIdx = searchParamNode.execute(inliningTarget, parameters, name);
-                if (kwIdx == -1) {
-                    int kwOnlyIdx = searchKwNode.execute(inliningTarget, kwNames, name);
-                    if (kwOnlyIdx != -1) {
-                        kwOnlyIdxFoundProfile.enter(inliningTarget);
-                        kwIdx = kwOnlyIdx + positionalParamNum;
-                    }
-                }
-
-                if (kwIdx != -1) {
-                    if (positionalOnlyArgIndex > -1 && kwIdx < positionalOnlyArgIndex) {
-                        if (unusedKeywords != null) {
-                            unusedKeywords[k++] = kwArg;
-                        } else {
-                            posArgOnlyPassedAsKeywordProfile.enter(inliningTarget);
-                            posArgOnlyPassedAsKeywordNames = addPosArgOnlyPassedAsKeyword(posArgOnlyPassedAsKeywordNames, name);
-                        }
-                    } else {
-                        if (PArguments.getArgument(pArguments, kwIdx) != null) {
-                            throw raise.raise(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.S_PAREN_GOT_MULTIPLE_VALUES_FOR_ARG, getName(callee, cachedSignature), name);
-                        }
-                        PArguments.setArgument(pArguments, kwIdx, kwArg.getValue());
-                    }
-                } else if (unusedKeywords != null) {
-                    unusedKeywords[k++] = kwArg;
-                } else {
-                    additionalKwds++;
-                    lastWrongKeyword = name;
-                }
-            }
-            storeKeywordsOrRaise(callee, pArguments, kwargsIndex, unusedKeywords, k, additionalKwds, lastWrongKeyword, posArgOnlyPassedAsKeywordNames, inliningTarget, posArgOnlyPassedAsKeywordProfile,
-                            raise, cachedSignature);
+                        @Exclusive @Cached SearchNamedParameterNode searchKwNode,
+                        @Exclusive @Cached InlinedConditionProfile forwardKeywordsProfile) {
+            applyKeywords(callee, calleeSignature, pArguments, keywords, kwargsIndex, kwLen, inliningTarget, raise, posArgOnlyPassedAsKeywordProfile, kwOnlyIdxFoundProfile, searchParamNode,
+                            searchKwNode, forwardKeywordsProfile);
         }
 
         @Specialization(replaces = "applyCached")
@@ -501,13 +466,25 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                         @Exclusive @Cached InlinedBranchProfile posArgOnlyPassedAsKeywordProfile,
                         @Exclusive @Cached InlinedBranchProfile kwOnlyIdxFoundProfile,
                         @Exclusive @Cached SearchNamedParameterNode searchParamNode,
-                        @Exclusive @Cached SearchNamedParameterNode searchKwNode) {
+                        @Exclusive @Cached SearchNamedParameterNode searchKwNode,
+                        @Exclusive @Cached InlinedConditionProfile forwardKeywordsProfile) {
+            applyKeywords(callee, calleeSignature, pArguments, keywords, kwargsIndex, keywords.length, inliningTarget, raise, posArgOnlyPassedAsKeywordProfile, kwOnlyIdxFoundProfile, searchParamNode,
+                            searchKwNode, forwardKeywordsProfile);
+        }
+
+        // Inline before partial evaluation so that only applyCached explodes the loop.
+        @EarlyInline
+        private static void applyKeywords(Object callee, Signature calleeSignature, Object[] pArguments, PKeyword[] keywords, int kwargsIndex, int kwLen, Node inliningTarget, PRaiseNode raise,
+                        InlinedBranchProfile posArgOnlyPassedAsKeywordProfile, InlinedBranchProfile kwOnlyIdxFoundProfile, SearchNamedParameterNode searchParamNode,
+                        SearchNamedParameterNode searchKwNode, InlinedConditionProfile forwardKeywordsProfile) {
+            if (forwardKeywordsProfile.profile(inliningTarget, calleeSignature.forwardsAllKeywords())) {
+                PArguments.setArgument(pArguments, kwargsIndex, keywords);
+                return;
+            }
             TruffleString[] parameters = calleeSignature.getParameterIds();
             int positionalParamNum = parameters.length;
-            TruffleString[] kwNames = calleeSignature.getKeywordNames();
-            int kwLen = keywords.length;
+            TruffleString[] kwNames = calleeSignature.getVisibleKeywordNames();
             PKeyword[] unusedKeywords = calleeSignature.takesVarKeywordArgs() ? PKeyword.create(kwLen) : null;
-            // same as above
             int k = 0;
             int additionalKwds = 0;
             TruffleString lastWrongKeyword = null;
@@ -546,7 +523,6 @@ public abstract class CreateArgumentsNode extends PNodeWithContext {
                     lastWrongKeyword = name;
                 }
             }
-            LoopNode.reportLoopCount(inliningTarget, kwLen);
             storeKeywordsOrRaise(callee, pArguments, kwargsIndex, unusedKeywords, k, additionalKwds, lastWrongKeyword,
                             posArgOnlyPassedAsKeywordNames, inliningTarget, posArgOnlyPassedAsKeywordProfile, raise, calleeSignature);
         }

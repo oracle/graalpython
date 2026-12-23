@@ -52,8 +52,9 @@ def _reference_classmethod(args):
 
 class TestMethod(unittest.TestCase):
 
-    def test_methods(self):
-        TestMethods = CPyExtType(
+    @classmethod
+    def setUpClass(cls):
+        cls.TestMethods = CPyExtType(
             "TestMethods",
             """
             static PyObject* notNull(PyObject *obj) {
@@ -96,11 +97,21 @@ class TestMethod(unittest.TestCase):
             static PyObject* meth_fastcall_keywords(PyObject *self, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames) {
                 return Py_BuildValue("NNN", notNull(self), arrayToTuple(args, nargs), keywordsToDict(args, nargs, kwnames));
             }
-            static PyObject* meth_method(PyObject *self, PyObject *cls, PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames) {
-                return Py_BuildValue("NNNN", notNull(self), notNull(cls), arrayToTuple(args, nargs), keywordsToDict(args, nargs, kwnames));
+            static PyObject* meth_method(PyObject *self, PyTypeObject *cls, PyObject *const *args, size_t nargs, PyObject *kwnames) {
+                return Py_BuildValue("NNNN", notNull(self), notNull((PyObject *)cls),
+                                     arrayToTuple(args, nargs), keywordsToDict(args, nargs, kwnames));
+            }
+            static PyObject* make_method(PyObject *self, PyObject *cls) {
+                static PyMethodDef def = {"created", (PyCFunction)meth_method, METH_METHOD | METH_FASTCALL | METH_KEYWORDS, NULL};
+                return PyCMethod_New(&def, self, NULL, (PyTypeObject *)cls);
+            }
+            static PyObject* get_class(PyObject *self, PyObject *method) {
+                return notNull((PyObject *)PyCFunction_GET_CLASS(method));
             }
             """,
             tp_methods="""
+            {"make_method", make_method, METH_O, ""},
+            {"get_class", get_class, METH_O, ""},
             // instance methods
             {"meth_o", meth_args, METH_O, ""},
             {"meth_noargs", meth_args, METH_NOARGS, ""},
@@ -126,11 +137,26 @@ class TestMethod(unittest.TestCase):
             {"meth_static_fastcall_keywords", (PyCFunction)meth_fastcall_keywords, METH_STATIC | METH_FASTCALL | METH_KEYWORDS, ""}
             """,
         )
-        
-        class TestMethodsSubclass(TestMethods):
-            pass
 
+        class TestMethodsSubclass(cls.TestMethods):
+            alias = cls.TestMethods.meth_method
+
+        cls.TestMethodsSubclass = TestMethodsSubclass
+
+    def test_methods(self):
+        TestMethods = self.TestMethods
+        TestMethodsSubclass = self.TestMethodsSubclass
         obj = TestMethodsSubclass()
+        for descriptor in (TestMethods.meth_noargs, TestMethods.meth_varargs_keywords, TestMethods.meth_fastcall_keywords):
+            with self.assertRaises(TypeError):
+                descriptor(self=obj)
+        with self.assertRaises(TypeError):
+            TestMethods.meth_noargs(obj, **{'$callable': 42})
+        for descriptor in (TestMethods.meth_varargs_keywords, TestMethods.meth_fastcall_keywords):
+            assert descriptor(obj, self=42) == (obj, (), {'self': 42})
+            assert descriptor(obj, **{'$callable': 42}) == (obj, (), {'$callable': 42})
+        assert obj.meth_method(self=42) == (obj, TestMethods, (), {'self': 42})
+
         # instance methods
         assert obj.meth_o(1) == (obj, 1)
         assert obj.meth_noargs() == (obj, None)
@@ -173,6 +199,58 @@ class TestMethod(unittest.TestCase):
         assert_raises(TypeError, obj.meth_static_varargs, 1, 2, a=1)
         assert_raises(TypeError, obj.meth_static_fastcall, 1, 2, a=1)
 
+    def test_meth_method_binding(self):
+        TestMethods = self.TestMethods
+        TestMethodsSubclass = self.TestMethodsSubclass
+        obj = TestMethodsSubclass()
+        descriptor = TestMethods.meth_method
+        assert descriptor.__objclass__ is TestMethods
+        for receiver in (TestMethods(), obj):
+            assert descriptor(receiver) == (receiver, TestMethods, (), None)
+            assert descriptor(receiver, 123) == (receiver, TestMethods, (123,), None)
+            assert TestMethodsSubclass.meth_method(receiver, 1, 2, a=3) == (receiver, TestMethods, (1, 2), {'a': 3})
+            for method in (receiver.meth_method, descriptor.__get__(receiver), receiver.make_method(TestMethods)):
+                assert method.__self__ is receiver
+                assert receiver.get_class(method) is TestMethods
+                assert method() == (receiver, TestMethods, (), None)
+                assert method(self=1, cls=2) == (receiver, TestMethods, (), {'self': 1, 'cls': 2})
+
+        assert obj.alias(42) == (obj, TestMethods, (42,), None)
+        assert descriptor.__call__(obj, 42) == (obj, TestMethods, (42,), None)
+        assert obj.get_class(obj.meth_noargs) is None
+        assert obj.make_method(TestMethodsSubclass)() == (obj, TestMethodsSubclass, (), None)
+        assert super(TestMethodsSubclass, obj).meth_method(1) == (obj, TestMethods, (1,), None)
+
+        class_descriptor = vars(TestMethods)['meth_class_method']
+        assert obj.get_class(obj.meth_class_method) is TestMethods
+        expected = (TestMethodsSubclass, TestMethods, (1,), {'self': 2, 'cls': 3})
+        assert class_descriptor(TestMethodsSubclass, 1, self=2, cls=3) == expected
+        assert obj.meth_class_method(1, self=2, cls=3) == expected
+
+    def test_class_descriptor_receiver(self):
+        for name in ('meth_class_noargs', 'meth_class_method'):
+            descriptor = vars(self.TestMethods)[name]
+            for cls in (self.TestMethods, self.TestMethodsSubclass):
+                assert descriptor(cls) == getattr(cls, name)()
+            with self.assertRaisesRegex(TypeError, 'needs an argument'):
+                descriptor()
+            for receiver in (object, self.TestMethodsSubclass()):
+                with self.assertRaises(TypeError):
+                    descriptor(receiver)
+                with self.assertRaises(TypeError):
+                    descriptor.__get__(None, receiver)
+
+    def test_meth_method_arguments(self):
+        TestMethods = self.TestMethods
+        obj = self.TestMethodsSubclass()
+        descriptor = TestMethods.meth_method
+        for args, kwargs in (((), {}), ((), {'self': obj}), ((None,), {}), ((object(), 42), {'cls': obj})):
+            with self.assertRaises(TypeError):
+                descriptor(*args, **kwargs)
+        assert descriptor(obj, cls=42) == (obj, TestMethods, (), {'cls': 42})
+        for kwargs in ({'self': 1, 'cls': 2, '$callable': 3}, {str(i): i for i in range(40)}):
+            assert descriptor(obj, 1, 2, **kwargs) == (obj, TestMethods, (1, 2), kwargs)
+            assert obj.meth_method(1, 2, **kwargs) == (obj, TestMethods, (1, 2), kwargs)
 
     def test_meth_varargs_with_escaping_args_tuple(self):
         TestEscapingArgsTuple = CPyExtType(
@@ -187,7 +265,7 @@ class TestMethod(unittest.TestCase):
                 self->object = NULL;
                 return 0;
             }
-            
+
             static int force_native_storage(PyObject *args) {
                 PyObject *first = PyTuple_GET_ITEM(args, 0);
                 if (!first) {
@@ -196,7 +274,7 @@ class TestMethod(unittest.TestCase):
                 }
                 return 0;
             }
-            
+
             static PyObject* hold(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -204,7 +282,7 @@ class TestMethod(unittest.TestCase):
                 Py_XSETREF(self->object, Py_NewRef(args));
                 Py_RETURN_NONE;
             }
-            
+
             static PyObject* steal(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -213,7 +291,7 @@ class TestMethod(unittest.TestCase):
                 PyList_SetItem(self->container, 0, args);
                 Py_RETURN_NONE;
             }
-            
+
             static PyObject* give_to_managed(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;
@@ -222,7 +300,7 @@ class TestMethod(unittest.TestCase):
                 self->stolen_element = PyTuple_GET_ITEM(args, 0);
                 return PyObject_CallOneArg(self->appender, args);
             }
-            
+
             static PyObject* recursive(TestEscapingArgsTupleObject *self, PyObject *args) {
                 if (force_native_storage(args) == -1) {
                     return NULL;

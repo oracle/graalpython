@@ -18,6 +18,14 @@ class MyIndexable(object):
         return self.value
 
 class BuiltinTest(unittest.TestCase):
+    def test_builtin_method_receiver_is_positional_only(self):
+        with self.assertRaises(TypeError):
+            str.encode(self="abc", encoding="ascii")
+        with self.assertRaises(TypeError):
+            str.startswith(self="abc", prefix="a")
+        self.assertEqual(str.encode("abc", encoding="ascii"), b"abc")
+        self.assertEqual("abc".encode(encoding="ascii"), b"abc")
+
     def test_build_class_checks_body_arguments(self):
         def body(required):
             pass

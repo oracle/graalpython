@@ -141,6 +141,9 @@ public final class BuiltinFunctionRootNode extends PRootNode {
         if (parameterNames.length == 0) {
             // Unnamed arguments shall be positional-only
             posOnlyArgs = maxNumPosArgs;
+        } else if (declaresExplicitSelf && !builtin.isStaticmethod()) {
+            // The receiver is positional-only even when it has a parameter name.
+            posOnlyArgs = Math.max(1, posOnlyArgs);
         }
         if (!declaresExplicitSelf) {
             // if we don't take the explicit self, we still need to accept it by signature
