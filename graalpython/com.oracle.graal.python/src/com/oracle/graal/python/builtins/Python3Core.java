@@ -271,7 +271,6 @@ import com.oracle.graal.python.builtins.objects.exception.UnicodeErrorBuiltins;
 import com.oracle.graal.python.builtins.objects.exception.UnicodeTranslateErrorBuiltins;
 import com.oracle.graal.python.builtins.objects.filter.FilterBuiltins;
 import com.oracle.graal.python.builtins.objects.floats.FloatBuiltins;
-import com.oracle.graal.python.builtins.objects.floats.PFloat;
 import com.oracle.graal.python.builtins.objects.foreign.ForeignAbstractClassBuiltins;
 import com.oracle.graal.python.builtins.objects.foreign.ForeignBooleanBuiltins;
 import com.oracle.graal.python.builtins.objects.foreign.ForeignExecutableBuiltins;
@@ -863,8 +862,6 @@ public abstract class Python3Core {
     @CompilationFinal private PFunction importFunc;
     @CompilationFinal private PythonModule importlib;
 
-    @CompilationFinal private PFloat pyNaN;
-
     @CompilationFinal(dimensions = 1) private PythonManagedClass[] polyglotForeignClasses = null;
 
     private final SysModuleState sysModuleState = new SysModuleState();
@@ -1258,8 +1255,6 @@ public abstract class Python3Core {
                 }
             }
         }
-        // now initialize well-known objects
-        pyNaN = PFactory.createFloat(getLanguage(), Double.NaN);
     }
 
     private void populateBuiltins() {
@@ -1374,10 +1369,6 @@ public abstract class Python3Core {
         RootCallTarget callTarget = (RootCallTarget) getLanguage().cacheSourceTarget(sourceName, sourceText, InputType.FILE, 0, 0, createTarget);
         PCode code = PFactory.createCode(language, callTarget);
         CallDispatchers.SimpleIndirectInvokeNode.executeUncachedPCode(code, PArguments.withGlobals(code, mod));
-    }
-
-    public final PFloat getNaN() {
-        return pyNaN;
     }
 
     public final Object getTopScopeObject() {
