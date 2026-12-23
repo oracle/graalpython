@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2019, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2019, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -43,6 +43,8 @@ package com.oracle.graal.python.test.interop;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -59,7 +61,10 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
+import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.test.PythonTests;
+import com.oracle.truffle.api.interop.InteropLibrary;
+import com.oracle.truffle.api.source.Source;
 
 public class InteropLibraryTest extends PythonTests {
     private Context context;
@@ -127,6 +132,42 @@ public class InteropLibraryTest extends PythonTests {
 
         somePStr = context.eval("python", "1");
         assertFalse(somePStr.isBoolean());
+    }
+
+    @Test
+    public void testBooleanCallTarget() throws Exception {
+        context.initialize("python");
+        context.enter();
+        try {
+            var env = PythonContext.get(null).getEnv();
+            InteropLibrary interop = InteropLibrary.getUncached();
+            for (String literal : List.of("True", "False")) {
+                Object result = env.parsePublic(Source.newBuilder("python", literal, "bool.py").build()).call();
+                assertSame(Boolean.valueOf(literal), result);
+                assertTrue(interop.isBoolean(result));
+                assertFalse(interop.isNumber(result));
+                assertFalse(interop.fitsInBigInteger(result));
+                assertEquals(Boolean.parseBoolean(literal), interop.asBoolean(result));
+            }
+        } finally {
+            context.leave();
+        }
+    }
+
+    @Test
+    public void testBooleanLanguageView() {
+        for (String literal : List.of("True", "False")) {
+            Value value = v(literal);
+            assertTrue(value.isBoolean());
+            assertFalse(value.isNumber());
+            assertFalse(value.fitsInBigInteger());
+            assertThrows(ClassCastException.class, value::asBigInteger);
+            assertEquals(literal, value.toString());
+            assertEquals("bool", value.getMetaObject().getMetaSimpleName());
+            assertTrue(value.getMetaObject().isMetaInstance(value));
+            assertTrue(v("lambda x: x is " + literal).execute(value).asBoolean());
+            assertTrue(v("lambda a: a[0] is " + literal).execute(ProxyArray.fromArray(value)).asBoolean());
+        }
     }
 
     @Test

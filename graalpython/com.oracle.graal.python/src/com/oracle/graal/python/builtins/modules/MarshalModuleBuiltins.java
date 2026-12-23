@@ -782,9 +782,9 @@ public final class MarshalModuleBuiltins extends PythonBuiltins {
                 writeByte(TYPE_STOPITER);
             } else if (v == PEllipsis.INSTANCE) {
                 writeByte(TYPE_ELLIPSIS);
-            } else if (v == Boolean.TRUE || v instanceof PInt i && i.getPythonClass() == PythonBuiltinClassType.Boolean && i.isOne()) {
+            } else if (v == Boolean.TRUE) {
                 writeByte(TYPE_TRUE);
-            } else if (v == Boolean.FALSE || v instanceof PInt i && i.getPythonClass() == PythonBuiltinClassType.Boolean && i.isZero()) {
+            } else if (v == Boolean.FALSE) {
                 writeByte(TYPE_FALSE);
             } else if (v instanceof Integer) {
                 writeByte(TYPE_INT);

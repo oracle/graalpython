@@ -64,7 +64,6 @@ import static com.oracle.graal.python.runtime.nativeaccess.NativeMemory.NULLPTR;
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
@@ -155,7 +154,7 @@ public abstract class ToNativeTypeNode {
             // self-reference
             writePtrField(mem, PyObject__ob_type, mem);
         } else {
-            PythonAbstractObject promotedType = EnsurePythonObjectNode.executeUncached(ctx, GetClassNode.executeUncached(clazz));
+            Object promotedType = EnsurePythonObjectNode.executeUncached(ctx, GetClassNode.executeUncached(clazz));
             writePtrField(mem, PyObject__ob_type, PythonToNativeInternalNode.executeUncached(promotedType, false));
         }
 
@@ -242,7 +241,7 @@ public abstract class ToNativeTypeNode {
         writePtrField(mem, CFields.PyTypeObject__tp_getset, NULLPTR);
         if (!isType) {
             // "object" base needs to be initialized explicitly in capi.c
-            PythonAbstractObject promotedBase = EnsurePythonObjectNode.executeUncached(ctx, base);
+            Object promotedBase = EnsurePythonObjectNode.executeUncached(ctx, base);
             writePtrField(mem, CFields.PyTypeObject__tp_base, PythonToNativeInternalNode.executeUncached(promotedBase, false));
         }
 

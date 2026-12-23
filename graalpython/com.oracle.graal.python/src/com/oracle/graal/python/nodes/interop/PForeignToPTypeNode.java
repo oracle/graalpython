@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2017, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2017, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -42,6 +42,7 @@ package com.oracle.graal.python.nodes.interop;
 
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 
+import com.oracle.graal.python.PythonLanguage.ForeignLanguageView;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.truffle.api.dsl.Cached;
@@ -64,7 +65,7 @@ public abstract class PForeignToPTypeNode extends Node {
     @Idempotent
     protected static boolean isOtherClass(Class<?> clazz) {
         // ATTENTION: this is basically a fallback guard, review it when adding a new specialization
-        return !(clazz == Byte.class || clazz == Short.class || clazz == Float.class ||
+        return !(clazz == ForeignLanguageView.class || clazz == Byte.class || clazz == Short.class || clazz == Float.class ||
                         clazz == String.class || clazz == TruffleString.class || clazz == PException.class);
     }
 
@@ -77,6 +78,11 @@ public abstract class PForeignToPTypeNode extends Node {
     @Specialization(replaces = "fromObjectCached", guards = "isOtherClass(value.getClass())")
     protected static Object fromObjectGeneric(Object value) {
         return value;
+    }
+
+    @Specialization
+    protected static Object fromLanguageView(ForeignLanguageView value) {
+        return value.delegate;
     }
 
     @Specialization

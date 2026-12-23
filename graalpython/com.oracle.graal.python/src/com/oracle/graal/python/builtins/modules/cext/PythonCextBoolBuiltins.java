@@ -44,8 +44,6 @@ import static com.oracle.graal.python.annotations.ArgDescriptor.PyObject;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 
 import com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiBuiltin;
-import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.runtime.PythonContext;
 
 public final class PythonCextBoolBuiltins {
@@ -54,15 +52,11 @@ public final class PythonCextBoolBuiltins {
     // matters, but keeping their codesize small still makes sense.
     @CApiBuiltin(ret = PyObject, call = Ignored, acquireGil = false, canRaise = false, retConversion = long.class, argConversions = {})
     public static long GraalPyPrivate_True() {
-        Object trueValue = PythonContext.get(null).getTrue();
-        assert EnsurePythonObjectNode.doesNotNeedPromotion(trueValue);
-        return PythonToNativeInternalNode.executeUncached(trueValue, true);
+        return PythonContext.get(null).getCApiContext().getSingletonNativeWrapper(Boolean.TRUE);
     }
 
     @CApiBuiltin(ret = PyObject, call = Ignored, acquireGil = false, canRaise = false, retConversion = long.class, argConversions = {})
     public static long GraalPyPrivate_False() {
-        Object falseValue = PythonContext.get(null).getFalse();
-        assert EnsurePythonObjectNode.doesNotNeedPromotion(falseValue);
-        return PythonToNativeInternalNode.executeUncached(falseValue, true);
+        return PythonContext.get(null).getCApiContext().getSingletonNativeWrapper(Boolean.FALSE);
     }
 }

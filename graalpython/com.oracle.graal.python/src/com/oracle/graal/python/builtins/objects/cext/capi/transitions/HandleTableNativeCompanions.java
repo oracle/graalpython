@@ -61,13 +61,11 @@ import java.util.logging.Level;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiLoggers;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.GCListRemoveNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObjectGCDelNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.PyObjectGCTrackNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonObjectReference;
@@ -122,16 +120,17 @@ final class HandleTableNativeCompanions extends NativeCompanions {
         private static final int DEFAULT_CAPACITY = 16;
         private static final int LINEAR_THRESHOLD = 1024 * 1024 / Integer.BYTES;
 
-        private CApiNativeStub[] lookup = new CApiNativeStub[DEFAULT_CAPACITY];
+        // Strong Python objects (including context-insensitive singletons) or StubReferences.
+        private Object[] lookup = new Object[DEFAULT_CAPACITY];
         private final HandleStack freeStack = new HandleStack(DEFAULT_CAPACITY);
-        private final HashMap<Long, CApiNativeStub> shadowTable;
+        private final HashMap<Long, Object> shadowTable;
 
         HandleTableContext(boolean useShadowTable) {
             shadowTable = useShadowTable ? new HashMap<>() : null;
             freeStack.pushRange(FIRST_VALID_INDEX, DEFAULT_CAPACITY);
         }
 
-        private CApiNativeStub get(long pointer, int idx) {
+        private Object get(long pointer, int idx) {
             assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
             if (idx <= 0) {
                 if (PythonContext.DEBUG_CAPI && getShadowTable(shadowTable, pointer) != null) {
@@ -139,7 +138,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                 }
                 return null;
             }
-            CApiNativeStub result = lookup[idx];
+            Object result = lookup[idx];
             if (PythonContext.DEBUG_CAPI && getShadowTable(shadowTable, pointer) != result) {
                 throw CompilerDirectives.shouldNotReachHere();
             }
@@ -182,7 +181,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             return freeStack.pop();
         }
 
-        private int put(int idx, CApiNativeStub value, long pointer) {
+        private int put(int idx, Object value, long pointer) {
             assert !USE_PINNED_NATIVE_COMPANIONS : "handle table is not used with pinned native companions";
             assert idx > 0;
             assert HandlePointerConverter.pointsToPyHandleSpace(pointer);
@@ -190,7 +189,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             assert lookup[idx] == null || lookup[idx] == value;
             lookup[idx] = value;
             if (PythonContext.DEBUG_CAPI) {
-                CApiNativeStub prev = putShadowTable(shadowTable, pointer, value);
+                Object prev = putShadowTable(shadowTable, pointer, value);
                 if (prev != null && prev != value) {
                     throw CompilerDirectives.shouldNotReachHere();
                 }
@@ -206,19 +205,19 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             assert lookup[idx] == value.get();
             lookup[idx] = value;
             if (PythonContext.DEBUG_CAPI) {
-                CApiNativeStub prev = putShadowTable(shadowTable, pointer, value);
+                Object prev = putShadowTable(shadowTable, pointer, value);
                 if (prev != value.get()) {
                     throw CompilerDirectives.shouldNotReachHere();
                 }
             }
         }
 
-        private CApiNativeStub remove(int idx) {
+        private Object remove(int idx) {
             if (USE_PINNED_NATIVE_COMPANIONS) {
                 throw CompilerDirectives.shouldNotReachHere();
             }
             assert idx >= FIRST_VALID_INDEX;
-            CApiNativeStub result = lookup[idx];
+            Object result = lookup[idx];
             assert result instanceof StubReference || result instanceof PythonObject || CApiContext.isSpecialSingleton(result);
             lookup[idx] = null;
             freeStack.push(idx);
@@ -270,12 +269,12 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             throw PRaiseNode.raiseStatic(node, PythonBuiltinClassType.TypeError);
         }
         HandleTableContext state = (HandleTableContext) context.handleContext;
-        CApiNativeStub ref = index >= HandleTableContext.FIRST_VALID_INDEX && index < state.lookup.length ? state.lookup[index] : null;
-        return ref instanceof PythonAbstractObject || ref instanceof StubReference reference && reference.isStrongReference();
+        Object ref = index >= HandleTableContext.FIRST_VALID_INDEX && index < state.lookup.length ? state.lookup[index] : null;
+        return ref instanceof StubReference reference ? reference.isStrongReference() : ref != null;
     }
 
     /** Weak reference for a table-backed stub; the cached index never leaves this backend. */
-    private static final class StubReference extends PythonObjectReference implements CApiNativeStub {
+    private static final class StubReference extends PythonObjectReference {
         private final int handleTableIndex;
 
         StubReference(HandleContext context, PythonObject referent, long pointer, int handleTableIndex, boolean gc) {
@@ -470,7 +469,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
             assert !HandlePointerConverter.pointsToPyIntHandle(taggedPointer);
             assert !HandlePointerConverter.pointsToPyFloatHandle(taggedPointer);
 
-            CApiNativeStub ref = ((HandleTableContext) handleContext).get(taggedPointer, handleTableIndex);
+            Object ref = ((HandleTableContext) handleContext).get(taggedPointer, handleTableIndex);
             if (ref instanceof StubReference pythonObjectReference) {
                 hasWeakRef.enter(inliningTarget);
                 pythonObjectReference.transitionOwnership(inliningTarget, ownership, transition, gcTrackNode, gcListRemoveNode);
@@ -540,7 +539,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
         HandleTableContext state = (HandleTableContext) context.handleContext;
 
         for (int i = HandleTableContext.FIRST_VALID_INDEX; i < state.lookup.length; i++) {
-            CApiNativeStub ref = state.lookup[i];
+            Object ref = state.lookup[i];
             // not all slots of the handle table are currently used
             if (ref == null) {
                 continue;
@@ -637,7 +636,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     }
 
     @Override
-    long allocateSingleton(Node inliningTarget, PythonAbstractObject object, Object type, long initialRefCount) {
+    long allocateSingleton(Node inliningTarget, Object object, Object type, long initialRefCount) {
         return AllocateNativeObjectStubNode.executeUncached(object, type, CStructs.GraalPyObject, initialRefCount, false, 0);
     }
 
@@ -702,14 +701,13 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     }
 
     @Override
-    PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing) {
-        CApiNativeStub reference = lookup(context, pointer);
-        if (reference instanceof PythonAbstractObject object) {
-            return object;
-        } else if (reference instanceof StubReference weak) {
+    Object load(PythonContext context, long pointer, boolean allowMissing) {
+        Object reference = lookup(context, pointer);
+        if (reference instanceof StubReference weak) {
             return weak.get();
+        } else if (reference != null) {
+            return reference;
         }
-        assert reference == null;
         if (!allowMissing) {
             CompilerDirectives.transferToInterpreterAndInvalidate();
             throw CompilerDirectives.shouldNotReachHere("reference was freed: " + Long.toHexString(pointer));
@@ -718,21 +716,20 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     }
 
     @Override
-    PythonAbstractObject loadForTransition(PythonContext context, long pointer) {
-        CApiNativeStub reference = lookup(context, pointer);
-        if (reference instanceof PythonAbstractObject object) {
-            return object;
-        } else if (reference instanceof StubReference weak) {
+    Object loadForTransition(PythonContext context, long pointer) {
+        Object reference = lookup(context, pointer);
+        if (reference instanceof StubReference weak) {
             return weak.get();
+        } else if (reference != null) {
+            return reference;
         }
-        assert reference == null;
         if (LOGGER.isLoggable(Level.FINE)) {
             LOGGER.fine(PythonUtils.formatJString("managed weak reference has been collected: 0x%x", pointer));
         }
         return PNone.NO_VALUE;
     }
 
-    private static CApiNativeStub lookup(PythonContext context, long pointer) {
+    private static Object lookup(PythonContext context, long pointer) {
         int index = readIntField(HandlePointerConverter.pointerToStub(pointer), CFields.GraalPyObject__handle_table_index__i);
         return ((HandleTableContext) context.handleContext).get(pointer, index);
     }
@@ -748,14 +745,14 @@ final class HandleTableNativeCompanions extends NativeCompanions {
     abstract static class AllocateNativeObjectStubNode extends Node {
 
         @TruffleBoundary
-        public static long executeUncached(PythonAbstractObject object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize) {
+        public static long executeUncached(Object object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize) {
             return AllocateNativeObjectStubNodeGen.getUncached().execute(null, object, type, ctype, initialRefCount, gc, extraSize);
         }
 
-        public abstract long execute(Node inliningTarget, PythonAbstractObject object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize);
+        public abstract long execute(Node inliningTarget, Object object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize);
 
         @Specialization
-        static long doGeneric(Node inliningTarget, PythonAbstractObject object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize,
+        static long doGeneric(Node inliningTarget, Object object, Object type, CStructs ctype, long initialRefCount, boolean gc, long extraSize,
                         @Cached(inline = false) GilNode gil,
                         @Cached(inline = false) CStructAccess.WriteObjectNewRefNode writeObjectNode,
                         @Cached PyObjectGCTrackNode gcTrackNode) {
@@ -817,7 +814,7 @@ final class HandleTableNativeCompanions extends NativeCompanions {
                 // accidentally maps to some valid object.
                 assert idx > 0;
                 CStructAccess.writeIntField(stubPointer, CFields.GraalPyObject__handle_table_index__i, idx);
-                CApiNativeStub ref;
+                Object ref;
                 if (Ownership.fromRefCount(initialRefCount).requiresNativeRoot()) {
                     ref = object;
 

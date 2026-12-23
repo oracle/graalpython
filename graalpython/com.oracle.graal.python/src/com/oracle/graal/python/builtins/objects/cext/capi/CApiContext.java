@@ -88,7 +88,6 @@ import com.oracle.graal.python.builtins.modules.cext.PythonCApiAssertions;
 import com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltinRegistry;
 import com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiBuiltinExecutable;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.bytes.PBytes;
 import com.oracle.graal.python.builtins.objects.capsule.PyCapsule;
 import com.oracle.graal.python.builtins.objects.cext.capi.ExternalFunctionNodesFactory.PyObjectCheckFunctionResultNodeGen;
@@ -513,7 +512,7 @@ public final class CApiContext {
         return getSingletonNativeWrapper(PNone.NONE);
     }
 
-    public long getSingletonNativeWrapper(PythonAbstractObject obj) {
+    public long getSingletonNativeWrapper(Object obj) {
         int singletonNativePtrIdx = CApiContext.getSingletonNativeWrapperIdx(obj);
         if (singletonNativePtrIdx != -1) {
             long singletonNativePtr = singletonNativePtrs[singletonNativePtrIdx];

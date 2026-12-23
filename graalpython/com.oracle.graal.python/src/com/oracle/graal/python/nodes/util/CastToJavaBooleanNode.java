@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2018, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,29 +40,14 @@
  */
 package com.oracle.graal.python.nodes.util;
 
-import static com.oracle.graal.python.builtins.PythonBuiltinClassType.NotImplementedError;
-
-import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.cext.PythonNativeObject;
-import com.oracle.graal.python.builtins.objects.ints.PInt;
-import com.oracle.graal.python.nodes.ErrorMessages;
-import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
-import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.nodes.classes.IsSubtypeNode;
-import com.oracle.graal.python.nodes.object.GetClassNode;
-import com.oracle.truffle.api.CompilerDirectives;
-import com.oracle.truffle.api.HostCompilerDirectives;
-import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
+import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
 import com.oracle.truffle.api.dsl.GenerateUncached;
-import com.oracle.truffle.api.dsl.ImportStatic;
 import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.nodes.Node;
-import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 
 /**
  * Casts a Python boolean to a Java boolean without coercion. <b>ATTENTION:</b> If the cast fails,
@@ -71,11 +56,11 @@ import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 @GenerateUncached
 @GenerateInline
 @GenerateCached(false)
-@ImportStatic(PGuards.class)
 public abstract class CastToJavaBooleanNode extends PNodeWithContext {
 
     public abstract boolean execute(Node inliningTarget, Object x) throws CannotCastException;
 
+    @TruffleBoundary
     public static boolean executeUncached(Object x) throws CannotCastException {
         return CastToJavaBooleanNodeGen.getUncached().execute(null, x);
     }
@@ -83,33 +68,6 @@ public abstract class CastToJavaBooleanNode extends PNodeWithContext {
     @Specialization
     static boolean doBoolean(boolean x) {
         return x;
-    }
-
-    @Specialization
-    static boolean doPInt(Node inliningTarget, PInt x,
-                    // DSL generates better code if all are @Shared
-                    @Shared("dummy") @Cached InlinedConditionProfile isBoolean,
-                    @Shared @Cached(inline = false) IsSubtypeNode isSubtypeNode,
-                    @Shared @Cached GetClassNode getClassNode) {
-        if (isBoolean.profile(inliningTarget, isSubtypeNode.execute(getClassNode.execute(inliningTarget, x), PythonBuiltinClassType.Boolean))) {
-            return !x.isZero();
-        } else {
-            throw CannotCastException.INSTANCE;
-        }
-    }
-
-    @Specialization
-    @HostCompilerDirectives.InliningCutoff
-    static boolean doNativeObject(Node inliningTarget, PythonNativeObject x,
-                    @SuppressWarnings("unused") @Shared("dummy") @Cached InlinedConditionProfile isBoolean,
-                    @Shared @Cached GetClassNode getClassNode,
-                    @Shared @Cached(inline = false) IsSubtypeNode isSubtypeNode) {
-        if (isSubtypeNode.execute(getClassNode.execute(inliningTarget, x), PythonBuiltinClassType.Boolean)) {
-            CompilerDirectives.transferToInterpreterAndInvalidate();
-            throw PRaiseNode.raiseStatic(inliningTarget, NotImplementedError, ErrorMessages.CASTING_A_NATIVE_INT_OBJECT_IS_NOT_IMPLEMENTED_YET);
-        }
-        // the object's type is not a subclass of 'int'
-        throw CannotCastException.INSTANCE;
     }
 
     @Fallback

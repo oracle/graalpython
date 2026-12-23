@@ -53,7 +53,6 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -297,7 +296,6 @@ import com.oracle.graal.python.builtins.objects.getsetdescriptor.DescriptorBuilt
 import com.oracle.graal.python.builtins.objects.getsetdescriptor.GetSetDescriptorTypeBuiltins;
 import com.oracle.graal.python.builtins.objects.getsetdescriptor.MemberDescriptorBuiltins;
 import com.oracle.graal.python.builtins.objects.ints.IntBuiltins;
-import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.iterator.IteratorBuiltins;
 import com.oracle.graal.python.builtins.objects.iterator.SentinelIteratorBuiltins;
 import com.oracle.graal.python.builtins.objects.iterator.ZipBuiltins;
@@ -428,7 +426,6 @@ import com.oracle.truffle.api.TruffleLanguage.Env;
 import com.oracle.truffle.api.TruffleLogger;
 import com.oracle.truffle.api.TruffleOptions;
 import com.oracle.truffle.api.nodes.Node;
-import com.oracle.truffle.api.object.Shape;
 import com.oracle.truffle.api.source.Source;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -866,8 +863,6 @@ public abstract class Python3Core {
     @CompilationFinal private PFunction importFunc;
     @CompilationFinal private PythonModule importlib;
 
-    @CompilationFinal private PInt pyTrue;
-    @CompilationFinal private PInt pyFalse;
     @CompilationFinal private PFloat pyNaN;
 
     @CompilationFinal(dimensions = 1) private PythonManagedClass[] polyglotForeignClasses = null;
@@ -1264,10 +1259,6 @@ public abstract class Python3Core {
             }
         }
         // now initialize well-known objects
-        PythonBuiltinClassType booleanType = PythonBuiltinClassType.Boolean;
-        Shape booleanShape = booleanType.getInstanceShape(getLanguage());
-        pyTrue = PFactory.createInt(booleanType, booleanShape, BigInteger.ONE);
-        pyFalse = PFactory.createInt(booleanType, booleanShape, BigInteger.ZERO);
         pyNaN = PFactory.createFloat(getLanguage(), Double.NaN);
     }
 
@@ -1383,14 +1374,6 @@ public abstract class Python3Core {
         RootCallTarget callTarget = (RootCallTarget) getLanguage().cacheSourceTarget(sourceName, sourceText, InputType.FILE, 0, 0, createTarget);
         PCode code = PFactory.createCode(language, callTarget);
         CallDispatchers.SimpleIndirectInvokeNode.executeUncachedPCode(code, PArguments.withGlobals(code, mod));
-    }
-
-    public final PInt getTrue() {
-        return pyTrue;
-    }
-
-    public final PInt getFalse() {
-        return pyFalse;
     }
 
     public final PFloat getNaN() {

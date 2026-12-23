@@ -74,6 +74,8 @@ public final class IDUtils {
         emptyUnicode,
         emptyTuple,
         emptyFrozenSet,
+        trueValue,
+        falseValue,
     }
 
     private static final int NUM_RESERVED_IDS = ReservedID.values().length;
@@ -87,6 +89,8 @@ public final class IDUtils {
     public static final long ID_EMPTY_UNICODE = getId(ReservedID.emptyUnicode);
     public static final long ID_EMPTY_TUPLE = getId(ReservedID.emptyTuple);
     public static final long ID_EMPTY_FROZENSET = getId(ReservedID.emptyFrozenSet);
+    public static final long ID_TRUE = getId(ReservedID.trueValue);
+    public static final long ID_FALSE = getId(ReservedID.falseValue);
 
     private final Map<Object, Long> weakIdMap = Collections.synchronizedMap(new WeakIdentityHashMap<>());
     // for Python interned strings and Truffle strings
