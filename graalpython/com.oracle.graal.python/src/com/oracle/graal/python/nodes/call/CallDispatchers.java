@@ -61,6 +61,7 @@ import com.oracle.graal.python.runtime.ExecutionContext.IndirectCalleeContext;
 import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.PythonContext.PythonThreadState;
 import com.oracle.graal.python.runtime.PythonOptions;
+import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerAsserts;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
@@ -298,8 +299,7 @@ public class CallDispatchers {
                         @Exclusive @Cached CreateArgumentsNode createArgs,
                         @Cached("createDirectCallNodeFor(callee)") DirectCallNode callNode,
                         @Exclusive @Cached SimpleDirectInvokeNode invoke) {
-            Object[] pArguments = createArgs.execute(inliningTarget, cachedCallee, arguments, keywords, cachedCallee.getSignature(), null, null,
-                            cachedCallee.getDefaults(), cachedCallee.getKwDefaults(), false);
+            Object[] pArguments = createArguments(inliningTarget, createArgs, cachedCallee, arguments, keywords, cachedCallee.getSignature());
             return invoke.executeBuiltin(frame, inliningTarget, callNode, pArguments);
         }
 
@@ -319,8 +319,7 @@ public class CallDispatchers {
             } else {
                 signature = callee.getSignature();
             }
-            Object[] pArguments = createArgs.execute(inliningTarget, callee, arguments, keywords, signature, null, null,
-                            callee.getDefaults(), callee.getKwDefaults(), false);
+            Object[] pArguments = createArguments(inliningTarget, createArgs, callee, arguments, keywords, signature);
             return invoke.executeBuiltin(frame, inliningTarget, callNode, pArguments);
         }
 
@@ -330,10 +329,22 @@ public class CallDispatchers {
         static Object callBuiltinFunctionMegamorphic(VirtualFrame frame, Node inliningTarget, PBuiltinFunction callee, Object[] arguments, PKeyword[] keywords,
                         @Exclusive @Cached CreateArgumentsNode createArgs,
                         @Exclusive @Cached SimpleIndirectInvokeNode invoke) {
-            Object[] pArguments = createArgs.execute(inliningTarget, callee, arguments, keywords, callee.getSignature(), null, null,
-                            callee.getDefaults(), callee.getKwDefaults(), false);
+            Object[] pArguments = createArguments(inliningTarget, createArgs, callee, arguments, keywords, callee.getSignature());
             callee.initCallTarget();
             return invoke.executeBuiltin(frame, inliningTarget, callee.getFunctionRootNode(), pArguments);
+        }
+
+        private static Object[] createArguments(Node inliningTarget, CreateArgumentsNode createArgs, PBuiltinFunction callee, Object[] arguments, PKeyword[] keywords, Signature signature) {
+            Object self = null;
+            Object classObject = null;
+            Object[] userArguments = arguments;
+            if (callee.needsDeclaringType() && arguments.length > 0) {
+                // METH_METHOD functions expect the defining class right after 'self'
+                self = arguments[0];
+                classObject = callee.getEnclosingType();
+                userArguments = PythonUtils.arrayCopyOfRange(arguments, 1, arguments.length);
+            }
+            return createArgs.execute(inliningTarget, callee, userArguments, keywords, signature, self, classObject, callee.getDefaults(), callee.getKwDefaults(), false);
         }
     }
 
