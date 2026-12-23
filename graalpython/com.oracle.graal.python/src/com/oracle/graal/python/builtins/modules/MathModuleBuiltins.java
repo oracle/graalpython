@@ -1659,11 +1659,21 @@ public final class MathModuleBuiltins extends PythonBuiltins {
         private static final int[] HALF_EVEN_CORRECTION = {0, -1, -2, 1, 0, -1, 2, 1};
 
         protected static double logBigInteger(BigInteger val) {
+            double d = val.doubleValue();
+            if (Double.isFinite(d)) {
+                return Math.log(d);
+            }
+            // too large for a double
             double[] frexp = frexpBigInteger(val);
             return Math.log(frexp[0]) + frexp[1] * LOG2;
         }
 
         protected static double log10BigInteger(BigInteger val) {
+            double d = val.doubleValue();
+            if (Double.isFinite(d)) {
+                return Math.log10(d);
+            }
+            // too large for a double
             double[] frexp = frexpBigInteger(val);
             return Math.log10(frexp[0]) + frexp[1] * Math.log10(2.0);
         }
@@ -1929,6 +1939,10 @@ public final class MathModuleBuiltins extends PythonBuiltins {
             if (bValue.compareTo(TWO.pow(e)) == 0) {
                 return e;
             }
+            double d = bValue.doubleValue();
+            if (Double.isFinite(d)) {
+                return log2(d);
+            }
             // this doesn't have to be as accured as should be
             return LogNode.logBigInteger(bValue) / LOG2;
         }
@@ -1942,6 +1956,10 @@ public final class MathModuleBuiltins extends PythonBuiltins {
 
         private static double compute(Node inliningTarget, double value, PRaiseNode raiseNode) {
             checkMathDomainError(value <= 0, inliningTarget, raiseNode);
+            return log2(value);
+        }
+
+        private static double log2(double value) {
             double[] frexpR = FrexpNode.frexp(value);
             double m = frexpR[0];
             int e = (int) frexpR[1];
