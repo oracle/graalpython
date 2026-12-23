@@ -80,6 +80,7 @@ import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictPop;
 import com.oracle.graal.python.lib.PyDictSetDefault;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectSetItem;
@@ -381,7 +382,7 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = "!isNoValue(value)")
         static void run(VirtualFrame frame, Object self, Object key, Object value,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.SetItemNode setItemNode) {
+                        @Cached PyDictSetItem setItemNode) {
             setItemNode.execute(frame, inliningTarget, self, key, value);
         }
 

@@ -233,7 +233,6 @@ import com.oracle.graal.python.builtins.objects.bytes.BytesCommonBuiltins;
 import com.oracle.graal.python.builtins.objects.cell.CellBuiltins;
 import com.oracle.graal.python.builtins.objects.code.CodeBuiltins;
 import com.oracle.graal.python.builtins.objects.code.PCode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.complex.ComplexBuiltins;
 import com.oracle.graal.python.builtins.objects.contextvars.ContextBuiltins;
@@ -397,6 +396,7 @@ import com.oracle.graal.python.builtins.objects.typing.ParamSpecKwargsBuiltins;
 import com.oracle.graal.python.builtins.objects.typing.TypeAliasTypeBuiltins;
 import com.oracle.graal.python.builtins.objects.typing.TypeVarBuiltins;
 import com.oracle.graal.python.builtins.objects.typing.TypeVarTupleBuiltins;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.nodes.BuiltinNames;
@@ -990,7 +990,7 @@ public abstract class Python3Core {
         PyObjectCallMethodObjArgs callNode = PyObjectCallMethodObjArgs.getUncached();
         WriteAttributeToObjectNode writeNode = WriteAttributeToObjectNode.getUncached();
         ReadAttributeFromPythonObjectNode readNode = ReadAttributeFromPythonObjectNode.getUncached();
-        SetItemNode setItem = SetItemNode.getUncached();
+        PyDictSetItem setItem = PyDictSetItem.getUncached();
 
         // first, a workaround since postInitialize hasn't run yet for the _weakref module aliases
         writeNode.execute(lookupBuiltinModule(T__WEAKREF), T_REF, lookupType(PythonBuiltinClassType.PReferenceType));

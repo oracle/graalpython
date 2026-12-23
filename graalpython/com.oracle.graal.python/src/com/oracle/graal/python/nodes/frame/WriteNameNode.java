@@ -40,9 +40,9 @@
  */
 package com.oracle.graal.python.nodes.frame;
 
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PArguments;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectSetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.truffle.api.CompilerAsserts;
@@ -73,7 +73,7 @@ public abstract class WriteNameNode extends PNodeWithContext implements AccessNa
 
     @Specialization(guards = "hasLocalsDict(frame)")
     protected static void writeLocalsDict(VirtualFrame frame, TruffleString attributeId, Object value,
-                    @Cached HashingCollectionNodes.CachedSetItemNode setItem) {
+                    @Cached PyDictSetItem.CachedPyDictSetItem setItem) {
         PDict frameLocals = (PDict) PArguments.getSpecialArgument(frame);
         setItem.execute(frame, frameLocals, attributeId, value);
     }

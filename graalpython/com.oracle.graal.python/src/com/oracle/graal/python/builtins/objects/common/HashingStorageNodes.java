@@ -64,6 +64,7 @@ import com.oracle.graal.python.builtins.objects.common.ObjectHashMap.PutNode;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection.StorageChangedException;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.lib.PyObjectRichCompareBool;
 import com.oracle.graal.python.lib.PyUnicodeCheckExactNode;
@@ -1856,7 +1857,7 @@ public class HashingStorageNodes {
 
         @Specialization
         static void doIt(Frame frame, Node inliningTarget, PKeyword[] keywords, Object dest,
-                        @Cached HashingCollectionNodes.SetItemNode setItem,
+                        @Cached PyDictSetItem setItem,
                         @Cached InlinedLoopConditionProfile loopProfile) {
             loopProfile.profileCounted(inliningTarget, keywords.length);
             for (int i = 0; loopProfile.inject(inliningTarget, i < keywords.length); i++) {

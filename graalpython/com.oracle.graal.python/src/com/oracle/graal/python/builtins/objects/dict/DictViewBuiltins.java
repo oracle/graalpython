@@ -99,6 +99,7 @@ import com.oracle.graal.python.lib.PyObjectIsTrueNode;
 import com.oracle.graal.python.lib.PyObjectRichCompareBool;
 import com.oracle.graal.python.lib.PyObjectSizeNode;
 import com.oracle.graal.python.lib.PySequenceContainsNode;
+import com.oracle.graal.python.lib.PySetAdd;
 import com.oracle.graal.python.lib.PyTupleCheckNode;
 import com.oracle.graal.python.lib.RichCmpOp;
 import com.oracle.graal.python.nodes.PGuards;
@@ -523,7 +524,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode next,
                         @Cached PySequenceContainsNode contains,
-                        @Cached HashingCollectionNodes.SetItemNode add) {
+                        @Cached PySetAdd add) {
             Object view = left instanceof PDictKeysView || left instanceof PDictItemsView ? left : right;
             Object other = view == left ? right : left;
             if (!(view instanceof PDictView dictView)) {
@@ -560,7 +561,7 @@ public final class DictViewBuiltins extends PythonBuiltins {
                         }
                     }
                 } else if (contains.execute(frame, inliningTarget, toSearch, key)) {
-                    add.execute(frame, inliningTarget, result, key, PNone.NONE);
+                    add.execute(frame, inliningTarget, result, key);
                 }
                 if (CompilerDirectives.hasNextTier() && count < Integer.MAX_VALUE) {
                     count++;

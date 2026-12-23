@@ -134,7 +134,6 @@ import com.oracle.graal.python.builtins.objects.bytes.PBytesLike;
 import com.oracle.graal.python.builtins.objects.code.CodeNodes;
 import com.oracle.graal.python.builtins.objects.code.PCode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
@@ -173,6 +172,7 @@ import com.oracle.graal.python.lib.PyBufferRelease;
 import com.oracle.graal.python.lib.PyBytesCheckNode;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
 import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyEvalGetGlobals;
 import com.oracle.graal.python.lib.PyEvalGetLocals;
 import com.oracle.graal.python.lib.PyIterCheckNode;
@@ -861,7 +861,7 @@ public final class BuiltinFunctions extends PythonBuiltins {
                         @Exclusive @Cached InlinedConditionProfile inheritLocalsProfile,
                         @Exclusive @Cached PyMappingCheckNode mappingCheckNode,
                         @Exclusive @Cached GetOrCreateDictNode getOrCreateDictNode,
-                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setBuiltins,
+                        @Exclusive @Cached PyDictSetItem setBuiltins,
                         @Exclusive @Cached PRaiseNode raiseNode) {
             Object[] args = PArguments.create();
             PythonModule builtins = context.getBuiltins();

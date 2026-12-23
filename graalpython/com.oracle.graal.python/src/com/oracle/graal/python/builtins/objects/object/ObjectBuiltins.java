@@ -93,6 +93,7 @@ import com.oracle.graal.python.builtins.objects.object.ObjectBuiltinsClinicProvi
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltinsClinicProviders.ReduceExNodeClinicProviderGen;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltinsFactory.DictNodeFactory;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltinsFactory.GetAttributeNodeFactory;
+import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.CastToTruffleStringChecked0Node;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.CastToTruffleStringChecked1Node;
 import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
@@ -100,7 +101,7 @@ import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetCachedTpSlotsNode;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
-import com.oracle.graal.python.builtins.objects.type.TypeBuiltins.AddKeysToHashMap;
+import com.oracle.graal.python.builtins.objects.type.TypeBuiltins.AddKeysToSet;
 import com.oracle.graal.python.builtins.objects.type.TypeBuiltins.CollectKeysNode;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
@@ -878,12 +879,12 @@ public final class ObjectBuiltins extends PythonBuiltins {
         @Specialization
         static Object dir(VirtualFrame frame, Object obj,
                         @Bind Node inliningTarget,
-                        @Cached AddKeysToHashMap addKeys,
+                        @Cached AddKeysToSet addKeys,
                         @Cached CollectKeysNode collectKeys,
                         @Cached PyObjectLookupAttr lookupAttrNode,
                         @Cached PyDictCheckNode dictCheck,
                         @Bind PythonLanguage language) {
-            PDict names = PFactory.createDict(language, EconomicMapStorage.create());
+            PSet names = PFactory.createSet(language, EconomicMapStorage.create());
             Object ns = lookupAttrNode.execute(frame, inliningTarget, obj, T___DICT__);
             if (dictCheck.execute(inliningTarget, ns)) {
                 addKeys.execute(frame, inliningTarget, ns, names);

@@ -60,7 +60,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeNewRefNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.set.FrozenSetBuiltins.FrozenSetNode;
@@ -68,6 +67,7 @@ import com.oracle.graal.python.builtins.objects.set.PBaseSet;
 import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetBuiltins.ClearNode;
 import com.oracle.graal.python.builtins.objects.set.SetNodes.ConstructSetNode;
+import com.oracle.graal.python.lib.PySetAdd;
 import com.oracle.graal.python.lib.PySetContains;
 import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
@@ -184,8 +184,8 @@ public final class PythonCextSetBuiltins {
         @Specialization
         static int add(PBaseSet self, Object o,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.SetItemNode setItemNode) {
-            setItemNode.execute(null, inliningTarget, self, o, PNone.NO_VALUE);
+                        @Cached PySetAdd addNode) {
+            addNode.execute(null, inliningTarget, self, o);
             return 0;
         }
 

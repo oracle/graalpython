@@ -105,6 +105,7 @@ import com.oracle.graal.python.builtins.objects.getsetdescriptor.DescriptorDelet
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.mappingproxy.PMappingproxy;
 import com.oracle.graal.python.builtins.objects.object.ObjectNodes;
+import com.oracle.graal.python.builtins.objects.set.PSet;
 import com.oracle.graal.python.builtins.objects.set.SetBuiltins.UpdateSingleNode;
 import com.oracle.graal.python.builtins.objects.str.PString;
 import com.oracle.graal.python.builtins.objects.str.StringNodes.CastToTruffleStringChecked0Node;
@@ -1258,9 +1259,9 @@ public final class TypeBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Bind PythonLanguage language,
                         @Cached CollectKeysNode collectKeys) {
-            PDict dict = PFactory.createDict(language, EconomicMapStorage.create());
-            collectKeys.execute(frame, inliningTarget, klass, dict);
-            return PFactory.createList(language, ((ObjectHashMap) dict.getDictStorage()).getKeys(inliningTarget));
+            PSet names = PFactory.createSet(language, EconomicMapStorage.create());
+            collectKeys.execute(frame, inliningTarget, klass, names);
+            return PFactory.createList(language, ((ObjectHashMap) names.getDictStorage()).getKeys(inliningTarget));
         }
 
         @NeverDefault
@@ -1272,13 +1273,13 @@ public final class TypeBuiltins extends PythonBuiltins {
     @GenerateInline
     @GenerateCached(false)
     public abstract static class CollectKeysNode extends Node {
-        public abstract void execute(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict);
+        public abstract void execute(VirtualFrame frame, Node inliningTarget, Object klass, PSet names);
 
         @Specialization
-        static void collect(VirtualFrame frame, Node inliningTarget, Object klass, PDict dict,
+        static void collect(VirtualFrame frame, Node inliningTarget, Object klass, PSet names,
                         @Cached PyObjectLookupAttr lookupDict,
                         @Cached PyObjectLookupAttr lookupBases,
-                        @Cached AddKeysToHashMap addKeysToHashMap,
+                        @Cached AddKeysToSet addKeysToSet,
                         @Cached PyTupleCheckNode pyTupleCheckNode,
                         @Cached ConstructTupleNode constructTupleNode,
                         @Cached ToArrayNode tupleToArrayNode) {
@@ -1288,7 +1289,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             while (!worklist.isEmpty()) {
                 Object currentType = worklist.pop();
                 Object ns = lookupDict.execute(frame, inliningTarget, currentType, T___DICT__);
-                addKeysToHashMap.execute(frame, inliningTarget, ns, dict);
+                addKeysToSet.execute(frame, inliningTarget, ns, names);
                 Object basesAttr = lookupBases.execute(frame, inliningTarget, currentType, T___BASES__);
                 if (pyTupleCheckNode.execute(inliningTarget, basesAttr)) {
                     PTuple basesTuple = constructTupleNode.execute(frame, basesAttr);
@@ -1308,8 +1309,8 @@ public final class TypeBuiltins extends PythonBuiltins {
 
     @GenerateInline
     @GenerateCached(false)
-    public abstract static class AddKeysToHashMap extends Node {
-        public final void execute(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict) {
+    public abstract static class AddKeysToSet extends Node {
+        public final void execute(VirtualFrame frame, Node inliningTarget, Object ns, PSet names) {
             if (ns == NO_VALUE) {
                 return;
             }
@@ -1320,13 +1321,13 @@ public final class TypeBuiltins extends PythonBuiltins {
             if (mapping instanceof PDict source && source.getDictStorage() instanceof DynamicObjectStorage storage) {
                 ns = storage;
             }
-            executeImpl(frame, inliningTarget, ns, dict);
+            executeImpl(frame, inliningTarget, ns, names);
         }
 
-        public abstract void executeImpl(VirtualFrame frame, Node inliningTarget, Object ns, PDict dict);
+        public abstract void executeImpl(VirtualFrame frame, Node inliningTarget, Object ns, PSet names);
 
         @Specialization
-        static void doDynamicObjectStorage(VirtualFrame frame, Node inliningTarget, DynamicObjectStorage storage, PDict dict,
+        static void doDynamicObjectStorage(VirtualFrame frame, Node inliningTarget, DynamicObjectStorage storage, PSet names,
                         @Cached GetKeyArrayNode keyDomKeyArrayNode,
                         @Cached TruffleString.HashCodeNode hashCodeNode,
                         @Cached InlinedConditionProfile mayHaveNoValueProfile,
@@ -1336,7 +1337,7 @@ public final class TypeBuiltins extends PythonBuiltins {
                             (storage.getStore().getShape().getFlags() & HAS_NO_VALUE_PROPERTIES) != 0);
             Object[] keys = keyDomKeyArrayNode.execute(storage.getStore());
             loopProfile.profileCounted(inliningTarget, keys.length);
-            ObjectHashMap map = (ObjectHashMap) dict.getDictStorage();
+            ObjectHashMap map = (ObjectHashMap) names.getDictStorage();
             map = map.ensureCapacity((long) map.size() + keys.length);
             // The DOM access is almost always going to be polymorphic,
             // so save the cache invalidation dance and cached node footprint
@@ -1347,14 +1348,14 @@ public final class TypeBuiltins extends PythonBuiltins {
                     map = putNode.putAssumingStableStorage(frame, inliningTarget, map, strKey, PyObjectHashNode.hash(strKey, hashCodeNode), PNone.NONE);
                 }
             }
-            dict.setDictStorage(map);
+            names.setDictStorage(map);
             LoopNode.reportLoopCount(inliningTarget, keys.length);
         }
 
         @Fallback
-        static void doGeneric(VirtualFrame frame, @SuppressWarnings("unused") Node inliningTarget, Object ns, PDict dict,
+        static void doGeneric(VirtualFrame frame, @SuppressWarnings("unused") Node inliningTarget, Object ns, PSet names,
                         @Cached UpdateSingleNode updateSingleNode) {
-            updateSingleNode.execute(frame, dict, ns);
+            updateSingleNode.execute(frame, names, ns);
         }
     }
 

@@ -89,7 +89,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemWithHashNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemWithHashNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
@@ -116,6 +115,7 @@ import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictMerge;
 import com.oracle.graal.python.lib.PyDictPop;
 import com.oracle.graal.python.lib.PyDictSetDefault;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectHashNode;
 import com.oracle.graal.python.lib.PyUnicodeCheckNode;
@@ -326,7 +326,7 @@ public final class PythonCextDictBuiltins {
                         @Bind PythonContext context,
                         @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
-                        @Cached SetItemNode setItemNode,
+                        @Cached PyDictSetItem setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
             try {
                 Object res = getItem.execute(null, inliningTarget, dict, key);
@@ -375,7 +375,7 @@ public final class PythonCextDictBuiltins {
                         @Bind PythonContext context,
                         @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
-                        @Cached SetItemNode setItemNode,
+                        @Cached PyDictSetItem setItemNode,
                         @Cached InlinedBranchProfile noResultProfile) {
             Object res = getItem.execute(null, inliningTarget, dict, key);
             if (res == null) {
@@ -415,7 +415,7 @@ public final class PythonCextDictBuiltins {
                         @Bind PythonContext context,
                         @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
-                        @Cached SetItemNode setItemNode,
+                        @Cached PyDictSetItem setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
             try {
@@ -454,7 +454,7 @@ public final class PythonCextDictBuiltins {
                         @Cached CharPtrToPythonStrictNode fromCharPointerNode,
                         @Cached PyDictGetItem getItem,
                         @Cached EnsurePythonObjectNode ensureNode,
-                        @Cached SetItemNode setItemNode,
+                        @Cached PyDictSetItem setItemNode,
                         @Cached PythonToNativeInternalNode toNativeNode) {
             long result = NULLPTR;
             try {
@@ -544,7 +544,7 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static int doPDict(PDict dict, TruffleString key, Object value,
                         @Bind Node inliningTarget,
-                        @Cached SetItemNode setItemNode) {
+                        @Cached PyDictSetItem setItemNode) {
             setItemNode.execute(null, inliningTarget, dict, key, value);
             return 0;
         }
@@ -565,7 +565,7 @@ public final class PythonCextDictBuiltins {
         @Specialization
         static int doPDict(PDict dict, Object key, Object value,
                         @Bind Node inliningTarget,
-                        @Cached SetItemNode setItemNode) {
+                        @Cached PyDictSetItem setItemNode) {
             setItemNode.execute(null, inliningTarget, dict, key, value);
             return 0;
         }
@@ -587,7 +587,7 @@ public final class PythonCextDictBuiltins {
                         @Bind Node inliningTarget,
                         @Cached PyObjectHashNode hashNode,
                         @Cached CastToJavaLongExactNode castToLong,
-                        @Cached SetItemNode setItemNode,
+                        @Cached PyDictSetItem setItemNode,
                         @Cached InlinedBranchProfile wrongHashProfile,
                         @Cached PRaiseNode raiseNode) {
             if (hashNode.execute(null, inliningTarget, key) != castToLong.execute(inliningTarget, givenHash)) {
@@ -614,7 +614,7 @@ public final class PythonCextDictBuiltins {
                         @Bind PythonContext context,
                         @Cached PyDictSetDefault setDefault,
                         @Cached EnsurePythonObjectNode ensureNode,
-                        @Cached SetItemNode setItemNode) {
+                        @Cached PyDictSetItem setItemNode) {
             Object result = setDefault.execute(null, inliningTarget, dict, key, value);
             Object promotedValue = ensureNode.execute(context, result, false);
             if (promotedValue != result) {
@@ -850,7 +850,7 @@ public final class PythonCextDictBuiltins {
                         @Cached GetItemNode getKeyNode,
                         @Cached com.oracle.graal.python.lib.PyObjectGetItem getValueNode,
                         @Cached PyDictGetItem getItemA,
-                        @Cached SetItemNode setItemA,
+                        @Cached PyDictSetItem setItemA,
                         @Exclusive @Cached InlinedLoopConditionProfile loopProfile,
                         @Exclusive @Cached InlinedBranchProfile noKeyProfile) {
             Object attr = getKeys.execute(null, inliningTarget, b, T_KEYS);

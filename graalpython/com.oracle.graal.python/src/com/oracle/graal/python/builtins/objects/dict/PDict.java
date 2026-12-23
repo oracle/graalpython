@@ -33,7 +33,6 @@ import static com.oracle.graal.python.util.PythonUtils.builtinClassToType;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
@@ -42,6 +41,7 @@ import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.lib.PyDictDelItem;
 import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -83,7 +83,7 @@ public class PDict extends PHashingCollection {
     }
 
     public void setItem(Object key, Object value) {
-        SetItemNode.executeUncached(this, key, value);
+        PyDictSetItem.executeUncached(this, key, value);
     }
 
     public void delItem(Object key) {
@@ -195,7 +195,7 @@ public class PDict extends PHashingCollection {
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
                     @Cached IsBuiltinObjectProfile errorProfile,
-                    @Cached SetItemNode setItem,
+                    @Cached PyDictSetItem setItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeKey,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeValue) throws UnsupportedTypeException {
         boolean mustRelease = gil.acquire();
