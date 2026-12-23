@@ -746,7 +746,7 @@ public final class DateTimeBuiltins extends PythonBuiltins {
             }
 
             Object tzInfo = tzInfoNode.execute(inliningTarget, dateTimeObj);
-            return toPDateTime(localAdjusted, tzInfo, date.fold, getResultDateTimeType(dateTimeObj, inliningTarget, isForeignObjectNode, getClassNode));
+            return toPDateTime(localAdjusted, tzInfo, 0, getResultDateTimeType(dateTimeObj, inliningTarget, isForeignObjectNode, getClassNode));
         }
     }
 
@@ -822,7 +822,7 @@ public final class DateTimeBuiltins extends PythonBuiltins {
                     throw PRaiseNode.raiseStatic(inliningTarget, OverflowError, ErrorMessages.DATE_VALUE_OUT_OF_RANGE);
                 }
 
-                return toPDateTime(localAdjusted, selfTzInfo, self.fold, getResultDateTimeType(left, inliningTarget, isForeignObjectNode, getClassNode));
+                return toPDateTime(localAdjusted, selfTzInfo, 0, getResultDateTimeType(left, inliningTarget, isForeignObjectNode, getClassNode));
             } else {
                 return PNotImplemented.NOT_IMPLEMENTED;
             }
