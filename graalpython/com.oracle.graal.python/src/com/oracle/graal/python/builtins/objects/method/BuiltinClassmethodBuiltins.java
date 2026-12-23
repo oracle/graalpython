@@ -80,6 +80,7 @@ import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonVarargsBuiltinNode;
 import com.oracle.graal.python.nodes.object.GetClassNode;
 import com.oracle.graal.python.runtime.exception.PException;
+import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
 import com.oracle.truffle.api.dsl.Bind;
@@ -117,11 +118,12 @@ public final class BuiltinClassmethodBuiltins extends PythonBuiltins {
                         @Cached(value = "self.getCallable()", weak = true) Object cachedCallable,
                         @Cached("isNoValue(type)") boolean typeIsNoValue,
                         @Exclusive @Cached GetClassNode getClass,
+                        @Exclusive @Cached TypeNodes.IsTypeNode isTypeNode,
                         @Exclusive @Cached IsSubtypeNode isSubtypeNode,
                         @Exclusive @Cached InlinedBranchProfile errorProfile,
                         @Exclusive @Cached MethodNodes.MakeMethodNode makeMethod) {
             Object actualType = getType(inliningTarget, errorProfile, getClass, cachedCallable, typeIsNoValue, obj, type);
-            return doGet(inliningTarget, isSubtypeNode, errorProfile, makeMethod, actualType, cachedCallable);
+            return doGet(inliningTarget, isTypeNode, isSubtypeNode, errorProfile, makeMethod, actualType, cachedCallable);
         }
 
         @InliningCutoff
@@ -129,12 +131,13 @@ public final class BuiltinClassmethodBuiltins extends PythonBuiltins {
         static Object get(PDecoratedMethod self, Object obj, Object type,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached GetClassNode getClass,
+                        @Exclusive @Cached TypeNodes.IsTypeNode isTypeNode,
                         @Exclusive @Cached IsSubtypeNode isSubtypeNode,
                         @Exclusive @Cached InlinedBranchProfile errorProfile,
                         @Exclusive @Cached MethodNodes.MakeMethodNode makeMethod) {
             Object callable = self.getCallable();
             Object actualType = getType(inliningTarget, errorProfile, getClass, callable, PGuards.isNoValue(type), obj, type);
-            return doGet(inliningTarget, isSubtypeNode, errorProfile, makeMethod, actualType, callable);
+            return doGet(inliningTarget, isTypeNode, isSubtypeNode, errorProfile, makeMethod, actualType, callable);
         }
 
         private static Object getType(Node inliningTarget, InlinedBranchProfile errorProfile, GetClassNode getClassNode,
@@ -160,9 +163,9 @@ public final class BuiltinClassmethodBuiltins extends PythonBuiltins {
             }
         }
 
-        private static Object doGet(Node inliningTarget, IsSubtypeNode isSubtypeNode, InlinedBranchProfile errorProfile,
+        private static Object doGet(Node inliningTarget, TypeNodes.IsTypeNode isTypeNode, IsSubtypeNode isSubtypeNode, InlinedBranchProfile errorProfile,
                         MethodNodes.MakeMethodNode makeMethod, Object type, Object callable) {
-            if (!PGuards.isPythonClass(type)) {
+            if (!isTypeNode.execute(inliningTarget, type)) {
                 errorProfile.enter(inliningTarget);
                 throw raiseNeedsType(inliningTarget, callable, type);
             }
@@ -201,8 +204,26 @@ public final class BuiltinClassmethodBuiltins extends PythonBuiltins {
 
         @Specialization
         static Object doIt(VirtualFrame frame, PDecoratedMethod self, Object[] arguments, PKeyword[] keywords,
+                        @Bind Node inliningTarget,
+                        @Cached InlinedBranchProfile missingReceiver,
+                        @Cached GetNode getNode,
                         @Cached com.oracle.graal.python.nodes.call.CallNode callNode) {
-            return callNode.execute(frame, self.getCallable(), arguments, keywords);
+            // Like CPython's classmethoddescr_call, bind the descriptor before calling it.
+            if (arguments.length == 0) {
+                missingReceiver.enter(inliningTarget);
+                throw raiseNeedsArgument(inliningTarget, self.getCallable());
+            }
+            Object bound = getNode.execute(frame, self, PNone.NO_VALUE, arguments[0]);
+            return callNode.execute(frame, bound, PythonUtils.arrayCopyOfRange(arguments, 1, arguments.length), keywords);
+        }
+
+        @TruffleBoundary
+        private static PException raiseNeedsArgument(Node inliningTarget, Object callable) {
+            if (callable instanceof PBuiltinFunction pbf) {
+                throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.TypeError, ErrorMessages.DESCRIPTOR_NEED_OBJ,
+                                pbf.getName(), TypeNodes.GetNameNode.executeUncached(pbf.getEnclosingType()));
+            }
+            throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.TypeError);
         }
     }
 

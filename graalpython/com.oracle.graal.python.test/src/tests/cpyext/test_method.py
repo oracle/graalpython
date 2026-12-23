@@ -227,6 +227,19 @@ class TestMethod(unittest.TestCase):
         assert class_descriptor(TestMethodsSubclass, 1, self=2, cls=3) == expected
         assert obj.meth_class_method(1, self=2, cls=3) == expected
 
+    def test_class_descriptor_receiver(self):
+        for name in ('meth_class_noargs', 'meth_class_method'):
+            descriptor = vars(self.TestMethods)[name]
+            for cls in (self.TestMethods, self.TestMethodsSubclass):
+                assert descriptor(cls) == getattr(cls, name)()
+            with self.assertRaisesRegex(TypeError, 'needs an argument'):
+                descriptor()
+            for receiver in (object, self.TestMethodsSubclass()):
+                with self.assertRaises(TypeError):
+                    descriptor(receiver)
+                with self.assertRaises(TypeError):
+                    descriptor.__get__(None, receiver)
+
     def test_meth_method_arguments(self):
         TestMethods = self.TestMethods
         obj = self.TestMethodsSubclass()
