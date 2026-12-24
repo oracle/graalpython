@@ -58,7 +58,9 @@ import static com.oracle.graal.python.runtime.PosixConstants.AI_NUMERICHOST;
 import static com.oracle.graal.python.runtime.PosixConstants.INADDR_ANY;
 import static com.oracle.graal.python.runtime.PosixConstants.NI_DGRAM;
 import static com.oracle.graal.python.runtime.PosixConstants.NI_NAMEREQD;
+import static com.oracle.graal.python.runtime.PosixConstants.AF_UNIX;
 import static com.oracle.graal.python.runtime.PosixConstants.SOCK_DGRAM;
+import static com.oracle.graal.python.runtime.PosixConstants.SOCK_STREAM;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
 import static com.oracle.graal.python.util.PythonUtils.toTruffleStringUncached;
 import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
@@ -82,8 +84,11 @@ import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.exception.OSErrorEnum;
 import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
+import com.oracle.graal.python.builtins.objects.socket.PSocket;
 import com.oracle.graal.python.builtins.objects.socket.SocketNodes;
 import com.oracle.graal.python.builtins.objects.socket.SocketNodes.IdnaFromStringOrBytesConverterNode;
+import com.oracle.graal.python.builtins.objects.socket.SocketUtils;
+import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.lib.PyBufferRelease;
 import com.oracle.graal.python.lib.PyLongAsIntNode;
@@ -100,6 +105,7 @@ import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonClinicBuiltinNode;
+import com.oracle.graal.python.nodes.function.builtins.PythonTernaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryClinicBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.clinic.ArgumentClinicProvider;
@@ -120,6 +126,7 @@ import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.runtime.sequence.storage.ObjectSequenceStorage;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
 import com.oracle.graal.python.util.TimeUtils;
+import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
@@ -235,6 +242,71 @@ public final class SocketModuleBuiltins extends PythonBuiltins {
             long timeout = parseTimeoutNode.execute(frame, inliningTarget, value);
             module.setModuleState(timeout);
             return PNone.NONE;
+        }
+    }
+
+    @Builtin(name = "socketpair", minNumOfPositionalArgs = 0, parameterNames = {"family", "type", "proto"}, os = PythonOS.PLATFORM_LINUX)
+    @Builtin(name = "socketpair", minNumOfPositionalArgs = 0, parameterNames = {"family", "type", "proto"}, os = PythonOS.PLATFORM_DARWIN)
+    @ArgumentClinic(name = "family", conversion = ArgumentClinic.ClinicConversion.Int, defaultValue = "-1")
+    @ArgumentClinic(name = "type", conversion = ArgumentClinic.ClinicConversion.Int, defaultValue = "1")
+    @ArgumentClinic(name = "proto", conversion = ArgumentClinic.ClinicConversion.Int, defaultValue = "0")
+    @GenerateNodeFactory
+    public abstract static class SocketPairNode extends PythonTernaryClinicBuiltinNode {
+
+        @Override
+        protected ArgumentClinicProvider getArgumentClinic() {
+            return SocketModuleBuiltinsClinicProviders.SocketPairNodeClinicProviderGen.INSTANCE;
+        }
+
+        @Specialization
+        static Object socketpair(VirtualFrame frame, int familyIn, int typeIn, int protoIn,
+                        @Bind PythonContext context,
+                        @Bind Node inliningTarget,
+                        @Cached GilNode gil,
+                        @Cached TypeNodes.GetInstanceShape getInstanceShape,
+                        @Cached PConstructAndRaiseNode.Lazy constructAndRaiseNode) {
+            int family = familyIn;
+            if (family == -1) {
+                if (AF_UNIX.defined) {
+                    family = AF_UNIX.value;
+                } else {
+                    family = AF_INET.value;
+                }
+            }
+            int type = typeIn == -1 ? SOCK_STREAM.value : typeIn;
+            int proto = protoIn;
+            int[] fds;
+            gil.release(true);
+            try {
+                fds = context.getPosixSupport().socketpair(family, type, proto);
+            } catch (PosixException e) {
+                gil.acquire();
+                throw constructAndRaiseNode.get(inliningTarget).raiseOSErrorFromPosixException(frame, e);
+            } finally {
+                gil.acquire();
+            }
+            Object socketType = context.getCore().lookupType(PythonBuiltinClassType.PSocket);
+            PSocket s0 = null;
+            PSocket s1 = null;
+            try {
+                s0 = SocketUtils.createSocketFromFd(context, socketType, getInstanceShape.execute(socketType), fds[0], family, type, proto);
+                s1 = SocketUtils.createSocketFromFd(context, socketType, getInstanceShape.execute(socketType), fds[1], family, type, proto);
+                return PFactory.createTuple(context.getLanguage(inliningTarget), new Object[]{s0, s1});
+            } catch (Exception e) {
+                CompilerDirectives.transferToInterpreterAndInvalidate();
+                if (s0 != null) {
+                    SocketUtils.closeFdOnFailure(context, s0.getFd());
+                } else {
+                    SocketUtils.closeFdOnFailure(context, fds[0]);
+                }
+                if (s1 == null) {
+                    SocketUtils.closeFdOnFailure(context, fds[1]);
+                }
+                if (e instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+                throw CompilerDirectives.shouldNotReachHere(e);
+            }
         }
     }
 

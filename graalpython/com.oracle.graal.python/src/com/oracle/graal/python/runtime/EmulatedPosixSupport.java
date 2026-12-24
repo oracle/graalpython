@@ -3204,6 +3204,15 @@ public final class EmulatedPosixSupport extends PosixResources {
 
     @Override
     @TruffleBoundary
+    public int[] socketpair(int domain, int type, int protocol) throws PosixException {
+        if (domain == AF_UNIX.value) {
+            throw createUnsupportedFeature("AF_UNIX");
+        }
+        throw createUnsupportedFeature("socketpair");
+    }
+
+    @Override
+    @TruffleBoundary
     public AcceptResult accept(int sockfd) throws PosixException {
         if (PythonImageBuildOptions.WITHOUT_JAVA_INET || withoutIOSocket) {
             throw new UnsupportedPosixFeatureException("accept was excluded");

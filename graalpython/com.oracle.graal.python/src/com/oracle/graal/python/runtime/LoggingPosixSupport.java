@@ -1383,6 +1383,17 @@ public class LoggingPosixSupport extends PosixSupport {
 
     @Override
     @TruffleBoundary
+    public final int[] socketpair(int domain, int type, int protocol) throws PosixException {
+        logEnter("socketpair", "%d, %d, %d", domain, type, protocol);
+        try {
+            return logExit("socketpair", "%s", delegate.socketpair(domain, type, protocol));
+        } catch (PosixException e) {
+            throw logException("socketpair", e);
+        }
+    }
+
+    @Override
+    @TruffleBoundary
     public final AcceptResult accept(int sockfd) throws PosixException {
         logEnter("accept", "%d", sockfd);
         try {
