@@ -504,7 +504,7 @@ public class Tokenizer {
                 }
                 if (nextCharIndex == codePointsInputLength && execInput) {
                     // check if we need to report a missing newline before eof
-                    if (codePointsInputLength == 0 || codePointsInput[nextCharIndex - 1] != '\n') {
+                    if (codePointsInputLength > 0 && codePointsInput[nextCharIndex - 1] != '\n') {
                         nextCharIndex++;
                         readNewline = true;
                         return '\n';
