@@ -441,37 +441,37 @@ public final class TupleBuiltins extends PythonBuiltins {
         @Specialization(guards = {"isIntStorage(primary)"})
         static PIntegerSequenceIterator doPTupleInt(PTuple primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createIntegerSequenceIterator(language, (IntSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createIntegerSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, (IntSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"isObjectStorage(primary)"})
         static PObjectSequenceIterator doPTupleObject(PTuple primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createObjectSequenceIterator(language, (ObjectSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createObjectSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, (ObjectSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"isLongStorage(primary)"})
         static PLongSequenceIterator doPTupleLong(PTuple primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createLongSequenceIterator(language, (LongSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createLongSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, (LongSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"isDoubleStorage(primary)"})
         static PDoubleSequenceIterator doPTupleDouble(PTuple primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createDoubleSequenceIterator(language, (DoubleSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createDoubleSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, (DoubleSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"!isIntStorage(primary)", "!isLongStorage(primary)", "!isDoubleStorage(primary)"})
         static PSequenceIterator doPTuple(PTuple primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createSequenceIterator(language, primary);
+            return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, primary);
         }
 
         @Specialization
         static PSequenceIterator doNativeTuple(PythonAbstractNativeObject primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createSequenceIterator(language, primary);
+            return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, primary);
         }
     }
 
