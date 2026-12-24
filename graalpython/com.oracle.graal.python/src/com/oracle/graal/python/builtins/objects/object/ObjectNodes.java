@@ -135,6 +135,8 @@ import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.SpecialAttributeNames;
 import com.oracle.graal.python.nodes.StringLiterals;
+import com.oracle.graal.python.builtins.objects.str.StringNodes.CastToTruffleStringChecked0Node;
+import com.oracle.graal.python.nodes.attributes.AttributeNameNodes;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
 import com.oracle.graal.python.nodes.attributes.WriteAttributeToObjectNode;
@@ -883,20 +885,23 @@ public abstract class ObjectNodes {
          * If {@code value} argument may be {@link PNone#NO_VALUE}, which indicates that we want to
          * delete the attribute.
          */
-        public abstract void execute(Node inliningTarget, VirtualFrame frame, Object object, TruffleString key, Object value, WriteAttributeToObjectNode writeNode);
+        public abstract void execute(Node inliningTarget, VirtualFrame frame, Object object, Object keyObject, Object value);
 
         @Specialization
-        static void doGeneric(Node inliningTarget, VirtualFrame frame, Object object, TruffleString key, Object value, WriteAttributeToObjectNode writeNode,
+        static void doGeneric(Node inliningTarget, VirtualFrame frame, Object object, Object keyObject, Object value,
+                        @Cached CastToTruffleStringChecked0Node castKeyNode,
                         @Cached GetClassNode getClassNode,
                         @Cached InlinedConditionProfile hasDescriptor,
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CallSlotDescrSet callSetNode,
-                        @Cached(inline = false) LookupAttributeInMRONode.Dynamic getExisting,
-                        @Cached ReadAttributeFromObjectNode attrRead,
+                        @Cached AttributeNameNodes.LookupAttributeInMROForGetAttrNode getExisting,
+                        @Cached AttributeNameNodes.ReadInstanceAttributeForSetAttrNode attrRead,
+                        @Cached AttributeNameNodes.WriteInstanceAttributeForSetAttrNode writeInstanceAttribute,
                         @Cached InlinedBranchProfile deleteNonExistingBranchProfile,
                         @Cached PRaiseNode raiseNode) {
+            TruffleString key = castKeyNode.cast(inliningTarget, keyObject, ErrorMessages.ATTR_NAME_MUST_BE_STRING);
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = getExisting.execute(frame, type, key);
+            Object descr = getExisting.execute(frame, inliningTarget, type, keyObject, key);
             if (hasDescriptor.profile(inliningTarget, !PGuards.isNoValue(descr))) {
                 var slots = getDescrSlotsNode.execute(inliningTarget, descr);
                 if (slots.tp_descr_set() != null) {
@@ -907,7 +912,7 @@ public abstract class ObjectNodes {
 
             boolean writeValue = true;
             if (value == PNone.NO_VALUE) {
-                Object currentValue = attrRead.execute(frame, object, key);
+                Object currentValue = attrRead.execute(frame, inliningTarget, object, keyObject, key);
                 if (currentValue == PNone.NO_VALUE) {
                     deleteNonExistingBranchProfile.enter(inliningTarget);
                     writeValue = false;
@@ -915,7 +920,7 @@ public abstract class ObjectNodes {
             }
 
             if (writeValue) {
-                boolean wroteAttr = writeNode.execute(object, key, value);
+                boolean wroteAttr = writeInstanceAttribute.execute(frame, inliningTarget, object, keyObject, key, value);
                 if (wroteAttr) {
                     return;
                 }
