@@ -53,6 +53,7 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
+import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -71,6 +72,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSetAttr.SetAttr
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
+import com.oracle.graal.python.nodes.attributes.AttributeNameNodes;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinNode;
@@ -147,11 +149,12 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
         Object doIt(VirtualFrame frame, PThreadLocal object, Object keyObj,
                         @Bind Node inliningTarget,
                         @Cached ThreadLocalNodes.GetThreadLocalDict getThreadLocalDict,
-                        @Cached LookupAttributeInMRONode.Dynamic lookup,
+                        @Cached AttributeNameNodes.LookupAttributeInMROForGetAttrNode lookup,
                         @Cached GetClassNode getClassNode,
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached CastToTruffleStringChecked1Node castToString,
                         @Cached GetItemStringKeyNode getDictStorageItem,
+                        @Cached GetItemNode getDictItem,
                         @Cached InlinedConditionProfile hasDescProfile,
                         @Cached InlinedConditionProfile hasDescrGetProfile,
                         @Cached InlinedConditionProfile hasValueProfile,
@@ -162,7 +165,7 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(frame, type, key);
+            Object descr = lookup.execute(frame, inliningTarget, type, keyObj, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -177,8 +180,11 @@ public final class ThreadLocalBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = getDictStorageItem.execute(frame, inliningTarget, localDict, key);
-            if (hasValueProfile.profile(inliningTarget, value != null)) {
+            Object dictValue = AttributeNameNodes.isStrSubclassAttributeName(keyObj)
+                            ? getDictItem.execute(frame, inliningTarget, localDict, keyObj)
+                            : getDictStorageItem.execute(frame, inliningTarget, localDict, key);
+            Object value = dictValue == null ? PNone.NO_VALUE : dictValue;
+            if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 return value;
             }
 
