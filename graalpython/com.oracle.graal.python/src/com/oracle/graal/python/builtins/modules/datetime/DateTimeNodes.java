@@ -295,11 +295,23 @@ public class DateTimeNodes {
         static Object newDateTimeGeneric(VirtualFrame frame, Object cls, Object yearObject, Object monthObject, Object dayObject, Object hourObject, Object minuteObject, Object secondObject,
                         Object microsecondObject, Object tzInfoObject, Object foldObject,
                         @Cached CallNode callNode) {
-            Object[] arguments = new Object[]{yearObject, monthObject, dayObject, hourObject, minuteObject, secondObject, microsecondObject, tzInfoObject};
-            PKeyword foldKeyword = new PKeyword(T_FOLD, foldObject);
-            PKeyword[] keywords = new PKeyword[]{foldKeyword};
+            Object[] arguments;
+            if (hourObject == PNone.NO_VALUE) {
+                // only a date is given, e.g. in fromordinal()
+                arguments = new Object[]{yearObject, monthObject, dayObject};
+            } else {
+                arguments = new Object[]{yearObject, monthObject, dayObject, hourObject, minuteObject, secondObject, microsecondObject, tzInfoObject != null ? tzInfoObject : PNone.NONE};
+            }
 
-            return callNode.execute(frame, cls, arguments, keywords);
+            return callNode.execute(frame, cls, arguments, createFoldKeywords(foldObject));
+        }
+
+        /** Like CPython, pass fold to the constructor of a subclass only when it is not zero. */
+        static PKeyword[] createFoldKeywords(Object fold) {
+            if (fold == PNone.NO_VALUE || fold instanceof Integer i && i == 0 || fold instanceof Long l && l == 0) {
+                return PKeyword.EMPTY_KEYWORDS;
+            }
+            return new PKeyword[]{new PKeyword(T_FOLD, fold)};
         }
 
         static boolean isBuiltinClass(Object cls) {
