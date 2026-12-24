@@ -2556,9 +2556,11 @@ public final class StringBuiltins extends PythonBuiltins {
         @Specialization
         static PStringIterator doGeneric(Object self,
                         @Bind Node inliningTarget,
-                        @Cached CastToTruffleStringChecked2Node castSelfNode) {
+                        @Cached CastToTruffleStringChecked2Node castSelfNode,
+                        @Cached TruffleString.GetCodeRangeNode getCodeRangeNode) {
             TruffleString string = castSelfNode.cast(inliningTarget, self, ErrorMessages.REQUIRES_STR_OBJECT_BUT_RECEIVED_P, T___ITER__, self);
-            return PFactory.createStringIterator(PythonLanguage.get(inliningTarget), string);
+            boolean ascii = getCodeRangeNode.execute(string, TS_ENCODING) == CodeRange.ASCII;
+            return PFactory.createStringIterator(PythonLanguage.get(inliningTarget), string, ascii);
         }
     }
 

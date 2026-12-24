@@ -182,7 +182,7 @@ public final class TypeVarTupleBuiltins extends PythonBuiltins {
                         @Cached UnpackNode unpackNode) {
             Object unpacked = unpackNode.execute(frame, inliningTarget, self);
             PTuple tuple = PFactory.createTuple(language, new Object[]{unpacked});
-            return PFactory.createSequenceIterator(language, tuple);
+            return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, tuple);
         }
     }
 

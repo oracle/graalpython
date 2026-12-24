@@ -51,6 +51,7 @@ import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.annotations.ArgumentClinic;
 import com.oracle.graal.python.annotations.Builtin;
 import com.oracle.graal.python.builtins.CoreFunctions;
+import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.iterator.PSequenceIterator;
 import com.oracle.graal.python.builtins.objects.str.TemplateFormatter;
@@ -109,7 +110,7 @@ public final class StringModuleBuiltins extends PythonBuiltins {
             tuples[i] = PFactory.createTuple(language, parserList.get(i));
         }
         LoopNode.reportLoopCount(inliningTarget, tuples.length);
-        return PFactory.createSequenceIterator(language, PFactory.createList(language, tuples));
+        return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PListIterator, PFactory.createList(language, tuples));
     }
 
     @Builtin(name = J_FORMATTER_FIELD_NAME_SPLIT, minNumOfPositionalArgs = 1, parameterNames = {"self"})
