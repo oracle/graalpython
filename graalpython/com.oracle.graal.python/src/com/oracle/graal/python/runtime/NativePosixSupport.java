@@ -526,6 +526,9 @@ public final class NativePosixSupport extends PosixSupport {
         @DowncallSignature(returnType = SINT32, argumentTypes = {SINT32, SINT32, SINT32})
         abstract int call_socket(int family, int type, int protocol);
 
+        @DowncallSignature(returnType = SINT32, argumentTypes = {SINT32, SINT32, SINT32, POINTER})
+        abstract int call_socketpair(int family, int type, int protocol, long sv);
+
         @DowncallSignature(returnType = SINT32, argumentTypes = {SINT32, POINTER, POINTER})
         abstract int call_accept(int sockfd, long addr, long addrLen);
 
@@ -2469,6 +2472,22 @@ public final class NativePosixSupport extends PosixSupport {
             throw getErrnoAndThrowPosixException();
         }
         return result;
+    }
+
+    @Override
+    @TruffleBoundary
+    public int[] socketpair(int domain, int type, int protocol) throws PosixException {
+        int[] fds = new int[2];
+        long nativeFds = NativeMemory.mallocIntArray(fds.length);
+        try {
+            if (posixNativeFunctionInvoker.call_socketpair(domain, type, protocol, nativeFds) != 0) {
+                throw getErrnoAndThrowPosixException();
+            }
+            NativeMemory.readIntArrayElements(nativeFds, 0, fds, 0, fds.length);
+            return fds;
+        } finally {
+            NativeMemory.free(nativeFds);
+        }
     }
 
     @Override

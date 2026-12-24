@@ -745,6 +745,9 @@ public abstract class PosixSupport {
     public abstract int socket(int domain, int type, int protocol) throws PosixException;
 
     @TruffleBoundary
+    public abstract int[] socketpair(int domain, int type, int protocol) throws PosixException;
+
+    @TruffleBoundary
     public abstract AcceptResult accept(int sockfd) throws PosixException;
 
     @TruffleBoundary
