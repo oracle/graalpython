@@ -2,6 +2,7 @@
 # Copyright (C) 1996-2017 Python Software Foundation
 #
 # Licensed under the PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2
+import errno
 import locale
 import os
 import shlex
@@ -119,6 +120,60 @@ class TestSubprocess(unittest.TestCase):
                     stdout=sys.stdout)
             self.fail("Expected ValueError when stdout arg supplied.")
         self.assertIn('stdout', c.exception.args[0])
+
+    def test_redirect_output_to_file(self):
+        code = "import sys; sys.stdout.write('out' * 100000); sys.stderr.write('err')"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_path = os.path.join(tmp_dir, "out")
+            err_path = os.path.join(tmp_dir, "err")
+            with open(out_path, "wb") as out, open(err_path, "wb") as err:
+                p = subprocess.Popen([sys.executable, "-c", code], stdout=out, stderr=err)
+            # The timeout makes wait() poll the process
+            self.assertEqual(0, p.wait(timeout=60))
+            with open(out_path, "rb") as out, open(err_path, "rb") as err:
+                self.assertEqual(b"out" * 100000, out.read())
+                self.assertEqual(b"err", err.read())
+
+            with open(out_path, "wb") as out:
+                subprocess.run([sys.executable, "-c", code], stdout=out, stderr=subprocess.STDOUT, check=True)
+            with open(out_path, "rb") as out:
+                self.assertEqual(300003, len(out.read()))
+
+    def test_redirect_stdin_from_file(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = os.path.join(tmp_dir, "in")
+            with open(path, "wb") as f:
+                f.write(b"hello\n")
+            code = "import sys; sys.stdout.write(sys.stdin.read())"
+            with open(path, "rb") as f:
+                output = subprocess.check_output([sys.executable, "-c", code], stdin=f, text=True)
+        self.assertEqual("hello\n", output)
+
+    def _run_child_with_popen_args(self, popen_args):
+        # Runs a process that starts a child with given arguments, returns what the child wrote to
+        # stdout and stderr of that process
+        code = textwrap.dedent(f"""
+            import subprocess, sys
+            child = "import sys; sys.stdout.write('in:' + sys.stdin.read()); sys.stdout.flush(); sys.stderr.write('err')"
+            subprocess.run([sys.executable, "-c", child], check=True, {popen_args})
+        """)
+        result = subprocess.run([sys.executable, "-c", code], input="hello\n", capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout, result.stderr
+
+    def test_redirect_devnull(self):
+        self.assertEqual(("", ""), self._run_child_with_popen_args("stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL"))
+        self.assertEqual(("in:", "err"), self._run_child_with_popen_args("stdin=subprocess.DEVNULL"))
+
+    def test_inherit_parent_streams(self):
+        self.assertEqual(("in:hello\n", "err"), self._run_child_with_popen_args(""))
+        self.assertEqual(("in:hello\nerr", ""), self._run_child_with_popen_args("stderr=subprocess.STDOUT"))
+        self.assertEqual(("", "in:hello\nerr"), self._run_child_with_popen_args("stdout=sys.stderr"))
+
+    def test_redirect_to_closed_fd(self):
+        with self.assertRaises(OSError) as c:
+            subprocess.run([sys.executable, "-c", ""], stdout=99999)
+        self.assertEqual(errno.EBADF, c.exception.errno)
 
     @unittest.skipUnless(sys.platform == 'win32', "Windows handle-list specific")
     def test_close_fds_with_handle_list(self):

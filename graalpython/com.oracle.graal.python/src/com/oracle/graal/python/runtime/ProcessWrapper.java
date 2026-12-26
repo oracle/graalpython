@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2021, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -46,15 +46,20 @@ import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.Channel;
 import java.nio.channels.Channels;
+import java.nio.channels.NonReadableChannelException;
+import java.nio.channels.NonWritableChannelException;
 import java.nio.channels.Pipe;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
+
+import com.oracle.graal.python.runtime.PosixResources.FlushingWritableByteChannel;
 
 /**
  * Extends a Java {@link Process} by providing selectable channels for reading the child's stdout
  * and stderr and writing to child's stdin. This is accomplished by creating (for each stream) a
  * {@link Pipe} and a thread that 'pumps' the data between the pipe and the stdio/stdout/stderr of
- * the child process. This has several limitations and drawbacks:
+ * the child process. A stream can also be redirected to an existing channel, in that case the thread
+ * 'pumps' the data directly from/to that channel. This has several limitations and drawbacks:
  * <ul>
  * <li>needs extra resources (pipes, threads)</li>
  * <li>pumping data between channels introduces buffering</li>
@@ -63,9 +68,13 @@ import java.nio.channels.WritableByteChannel;
  * <li>closing one of the channels provided by this class might not result in immediate closing of
  * the child's stream - this means that the child might not detect EPIPE in the first write
  * operation it attempts</li>
+ * <li>data is read from a channel that stdin is redirected to before the child asks for it, i.e., even
+ * if the child never reads it</li>
  * </ul>
  */
 public final class ProcessWrapper extends Process {
+
+    private static final long REDIRECT_IDLE_MILLIS = 1000;
 
     private final Process process;
     private final Pipe inPipe;
@@ -75,11 +84,20 @@ public final class ProcessWrapper extends Process {
     private final ChannelPump outThread;
     private final ChannelPump errThread;
 
-    public ProcessWrapper(Process process, boolean pipeStdin, boolean pipeStdout, boolean pipeStderr) throws IOException {
+    /**
+     * The channels are the redirection targets of the respective streams or {@code null}. They are
+     * ignored for streams that should be piped and closed when there is nothing more to copy.
+     */
+    public ProcessWrapper(Process process, boolean pipeStdin, boolean pipeStdout, boolean pipeStderr,
+                    ReadableByteChannel stdin, WritableByteChannel stdout, WritableByteChannel stderr) throws IOException {
         this.process = process;
         if (pipeStdin) {
             inPipe = Pipe.open();
-            inThread = new ChannelPump("stdin", inPipe.source(), Channels.newChannel(process.getOutputStream()));
+            inThread = new ChannelPump("stdin", inPipe.source(), new FlushingWritableByteChannel(process.getOutputStream()));
+            inThread.start();
+        } else if (stdin != null) {
+            inPipe = null;
+            inThread = new ChannelPump("stdin", stdin, new FlushingWritableByteChannel(process.getOutputStream()));
             inThread.start();
         } else {
             inPipe = null;
@@ -89,6 +107,10 @@ public final class ProcessWrapper extends Process {
             outPipe = Pipe.open();
             outThread = new ChannelPump("stdout", Channels.newChannel(process.getInputStream()), outPipe.sink());
             outThread.start();
+        } else if (stdout != null) {
+            outPipe = null;
+            outThread = new ChannelPump("stdout", Channels.newChannel(process.getInputStream()), stdout);
+            outThread.start();
         } else {
             outPipe = null;
             outThread = null;
@@ -96,6 +118,10 @@ public final class ProcessWrapper extends Process {
         if (pipeStderr) {
             errPipe = Pipe.open();
             errThread = new ChannelPump("stderr", Channels.newChannel(process.getErrorStream()), errPipe.sink());
+            errThread.start();
+        } else if (stderr != null) {
+            errPipe = null;
+            errThread = new ChannelPump("stderr", Channels.newChannel(process.getErrorStream()), stderr);
             errThread.start();
         } else {
             errPipe = null;
@@ -136,16 +162,32 @@ public final class ProcessWrapper extends Process {
     @Override
     public int waitFor() throws InterruptedException {
         int retVal = process.waitFor();
-        if (inThread != null) {
+        // Do not wait for redirected stdin, reading from the channel may block
+        if (inPipe != null) {
             inThread.join();
         }
-        if (outThread != null) {
+        if (outPipe != null) {
             outThread.join();
         }
-        if (errThread != null) {
+        if (errPipe != null) {
             errThread.join();
         }
+        waitForRedirectedOutput();
         return retVal;
+    }
+
+    /**
+     * Waits until the output that the process wrote before it exited gets to the redirection
+     * targets. The end of the output is only seen once all its writers are gone, but the process may
+     * have started another process that still holds it, so stop when nothing comes for a while.
+     */
+    private void waitForRedirectedOutput() throws InterruptedException {
+        if (outPipe == null && outThread != null) {
+            outThread.joinUntilIdle();
+        }
+        if (errPipe == null && errThread != null) {
+            errThread.joinUntilIdle();
+        }
     }
 
     @Override
@@ -165,7 +207,16 @@ public final class ProcessWrapper extends Process {
 
     @Override
     public boolean isAlive() {
-        return process.isAlive();
+        if (process.isAlive()) {
+            return true;
+        }
+        try {
+            waitForRedirectedOutput();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
+        }
+        return false;
     }
 
     static class ChannelPump extends Thread {
@@ -174,6 +225,7 @@ public final class ProcessWrapper extends Process {
 
         private final ReadableByteChannel source;
         private final WritableByteChannel sink;
+        private volatile long copied;
 
         ChannelPump(String streamName, ReadableByteChannel source, WritableByteChannel sink) {
             super("ChannelPump-" + streamName);
@@ -181,9 +233,18 @@ public final class ProcessWrapper extends Process {
             this.sink = sink;
         }
 
+        void joinUntilIdle() throws InterruptedException {
+            long previouslyCopied;
+            do {
+                previouslyCopied = copied;
+                join(REDIRECT_IDLE_MILLIS);
+            } while (isAlive() && copied != previouslyCopied);
+        }
+
         @Override
         public void run() {
             ByteBuffer buf = ByteBuffer.allocate(BUF_SIZE);
+            long total = 0;
             try {
                 while (true) {
                     buf.clear();
@@ -195,8 +256,10 @@ public final class ProcessWrapper extends Process {
                     while (buf.hasRemaining()) {
                         sink.write(buf);
                     }
+                    total += r;
+                    copied = total;
                 }
-            } catch (IOException e) {
+            } catch (IOException | NonReadableChannelException | NonWritableChannelException e) {
                 // TODO report the error to the other end of the pipe
                 // (for now just close both channels)
             } finally {

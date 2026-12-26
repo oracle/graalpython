@@ -2569,30 +2569,19 @@ public final class EmulatedPosixSupport extends PosixResources {
 
     private int exec(String[] argStrings, TruffleFile cwd, Map<String, String> env,
                     int p2cwrite, int p2cread, int c2pwrite, int c2pread,
-                    int errwrite, int errpipe_write, int errread) throws IOException {
+                    int errwrite, int errpipe_write, int errread) throws IOException, PosixException {
         LOGGER.finest(() -> "_posixsubprocess.fork_exec trying to exec: " + String.join(" ", argStrings));
         TruffleProcessBuilder pb = context.getEnv().newProcessBuilder(argStrings);
-        if (p2cread != -1 && p2cwrite != -1) {
-            pb.redirectInput(Redirect.PIPE);
-        } else {
-            pb.redirectInput(Redirect.INHERIT);
-        }
+        boolean inheritStdin = isInheritedStream(p2cread, 0);
+        boolean inheritStdout = isInheritedStream(c2pwrite, 1);
+        boolean inheritStderr = isInheritedStream(errwrite, 2);
+        pb.redirectInput(inheritStdin ? Redirect.INHERIT : Redirect.PIPE);
+        pb.redirectOutput(inheritStdout ? Redirect.INHERIT : Redirect.PIPE);
+        pb.redirectError(inheritStderr ? Redirect.INHERIT : Redirect.PIPE);
 
-        if (c2pread != -1 && c2pwrite != -1) {
-            pb.redirectOutput(Redirect.PIPE);
-        } else {
-            pb.redirectOutput(Redirect.INHERIT);
-        }
-
-        if (errread != -1 && errwrite != -1) {
-            pb.redirectError(Redirect.PIPE);
-        } else {
-            pb.redirectError(Redirect.INHERIT);
-        }
-
-        if (errwrite == c2pwrite) {
-            pb.redirectErrorStream(true);
-        }
+        // Without a redirection, the child writes to the stdout and stderr of the parent
+        boolean mergeStderr = (errwrite == -1 ? 2 : errwrite) == (c2pwrite == -1 ? 1 : c2pwrite);
+        pb.redirectErrorStream(mergeStderr);
 
         pb.directory(cwd);
         if (env != null) {
@@ -2600,7 +2589,29 @@ public final class EmulatedPosixSupport extends PosixResources {
             pb.environment(env);
         }
 
-        ProcessWrapper process = new ProcessWrapper(pb.start(), p2cwrite != -1, c2pread != 1, errread != -1);
+        ProcessWrapper process = null;
+        ByteChannel stdin = null;
+        ByteChannel stdout = null;
+        ByteChannel stderr = null;
+        try {
+            // The parent is free to close its file descriptors as soon as we return
+            if (!inheritStdin && p2cwrite == -1) {
+                stdin = shareChannelForChild(p2cread);
+            }
+            if (!inheritStdout && c2pread == -1) {
+                stdout = shareChannelForChild(c2pwrite);
+            }
+            if (!inheritStderr && errread == -1 && !mergeStderr) {
+                stderr = shareChannelForChild(errwrite);
+            }
+            process = new ProcessWrapper(pb.start(), p2cwrite != -1, c2pread != -1, errread != -1, stdin, stdout, stderr);
+        } finally {
+            if (process == null) {
+                closeQuietly(stdin);
+                closeQuietly(stdout);
+                closeQuietly(stderr);
+            }
+        }
         try {
             if (p2cwrite != -1) {
                 // user code is expected to close the unused ends of the pipes
@@ -2624,6 +2635,31 @@ public final class EmulatedPosixSupport extends PosixResources {
         }
 
         return registerChild(process);
+    }
+
+    /**
+     * Checks if the child should directly use the given standard stream of the parent, i.e., it is
+     * not redirected (-1) or it is redirected to that very same stream.
+     */
+    private boolean isInheritedStream(int fd, int standardFd) {
+        return fd == -1 || (isStandardStream(fd) && getFileChannel(fd) == getFileChannel(standardFd));
+    }
+
+    private ByteChannel shareChannelForChild(int fd) throws PosixException {
+        ByteChannel channel = shareChannel(fd);
+        if (channel == null) {
+            throw posixException(OSErrorEnum.EBADF);
+        }
+        return channel;
+    }
+
+    private static void closeQuietly(Channel channel) {
+        if (channel != null) {
+            try {
+                channel.close();
+            } catch (IOException ignored) {
+            }
+        }
     }
 
     @TruffleBoundary(allowInlining = true)
