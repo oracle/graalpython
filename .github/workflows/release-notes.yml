@@ -1,0 +1,40 @@
+name: Add changelog to release notes
+on:
+  release:
+    types: [published]
+  # Allows adding the changelog to an existing release, or refreshing it
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Release tag, e.g. graal-25.6.5
+        required: true
+
+permissions: {}
+
+jobs:
+  add-changelog:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to edit the release
+    steps:
+      # Use the default branch, because entries may be missing from the changelog in the release tag
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - name: Update the release description
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > old-notes.md
+          python3 .github/scripts/add_changelog_to_release_notes.py "$TAG" < old-notes.md > new-notes.md
+          gh release edit "$TAG" --notes-file new-notes.md
+          cat new-notes.md >> "$GITHUB_STEP_SUMMARY"
