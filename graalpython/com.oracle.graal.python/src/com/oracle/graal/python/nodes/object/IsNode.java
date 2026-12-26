@@ -40,7 +40,6 @@
  */
 package com.oracle.graal.python.nodes.object;
 
-import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.ints.PInt;
@@ -49,7 +48,6 @@ import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.expression.BinaryOp;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsAnyBuiltinObjectProfile;
-import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.PythonOptions;
 import com.oracle.graal.python.util.OverflowException;
 import com.oracle.truffle.api.HostCompilerDirectives.InliningCutoff;
@@ -100,17 +98,6 @@ public abstract class IsNode extends Node implements BinaryOp {
     @Specialization
     public static boolean doBB(boolean left, boolean right) {
         return left == right;
-    }
-
-    @Specialization
-    public static boolean doBP(boolean left, PInt right,
-                    @Bind Node inliningTarget) {
-        Python3Core core = PythonContext.get(inliningTarget);
-        if (left) {
-            return right == core.getTrue();
-        } else {
-            return right == core.getFalse();
-        }
     }
 
     @Specialization
@@ -168,12 +155,6 @@ public abstract class IsNode extends Node implements BinaryOp {
         // n.b. we simulate that the primitive NaN is a singleton; this is required to make
         // 'nan = float("nan"); nan is nan' work
         return left == right || (Double.doubleToRawLongBits(left) == Double.doubleToRawLongBits(right));
-    }
-
-    @Specialization
-    public static boolean doPB(PInt left, boolean right,
-                    @Bind Node inliningTarget) {
-        return doBP(right, left, inliningTarget);
     }
 
     @Specialization

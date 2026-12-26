@@ -51,7 +51,6 @@ import java.lang.ref.Reference;
 import java.util.logging.Level;
 
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiLoggers;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiGCSupport.GCListRemoveNode;
@@ -268,7 +267,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
         }
     }
 
-    private static long attach(PythonContext context, PythonAbstractObject object, PinnedGraalPyObject companion, long initialRefCount) {
+    private static long attach(PythonContext context, Object object, PinnedGraalPyObject companion, long initialRefCount) {
         if (object instanceof PythonObject pythonObject) {
             companion.setManagedObject(pythonObject);
         } else {
@@ -288,7 +287,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
     }
 
     @Override
-    long allocateSingleton(Node inliningTarget, PythonAbstractObject object, Object type, long initialRefCount) {
+    long allocateSingleton(Node inliningTarget, Object object, Object type, long initialRefCount) {
         PythonContext context = PythonContext.get(inliningTarget);
         long obType = PythonToNativeInternalNode.executeUncached(EnsurePythonObjectNode.executeUncached(context, type), true);
         return attach(context, object, PinnedGraalPyObject.createPyObject(initialRefCount, obType), initialRefCount);
@@ -332,7 +331,7 @@ final class PinnedNativeCompanions extends NativeCompanions {
     }
 
     @Override
-    PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing) {
+    Object load(PythonContext context, long pointer, boolean allowMissing) {
         return PinnedGraalPyObject.loadManagedObject(context.getCApiContext(), pointer);
     }
 

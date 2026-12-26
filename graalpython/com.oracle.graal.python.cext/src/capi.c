@@ -347,8 +347,7 @@ static void initialize_globals(PyThreadState *tstate) {
     _Py_NoneStructReference = GraalPyPrivate_None();
     _Py_NotImplementedStructReference = GraalPyPrivate_NotImplemented();
     _Py_EllipsisObjectReference = GraalPyPrivate_Ellipsis();
-    _Py_TrueStructReference = (struct _longobject*)GraalPyPrivate_True();
-    _Py_FalseStructReference = (struct _longobject*)GraalPyPrivate_False();
+    GraalPyPrivate_InitBooleanSingletons(&_Py_TrueStructReference, &_Py_FalseStructReference);
     graalpy_initialize_thread_state_singletons(tstate);
     _Py_GetConstant_Init();
 }

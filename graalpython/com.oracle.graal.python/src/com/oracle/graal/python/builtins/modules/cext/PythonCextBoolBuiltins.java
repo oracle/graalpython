@@ -40,29 +40,21 @@
  */
 package com.oracle.graal.python.builtins.modules.cext;
 
-import static com.oracle.graal.python.annotations.ArgDescriptor.PyObject;
+import static com.oracle.graal.python.annotations.ArgDescriptor.Pointer;
+import static com.oracle.graal.python.annotations.ArgDescriptor.Void;
 import static com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiCallPath.Ignored;
 
 import com.oracle.graal.python.builtins.modules.cext.PythonCextBuiltins.CApiBuiltin;
-import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.PythonToNativeInternalNode;
+import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.runtime.PythonContext;
+import com.oracle.graal.python.runtime.nativeaccess.NativeMemory;
 
 public final class PythonCextBoolBuiltins {
 
-    // These two should only be used during C API initialization, so the performance hardly
-    // matters, but keeping their codesize small still makes sense.
-    @CApiBuiltin(ret = PyObject, call = Ignored, acquireGil = false, canRaise = false, retConversion = long.class, argConversions = {})
-    public static long GraalPyPrivate_True() {
-        Object trueValue = PythonContext.get(null).getTrue();
-        assert EnsurePythonObjectNode.doesNotNeedPromotion(trueValue);
-        return PythonToNativeInternalNode.executeUncached(trueValue, true);
-    }
-
-    @CApiBuiltin(ret = PyObject, call = Ignored, acquireGil = false, canRaise = false, retConversion = long.class, argConversions = {})
-    public static long GraalPyPrivate_False() {
-        Object falseValue = PythonContext.get(null).getFalse();
-        assert EnsurePythonObjectNode.doesNotNeedPromotion(falseValue);
-        return PythonToNativeInternalNode.executeUncached(falseValue, true);
+    @CApiBuiltin(ret = Void, args = {Pointer, Pointer}, call = Ignored, acquireGil = false, canRaise = false, retConversion = void.class, argConversions = {long.class, long.class})
+    static void GraalPyPrivate_InitBooleanSingletons(long trueAddr, long falseAddr) {
+        CApiContext cApiContext = PythonContext.get(null).getCApiContext();
+        NativeMemory.writePtr(trueAddr, cApiContext.getSingletonNativeWrapper(Boolean.TRUE));
+        NativeMemory.writePtr(falseAddr, cApiContext.getSingletonNativeWrapper(Boolean.FALSE));
     }
 }

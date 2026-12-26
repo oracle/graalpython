@@ -37,14 +37,10 @@ import com.oracle.graal.python.builtins.objects.object.PythonBuiltinObject;
 import com.oracle.graal.python.builtins.objects.type.PythonBuiltinClass;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.util.OverflowException;
 import com.oracle.truffle.api.CompilerDirectives;
 import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
-import com.oracle.truffle.api.dsl.Bind;
-import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.interop.InteropLibrary;
 import com.oracle.truffle.api.interop.UnsupportedMessageException;
 import com.oracle.truffle.api.library.CachedLibrary;
@@ -95,154 +91,77 @@ public final class PInt extends PythonBuiltinObject {
     }
 
     @ExportMessage
-    public boolean isBoolean(@CachedLibrary("this") InteropLibrary self) {
-        PythonContext context = PythonContext.get(self);
-        return this == context.getTrue() || this == context.getFalse();
+    @SuppressWarnings("static-method")
+    public boolean isNumber() {
+        return true;
     }
 
     @ExportMessage
-    public boolean asBoolean(@CachedLibrary("this") InteropLibrary self) throws UnsupportedMessageException {
-        PythonContext context = PythonContext.get(self);
-        if (this == context.getTrue()) {
-            return true;
-        } else if (this == context.getFalse()) {
-            return false;
-        }
-        throw UnsupportedMessageException.create();
+    public boolean fitsInByte() {
+        return fitsInSignedBits(value, Byte.SIZE);
     }
 
     @ExportMessage
-    public boolean isNumber(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) {
-        PythonContext context = PythonContext.get(self);
-        return !isBoolean.profile(inliningTarget, this == context.getTrue() || this == context.getFalse());
-    }
-
-    @ExportMessage
-    public boolean fitsInByte(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            return fitsInSignedBits(value, Byte.SIZE);
-        } else {
-            return false;
-        }
-    }
-
-    @ExportMessage
-    public byte asByte(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            try {
-                return byteValueExact();
-            } catch (ArithmeticException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+    public byte asByte() throws UnsupportedMessageException {
+        try {
+            return byteValueExact();
+        } catch (ArithmeticException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage
-    boolean fitsInShort(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            return fitsInSignedBits(value, Short.SIZE);
-        } else {
-            return false;
-        }
+    boolean fitsInShort() {
+        return fitsInSignedBits(value, Short.SIZE);
     }
 
     @ExportMessage(limit = "1")
     short asShort(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
                     @CachedLibrary("this.intValue()") InteropLibrary interop) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, interop)) {
-            try {
-                return interop.asShort(intValueExact());
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+        try {
+            return interop.asShort(intValueExact());
+        } catch (OverflowException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage
-    public boolean fitsInInt(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            return bigIntegerFitsInInt(value);
-        } else {
-            return false;
-        }
+    public boolean fitsInInt() {
+        return bigIntegerFitsInInt(value);
     }
 
     @ExportMessage
-    public int asInt(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            try {
-                return this.intValueExact();
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+    public int asInt() throws UnsupportedMessageException {
+        try {
+            return this.intValueExact();
+        } catch (OverflowException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage
-    public boolean fitsInLong(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            return bigIntegerFitsInLong(value);
-        } else {
-            return false;
-        }
+    public boolean fitsInLong() {
+        return bigIntegerFitsInLong(value);
     }
 
     @ExportMessage
-    public long asLong(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
-                    @CachedLibrary("this") InteropLibrary self) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, self)) {
-            try {
-                return this.longValueExact();
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+    public long asLong() throws UnsupportedMessageException {
+        try {
+            return this.longValueExact();
+        } catch (OverflowException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage(limit = "1")
     boolean fitsInFloat(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
                     @CachedLibrary("this.longValue()") InteropLibrary interop) {
         try {
-            return fitsInLong(inliningTarget, isBoolean, interop) && interop.fitsInFloat(longValueExact());
+            return fitsInLong() && interop.fitsInFloat(longValueExact());
         } catch (OverflowException e) {
             throw CompilerDirectives.shouldNotReachHere();
         }
@@ -250,28 +169,20 @@ public final class PInt extends PythonBuiltinObject {
 
     @ExportMessage(limit = "1")
     float asFloat(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
                     @CachedLibrary("this.longValue()") InteropLibrary interop) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, interop)) {
-            try {
-                return interop.asFloat(longValueExact());
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+        try {
+            return interop.asFloat(longValueExact());
+        } catch (OverflowException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage(limit = "1")
     boolean fitsInDouble(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
                     @CachedLibrary("this.longValue()") InteropLibrary interop) {
         try {
-            return fitsInLong(inliningTarget, isBoolean, interop) && interop.fitsInDouble(longValueExact());
+            return fitsInLong() && interop.fitsInDouble(longValueExact());
         } catch (OverflowException e) {
             throw CompilerDirectives.shouldNotReachHere();
         }
@@ -279,22 +190,17 @@ public final class PInt extends PythonBuiltinObject {
 
     @ExportMessage(limit = "1")
     double asDouble(
-                    @Bind Node inliningTarget,
-                    @Shared("isBoolean") @Cached InlinedConditionProfile isBoolean,
                     @CachedLibrary("this.longValue()") InteropLibrary interop) throws UnsupportedMessageException {
-        if (isNumber(inliningTarget, isBoolean, interop)) {
-            try {
-                return interop.asDouble(longValueExact());
-            } catch (OverflowException e) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                throw UnsupportedMessageException.create();
-            }
-        } else {
+        try {
+            return interop.asDouble(longValueExact());
+        } catch (OverflowException e) {
+            CompilerDirectives.transferToInterpreterAndInvalidate();
             throw UnsupportedMessageException.create();
         }
     }
 
     @ExportMessage
+    @SuppressWarnings("static-method")
     public boolean fitsInBigInteger() {
         return true;
     }

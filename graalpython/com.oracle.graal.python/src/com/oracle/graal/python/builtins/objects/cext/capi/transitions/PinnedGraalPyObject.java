@@ -55,7 +55,6 @@ import org.graalvm.nativeimage.Platforms;
 
 import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
-import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.CApiNativeStub;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeStorageReference;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
@@ -70,7 +69,7 @@ import com.oracle.truffle.api.CompilerDirectives.TruffleBoundary;
 import com.oracle.truffle.api.TruffleLogger;
 import com.oracle.truffle.api.utilities.TruffleWeakReference;
 
-public class PinnedGraalPyObject implements CApiNativeStub {
+public class PinnedGraalPyObject {
 
     private static final TruffleLogger LOGGER = CApiContext.getLogger(PinnedGraalPyObject.class);
 
@@ -474,7 +473,7 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         managedObject = null;
     }
 
-    void setSpecialSingleton(PythonAbstractObject managedObject) {
+    void setSpecialSingleton(Object managedObject) {
         assert USE_PINNED_NATIVE_COMPANIONS;
         assert !(managedObject instanceof PythonObject);
         assert CApiContext.isSpecialSingleton(managedObject);
@@ -519,13 +518,12 @@ public class PinnedGraalPyObject implements CApiNativeStub {
         return (PinnedGraalPyObject) object;
     }
 
-    static PythonAbstractObject loadManagedObject(CApiContext cApiContext, long taggedPointer) {
+    static Object loadManagedObject(CApiContext cApiContext, long taggedPointer) {
         Object wrapper = fromTaggedPointer(cApiContext, taggedPointer).managedObject;
-        if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, wrapper instanceof PythonAbstractObject)) {
-            return (PythonAbstractObject) wrapper;
+        if (CompilerDirectives.injectBranchProbability(CompilerDirectives.LIKELY_PROBABILITY, !(wrapper instanceof TruffleWeakReference<?>))) {
+            return wrapper;
         }
-        assert wrapper instanceof TruffleWeakReference<?>;
-        return (PythonAbstractObject) ((TruffleWeakReference<?>) wrapper).get();
+        return ((TruffleWeakReference<?>) wrapper).get();
     }
 
     @TruffleBoundary
@@ -542,6 +540,6 @@ public class PinnedGraalPyObject implements CApiNativeStub {
      * referent survives native GC cycle breaking without keeping the managed cycle alive.
      */
     boolean isReferentRooted() {
-        return isRooted() && managedObject instanceof PythonAbstractObject;
+        return isRooted() && managedObject != null && !(managedObject instanceof TruffleWeakReference<?>);
     }
 }

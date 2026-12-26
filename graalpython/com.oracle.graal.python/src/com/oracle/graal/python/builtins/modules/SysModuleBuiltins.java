@@ -177,7 +177,6 @@ import com.oracle.graal.python.builtins.modules.io.PTextIO;
 import com.oracle.graal.python.builtins.modules.io.TextIOWrapperNodesFactory.TextIOWrapperInitNodeGen;
 import com.oracle.graal.python.builtins.modules.io.WindowsConsoleIOBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes.EnsurePythonObjectNode;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.FirstToNativeNode;
@@ -1177,10 +1176,7 @@ public final class SysModuleBuiltins extends PythonBuiltins {
                 throw CompilerDirectives.shouldNotReachHere();
             }
             if (context.getCApiState() != CApiState.INITIALIZED) {
-                if (object instanceof PythonAbstractObject pythonAbstractObject) {
-                    return FirstToNativeNode.getInitialRefcnt(false, PythonToNativeInternalNode.isImmortal(context, pythonAbstractObject));
-                }
-                return PythonObject.MANAGED_REFCNT;
+                return FirstToNativeNode.getInitialRefcnt(false, PythonToNativeInternalNode.isImmortal(object));
             }
             /*
              * Treat PythonObject separately. We don't want to transform it to native just for

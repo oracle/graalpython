@@ -336,12 +336,8 @@ public abstract class ObjectNodes {
         }
 
         @Specialization
-        static Object id(boolean self,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached ObjectNodes.GetObjectIdNode getObjectIdNode) {
-            PythonContext context = PythonContext.get(getObjectIdNode);
-            Object bool = self ? context.getTrue() : context.getFalse();
-            return getObjectIdNode.execute(inliningTarget, bool);
+        static long id(boolean self) {
+            return self ? IDUtils.ID_TRUE : IDUtils.ID_FALSE;
         }
 
         @Specialization

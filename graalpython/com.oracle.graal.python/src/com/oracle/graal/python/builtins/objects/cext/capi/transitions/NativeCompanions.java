@@ -43,7 +43,6 @@ package com.oracle.graal.python.builtins.objects.cext.capi.transitions;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readIntField;
 
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.PythonAbstractObject;
 import com.oracle.graal.python.builtins.objects.cext.capi.CApiContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandleContext;
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.HandlePointerConverter;
@@ -147,16 +146,16 @@ public abstract class NativeCompanions {
     public abstract boolean isFreed(PythonContext context, long pointer);
 
     /** Loads a referent, allowing null for collected references and optionally for missing stubs. */
-    abstract PythonAbstractObject load(PythonContext context, long pointer, boolean allowMissing);
+    abstract Object load(PythonContext context, long pointer, boolean allowMissing);
 
-    PythonAbstractObject loadForTransition(PythonContext context, long pointer) {
+    Object loadForTransition(PythonContext context, long pointer) {
         return load(context, pointer, true);
     }
 
     /** Resolves a live companion; a collected or freed referent is an internal error. */
-    public final PythonAbstractObject resolve(PythonContext context, long pointer) {
+    public final Object resolve(PythonContext context, long pointer) {
         assertCompanionPointer(pointer);
-        PythonAbstractObject object = load(context, pointer, false);
+        Object object = load(context, pointer, false);
         if (object == null) {
             CompilerDirectives.transferToInterpreterAndInvalidate();
             throw CompilerDirectives.shouldNotReachHere("reference was collected: " + Long.toHexString(pointer));
@@ -165,9 +164,9 @@ public abstract class NativeCompanions {
     }
 
     /** Resolves a transition, mapping collected referents to the native NULL sentinel during GC. */
-    final PythonAbstractObject resolveForTransition(PythonContext context, long pointer) {
+    final Object resolveForTransition(PythonContext context, long pointer) {
         assertCompanionPointer(pointer);
-        PythonAbstractObject object = loadForTransition(context, pointer);
+        Object object = loadForTransition(context, pointer);
         if (object == null) {
             if (readIntField(context.getCApiContext().getGCState(), CFields.GCState__collecting) == 1) {
                 return PNone.NO_VALUE;
@@ -179,7 +178,7 @@ public abstract class NativeCompanions {
     }
 
     /** GC traversal may encounter a companion whose referent has already died. */
-    final PythonAbstractObject resolveForGC(PythonContext context, long pointer) {
+    final Object resolveForGC(PythonContext context, long pointer) {
         assertCompanionPointer(pointer);
         return load(context, pointer, true);
     }
@@ -200,7 +199,7 @@ public abstract class NativeCompanions {
 
     abstract void releaseAll(PythonContext context);
 
-    abstract long allocateSingleton(Node inliningTarget, PythonAbstractObject object, Object type, long initialRefCount);
+    abstract long allocateSingleton(Node inliningTarget, Object object, Object type, long initialRefCount);
 
     public abstract long allocateUnicode(PString string, long initialRefCount, long length, long byteLength, int charSize, boolean ascii, long allocationSize);
 

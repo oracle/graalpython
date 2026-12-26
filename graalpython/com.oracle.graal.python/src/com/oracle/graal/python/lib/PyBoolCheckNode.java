@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2023, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * The Universal Permissive License (UPL), Version 1.0
@@ -40,10 +40,6 @@
  */
 package com.oracle.graal.python.lib;
 
-import com.oracle.graal.python.builtins.PythonBuiltinClassType;
-import com.oracle.graal.python.builtins.objects.ints.PInt;
-import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectExactProfile;
-import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateCached;
 import com.oracle.truffle.api.dsl.GenerateInline;
@@ -58,9 +54,6 @@ import com.oracle.truffle.api.nodes.Node;
 @GenerateUncached
 @GenerateCached(false)
 public abstract class PyBoolCheckNode extends Node {
-    public static PyBoolCheckNode getUncached() {
-        return PyBoolCheckNodeGen.getUncached();
-    }
 
     public abstract boolean execute(Node inliningTarget, Object object);
 
@@ -69,18 +62,12 @@ public abstract class PyBoolCheckNode extends Node {
     }
 
     @Specialization
-    static boolean doBool(@SuppressWarnings("unused") boolean b) {
+    static boolean doBoolean(@SuppressWarnings("unused") Boolean b) {
         return true;
     }
 
-    @Specialization
-    static boolean doPInt(Node inliningTarget, PInt b,
-                    @Cached IsBuiltinObjectExactProfile isBuiltinProfile) {
-        return isBuiltinProfile.profileObject(inliningTarget, b, PythonBuiltinClassType.Boolean);
-    }
-
     @Fallback
-    static boolean other(@SuppressWarnings("unused") Object object) {
+    static boolean doGeneric(@SuppressWarnings("unused") Object object) {
         return false;
     }
 }

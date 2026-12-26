@@ -38,20 +38,17 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.ints.IntBuiltins;
-import com.oracle.graal.python.builtins.objects.ints.PInt;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotBinaryOp.BinaryOpBuiltinNode;
 import com.oracle.graal.python.lib.PyObjectIsTrueNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonBinaryBuiltinNode;
 import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
-import com.oracle.graal.python.nodes.truffle.PythonIntegerTypes;
 import com.oracle.truffle.api.dsl.Cached;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
 import com.oracle.truffle.api.dsl.NodeFactory;
 import com.oracle.truffle.api.dsl.Specialization;
-import com.oracle.truffle.api.dsl.TypeSystemReference;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.strings.TruffleString;
 
@@ -70,29 +67,18 @@ public final class BoolBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     public abstract static class BoolNode extends PythonBinaryBuiltinNode {
         @Specialization
-        public static boolean bool(VirtualFrame frame, @SuppressWarnings("unused") Object cls, Object obj,
+        static boolean bool(VirtualFrame frame, @SuppressWarnings("unused") Object cls, Object obj,
                         @Cached PyObjectIsTrueNode isTrue) {
             return isTrue.execute(frame, obj);
         }
     }
 
     @Slot(value = SlotKind.tp_repr, isComplex = true)
-    @TypeSystemReference(PythonIntegerTypes.class)
     @GenerateNodeFactory
     abstract static class StrNode extends PythonUnaryBuiltinNode {
         @Specialization
         static TruffleString doBoolean(boolean self) {
             return self ? T_TRUE : T_FALSE;
-        }
-
-        @Specialization
-        public static TruffleString doLong(long self) {
-            return self == 1 ? T_TRUE : T_FALSE;
-        }
-
-        @Specialization
-        public static TruffleString doPInt(PInt self) {
-            return self.isZero() ? T_FALSE : T_TRUE;
         }
     }
 

@@ -230,12 +230,11 @@ public abstract class ExternalFunctionNodes {
              * In this case, it is not necessary to explicitly keep the promoted object alive
              * because this node is only used to hand out borrowed references which means that the
              * returned object must either be owned by a container object (e.g. a list) or be directly
-             * encodable as a tagged native handle. We still need to promote some objects because it
-             * could be, e.g., Java primitive 'true' which will be promoted to an immortal object.
+             * encodable as a tagged native handle or be immortal.
              */
             PythonContext ctx = PythonContext.get(this);
             Object promoted = ensurePythonObjectNode.execute(ctx, object, false);
-            assert promoted == object || PythonToNativeInternalNode.isImmortal(ctx, promoted);
+            assert promoted == object || PythonToNativeInternalNode.isImmortal(promoted);
             return toNative.execute(promoted);
         }
 
