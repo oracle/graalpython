@@ -273,3 +273,34 @@ class CombinationsArgumentOrderTests(unittest.TestCase):
     def test_combinations_with_replacement_reads_iterable_before_checking_r(self):
         self.assertRaises(TypeError, combinations_with_replacement, 1, -1)
         self.assertRaises(ValueError, combinations_with_replacement, [1], -1)
+
+
+class AccumulateReduceChainSourceTests(unittest.TestCase):
+    """Regression tests for https://github.com/oracle/graalpython/issues/1363."""
+
+    def test_accumulate_reduce_none_total_chain_source_matches_cpython(self):
+        a = accumulate([1, 2, 3], lambda x, y: None)
+        next(a)
+        next(a)
+        chain = a.__reduce__()[1][0].__reduce__()[1][0]
+        source = chain.__reduce__()[2][0]
+        func, args, state = source.__reduce__()
+        self.assertIs(func, iter)
+        self.assertIsInstance(args, tuple)
+        self.assertEqual(len(args), 1)
+        self.assertIsInstance(args[0], tuple)
+        self.assertEqual(len(args[0]), 2)
+        self.assertEqual(args[0][0], (None,))
+        self.assertNotIsInstance(args[0], list)
+
+    def test_accumulate_reduce_initial_chain_source_matches_cpython(self):
+        a = accumulate([1, 2, 3], initial=0)
+        chain = a.__reduce__()[1][0]
+        source = chain.__reduce__()[2][0]
+        func, args, state = source.__reduce__()
+        self.assertIs(func, iter)
+        self.assertIsInstance(args, tuple)
+        self.assertEqual(len(args), 1)
+        self.assertIsInstance(args[0], tuple)
+        self.assertEqual(args[0][0], (0,))
+        self.assertNotIsInstance(args[0], list)

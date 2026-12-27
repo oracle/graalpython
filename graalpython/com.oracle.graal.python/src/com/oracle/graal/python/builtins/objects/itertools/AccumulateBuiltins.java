@@ -56,7 +56,6 @@ import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.ItertoolsModuleBuiltins.DeprecatedReduceBuiltin;
 import com.oracle.graal.python.builtins.modules.ItertoolsModuleBuiltins.DeprecatedSetStateBuiltin;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.list.PList;
 import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetObjectSlotsNode;
@@ -168,17 +167,20 @@ public final class AccumulateBuiltins extends PythonBuiltins {
             if (self.getInitial() != null) {
                 Object type = GetClassNode.executeUncached(self);
                 PChain chain = PFactory.createChain(language);
-                chain.setSource(PyObjectGetIter.executeUncached(PFactory.createList(language, new Object[]{self.getIterable()})));
-                PTuple initialTuple = PFactory.createTuple(language, new Object[]{self.getInitial()});
-                chain.setActive(PyObjectGetIter.executeUncached(initialTuple));
+                PTuple chainArgs = PFactory.createTuple(language, new Object[]{
+                                PFactory.createTuple(language, new Object[]{self.getInitial()}),
+                                self.getIterable()});
+                chain.setSource(PyObjectGetIter.executeUncached(chainArgs));
+                chain.setActive(PNone.NONE);
 
                 PTuple tuple = PFactory.createTuple(language, new Object[]{chain, func});
                 return PFactory.createTuple(language, new Object[]{type, tuple, PNone.NONE});
             } else if (self.getTotal() == PNone.NONE) {
                 PChain chain = PFactory.createChain(language);
-                PList noneList = PFactory.createList(language, new Object[]{PNone.NONE});
-                Object noneIter = PyObjectGetIter.executeUncached(noneList);
-                chain.setSource(PyObjectGetIter.executeUncached(PFactory.createList(language, new Object[]{noneIter, self.getIterable()})));
+                PTuple chainArgs = PFactory.createTuple(language, new Object[]{
+                                PFactory.createTuple(language, new Object[]{PNone.NONE}),
+                                self.getIterable()});
+                chain.setSource(PyObjectGetIter.executeUncached(chainArgs));
                 chain.setActive(PNone.NONE);
                 PAccumulate accumulate = PFactory.createAccumulate(language);
                 accumulate.setIterable(chain);
