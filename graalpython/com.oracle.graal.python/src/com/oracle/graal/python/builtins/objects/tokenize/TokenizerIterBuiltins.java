@@ -261,10 +261,16 @@ public final class TokenizerIterBuiltins extends PythonBuiltins {
             }
             if (self.tokenizer.isExtraTokens()) {
                 if (isTrailingToken) {
-                    startLine += 1;
-                    endLine += 1;
-                    startColumn = 0;
-                    endColumn = 0;
+                    boolean emptyInputEndmarker = type == Kind.ENDMARKER && self.tokenizer.getCodePointsInputLength() == 0;
+                    if (emptyInputEndmarker) {
+                        startColumn = 0;
+                        endColumn = 0;
+                    } else {
+                        startLine += 1;
+                        endLine += 1;
+                        startColumn = 0;
+                        endColumn = 0;
+                    }
                 }
 
                 if (type > Kind.DEDENT && type < Kind.OP) {
