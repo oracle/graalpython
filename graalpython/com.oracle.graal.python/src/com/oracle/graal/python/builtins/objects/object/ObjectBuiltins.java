@@ -125,6 +125,7 @@ import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
+import com.oracle.graal.python.nodes.attributes.AttributeNameNodes;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
 import com.oracle.graal.python.nodes.attributes.WriteAttributeToObjectNode;
@@ -528,7 +529,6 @@ public final class ObjectBuiltins extends PythonBuiltins {
     @GenerateNodeFactory
     public abstract static class GetAttributeNode extends GetAttrBuiltinNode {
         @Child private CallSlotDescrGet callSlotDescrGet;
-        @Child private ReadAttributeFromObjectNode attrRead;
 
         /**
          * Keep in sync with
@@ -543,8 +543,9 @@ public final class ObjectBuiltins extends PythonBuiltins {
                         @Bind Node inliningTarget,
                         @Cached GetClassNode getClassNode,
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
-                        @Cached LookupAttributeInMRONode.Dynamic lookup,
+                        @Cached AttributeNameNodes.LookupAttributeInMROForGetAttrNode lookup,
                         @Cached CastToTruffleStringChecked1Node castToString,
+                        @Cached AttributeNameNodes.ReadInstanceAttributeForGetAttrNode readInstanceAttribute,
                         @Cached InlinedConditionProfile hasDescProfile,
                         @Cached InlinedConditionProfile hasDescrGetProfile,
                         @Cached InlinedConditionProfile hasValueProfile,
@@ -552,7 +553,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(frame, type, key);
+            Object descr = lookup.execute(frame, inliningTarget, type, keyObj, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -567,7 +568,7 @@ public final class ObjectBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = readAttributeOfObject(frame, object, key);
+            Object value = readInstanceAttribute.execute(frame, inliningTarget, object, keyObj, key);
             if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 return value;
             }
@@ -581,14 +582,6 @@ public final class ObjectBuiltins extends PythonBuiltins {
             }
 
             throw raiseNode.raiseAttributeError(inliningTarget, ErrorMessages.OBJ_P_HAS_NO_ATTR_S, object, key);
-        }
-
-        private Object readAttributeOfObject(VirtualFrame frame, Object object, TruffleString key) {
-            if (attrRead == null) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                attrRead = insert(ReadAttributeFromObjectNode.create());
-            }
-            return attrRead.execute(frame, object, key);
         }
 
         private Object dispatchDescrGet(VirtualFrame frame, Object object, Object type, Object descr, TpSlot getSlot) {
@@ -612,11 +605,8 @@ public final class ObjectBuiltins extends PythonBuiltins {
         @Specialization
         void set(VirtualFrame frame, Object object, Object keyObject, Object value,
                         @Bind Node inliningTarget,
-                        @Cached CastToTruffleStringChecked0Node castKeyNode,
-                        @Cached ObjectNodes.GenericSetAttrNode genericSetAttrNode,
-                        @Cached WriteAttributeToObjectNode write) {
-            TruffleString key = castKeyNode.cast(inliningTarget, keyObject, ATTR_NAME_MUST_BE_STRING);
-            genericSetAttrNode.execute(inliningTarget, frame, object, key, value, write);
+                        @Cached ObjectNodes.GenericSetAttrNode genericSetAttrNode) {
+            genericSetAttrNode.execute(inliningTarget, frame, object, keyObject, value);
         }
 
         @NeverDefault

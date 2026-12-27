@@ -143,6 +143,7 @@ import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.SpecialAttributeNames;
+import com.oracle.graal.python.nodes.attributes.AttributeNameNodes;
 import com.oracle.graal.python.nodes.attributes.GetFixedAttributeNode;
 import com.oracle.graal.python.nodes.attributes.LookupAttributeInMRONode;
 import com.oracle.graal.python.nodes.attributes.ReadAttributeFromObjectNode;
@@ -569,7 +570,6 @@ public final class TypeBuiltins extends PythonBuiltins {
     public abstract static class GetattributeNode extends GetAttrBuiltinNode {
         @Child private CallSlotDescrGet callSlotDescrGet;
         @Child private CallSlotDescrGet callSlotValueGet;
-        @Child private LookupAttributeInMRONode.Dynamic lookupAsClass;
 
         /**
          * Keep in sync with
@@ -585,7 +585,7 @@ public final class TypeBuiltins extends PythonBuiltins {
                         @Cached GetClassNode getClassNode,
                         @Cached GetObjectSlotsNode getDescrSlotsNode,
                         @Cached GetObjectSlotsNode getValueSlotsNode,
-                        @Cached LookupAttributeInMRONode.Dynamic lookup,
+                        @Cached AttributeNameNodes.LookupAttributeInMROForGetAttrNode lookup,
                         @Cached CastToTruffleStringChecked1Node castToString,
                         @Cached InlinedConditionProfile hasDescProfile,
                         @Cached InlinedConditionProfile hasDescrGetProfile,
@@ -595,7 +595,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             TruffleString key = castToString.cast(inliningTarget, keyObj, ErrorMessages.ATTR_NAME_MUST_BE_STRING, keyObj);
 
             Object type = getClassNode.execute(inliningTarget, object);
-            Object descr = lookup.execute(frame, type, key);
+            Object descr = lookup.execute(frame, inliningTarget, type, keyObj, key);
             boolean hasDescr = hasDescProfile.profile(inliningTarget, descr != PNone.NO_VALUE);
 
             TpSlot get = null;
@@ -610,7 +610,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             }
 
             // The only difference between all 3 nodes
-            Object value = readAttributeOfClass(frame, object, key);
+            Object value = lookup.execute(frame, inliningTarget, object, keyObj, key);
             if (hasValueProfile.profile(inliningTarget, value != PNone.NO_VALUE)) {
                 var valueGet = getValueSlotsNode.execute(inliningTarget, value).tp_descr_get();
                 if (valueGet == null) {
@@ -630,14 +630,6 @@ public final class TypeBuiltins extends PythonBuiltins {
             }
 
             throw raiseNode.raiseAttributeError(inliningTarget, ErrorMessages.TYPE_N_HAS_NO_ATTR, object, key);
-        }
-
-        private Object readAttributeOfClass(VirtualFrame frame, Object object, TruffleString key) {
-            if (lookupAsClass == null) {
-                CompilerDirectives.transferToInterpreterAndInvalidate();
-                lookupAsClass = insert(LookupAttributeInMRONode.Dynamic.create());
-            }
-            return lookupAsClass.execute(frame, object, key);
         }
 
         private Object dispatchDescrGet(VirtualFrame frame, Object object, Object type, Object descr, TpSlot getSlot) {
@@ -665,11 +657,8 @@ public final class TypeBuiltins extends PythonBuiltins {
         @Specialization(guards = "!isImmutable(object)")
         static void set(VirtualFrame frame, Object object, Object keyObject, Object value,
                         @Bind Node inliningTarget,
-                        @Cached CastToTruffleStringChecked0Node castKeyNode,
-                        @Cached ObjectNodes.GenericSetAttrNode genericSetAttrNode,
-                        @Cached WriteAttributeToObjectNode write) {
-            TruffleString key = castKeyNode.cast(inliningTarget, keyObject, ATTR_NAME_MUST_BE_STRING);
-            genericSetAttrNode.execute(inliningTarget, frame, object, key, value, write);
+                        @Cached ObjectNodes.GenericSetAttrNode genericSetAttrNode) {
+            genericSetAttrNode.execute(inliningTarget, frame, object, keyObject, value);
         }
 
         @TruffleBoundary
@@ -679,7 +668,7 @@ public final class TypeBuiltins extends PythonBuiltins {
             if (PythonContext.get(this).isInitialized()) {
                 throw PRaiseNode.raiseStatic(this, TypeError, ErrorMessages.CANT_SET_ATTRIBUTE_R_OF_IMMUTABLE_TYPE_N, PyObjectReprAsTruffleStringNode.executeUncached(key), object);
             } else {
-                set(null, object, key, value, null, CastToTruffleStringChecked0Node.getUncached(), ObjectNodes.GenericSetAttrNode.getUncached(), WriteAttributeToObjectNode.getUncached());
+                set(null, object, key, value, null, ObjectNodes.GenericSetAttrNode.getUncached());
             }
         }
 
