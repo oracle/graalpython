@@ -385,11 +385,24 @@ public final class BytesCommonBuiltins extends PythonBuiltins {
         }
     }
 
+    @ImportStatic(PGuards.class)
     @Slot(value = SlotKind.tp_iter, isComplex = true)
     @GenerateNodeFactory
     abstract static class IterNode extends PythonUnaryBuiltinNode {
         @Specialization
-        static PSequenceIterator contains(Object self,
+        static PSequenceIterator iterBytes(PBytes self,
+                        @Bind PythonLanguage language) {
+            return PFactory.createBytesIterator(language, self);
+        }
+
+        @Specialization
+        static PSequenceIterator iterByteArray(PByteArray self,
+                        @Bind PythonLanguage language) {
+            return PFactory.createBytearrayIterator(language, self);
+        }
+
+        @Specialization(guards = {"!isPBytes(self)", "!isPByteArray(self)"})
+        static PSequenceIterator iterOther(Object self,
                         @Bind PythonLanguage language) {
             return PFactory.createSequenceIterator(language, self);
         }

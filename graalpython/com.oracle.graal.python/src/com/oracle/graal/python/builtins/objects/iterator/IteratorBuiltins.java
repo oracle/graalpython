@@ -109,9 +109,11 @@ import com.oracle.truffle.api.profiles.InlinedExactClassProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
 /** NOTE: self can either be a PBuiltinIterator or a foreign iterator (isIterator()). */
-@CoreFunctions(extendClasses = {PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PArrayIterator,
-                PythonBuiltinClassType.PDictItemIterator, PythonBuiltinClassType.PDictReverseItemIterator,
-                PythonBuiltinClassType.PDictKeyIterator, PythonBuiltinClassType.PDictReverseKeyIterator,
+@CoreFunctions(extendClasses = {PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PListIterator, PythonBuiltinClassType.PTupleIterator,
+                PythonBuiltinClassType.PBytesIterator, PythonBuiltinClassType.PBytearrayIterator, PythonBuiltinClassType.PStrIterator,
+                PythonBuiltinClassType.PStrAsciiIterator, PythonBuiltinClassType.PSetIterator, PythonBuiltinClassType.PRangeIterator,
+                PythonBuiltinClassType.PLongrangeIterator, PythonBuiltinClassType.PArrayIterator, PythonBuiltinClassType.PDictItemIterator,
+                PythonBuiltinClassType.PDictReverseItemIterator, PythonBuiltinClassType.PDictKeyIterator, PythonBuiltinClassType.PDictReverseKeyIterator,
                 PythonBuiltinClassType.PDictValueIterator, PythonBuiltinClassType.PDictReverseValueIterator})
 public final class IteratorBuiltins extends PythonBuiltins {
 

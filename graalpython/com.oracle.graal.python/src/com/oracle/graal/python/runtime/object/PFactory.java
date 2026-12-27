@@ -1015,31 +1015,53 @@ public final class PFactory {
      */
 
     public static PStringIterator createStringIterator(PythonLanguage language, TruffleString str) {
-        return new PStringIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), str);
+        return createStringIterator(language, str, false);
+    }
+
+    public static PStringIterator createStringIterator(PythonLanguage language, TruffleString str, boolean ascii) {
+        PythonBuiltinClassType iteratorType = ascii ? PythonBuiltinClassType.PStrAsciiIterator : PythonBuiltinClassType.PStrIterator;
+        return new PStringIterator(iteratorType, iteratorType.getInstanceShape(language), str);
     }
 
     public static PStringReverseIterator createStringReverseIterator(Object cls, Shape shape, TruffleString str) {
         return new PStringReverseIterator(cls, shape, str);
     }
 
-    public static PIntegerSequenceIterator createIntegerSequenceIterator(PythonLanguage language, IntSequenceStorage storage, Object list) {
-        return new PIntegerSequenceIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), storage, list);
+    public static PIntegerSequenceIterator createIntegerSequenceIterator(PythonLanguage language, PythonBuiltinClassType iteratorType, IntSequenceStorage storage, Object list) {
+        return new PIntegerSequenceIterator(iteratorType, iteratorType.getInstanceShape(language), storage, list);
     }
 
-    public static PLongSequenceIterator createLongSequenceIterator(PythonLanguage language, LongSequenceStorage storage, Object list) {
-        return new PLongSequenceIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), storage, list);
+    public static PLongSequenceIterator createLongSequenceIterator(PythonLanguage language, PythonBuiltinClassType iteratorType, LongSequenceStorage storage, Object list) {
+        return new PLongSequenceIterator(iteratorType, iteratorType.getInstanceShape(language), storage, list);
     }
 
-    public static PDoubleSequenceIterator createDoubleSequenceIterator(PythonLanguage language, DoubleSequenceStorage storage, Object list) {
-        return new PDoubleSequenceIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), storage, list);
+    public static PDoubleSequenceIterator createDoubleSequenceIterator(PythonLanguage language, PythonBuiltinClassType iteratorType, DoubleSequenceStorage storage, Object list) {
+        return new PDoubleSequenceIterator(iteratorType, iteratorType.getInstanceShape(language), storage, list);
     }
 
-    public static PObjectSequenceIterator createObjectSequenceIterator(PythonLanguage language, ObjectSequenceStorage storage, Object list) {
-        return new PObjectSequenceIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), storage, list);
+    public static PObjectSequenceIterator createObjectSequenceIterator(PythonLanguage language, PythonBuiltinClassType iteratorType, ObjectSequenceStorage storage, Object list) {
+        return new PObjectSequenceIterator(iteratorType, iteratorType.getInstanceShape(language), storage, list);
     }
 
     public static PSequenceIterator createSequenceIterator(PythonLanguage language, Object sequence) {
-        return new PSequenceIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), sequence);
+        return createSequenceIterator(language, PythonBuiltinClassType.PIterator, sequence);
+    }
+
+    public static PSequenceIterator createSequenceIterator(PythonLanguage language, PythonBuiltinClassType iteratorType, Object sequence) {
+        return new PSequenceIterator(iteratorType, iteratorType.getInstanceShape(language), sequence);
+    }
+
+    public static PSequenceIterator createBytesIterator(PythonLanguage language, Object bytes) {
+        return createSequenceIterator(language, PythonBuiltinClassType.PBytesIterator, bytes);
+    }
+
+    public static PSequenceIterator createBytearrayIterator(PythonLanguage language, Object bytearray) {
+        return createSequenceIterator(language, PythonBuiltinClassType.PBytearrayIterator, bytearray);
+    }
+
+    public static PSequenceReverseIterator createListReverseIterator(PythonLanguage language, Object sequence, int lengthHint) {
+        PythonBuiltinClassType iteratorType = PythonBuiltinClassType.PListReverseIterator;
+        return createSequenceReverseIterator(iteratorType, iteratorType.getInstanceShape(language), sequence, lengthHint);
     }
 
     public static PSequenceReverseIterator createSequenceReverseIterator(PythonLanguage language, Object sequence, int lengthHint) {
@@ -1055,15 +1077,18 @@ public final class PFactory {
     }
 
     public static PIntRangeIterator createIntRangeIterator(PythonLanguage language, int start, int stop, int step, int len) {
-        return new PIntRangeIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), start, stop, step, len);
+        PythonBuiltinClassType iteratorType = PythonBuiltinClassType.PRangeIterator;
+        return new PIntRangeIterator(iteratorType, iteratorType.getInstanceShape(language), start, stop, step, len);
     }
 
     public static PBigRangeIterator createBigRangeIterator(PythonLanguage language, PInt start, PInt stop, PInt step, PInt len) {
-        return new PBigRangeIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), start, stop, step, len);
+        PythonBuiltinClassType iteratorType = PythonBuiltinClassType.PLongrangeIterator;
+        return new PBigRangeIterator(iteratorType, iteratorType.getInstanceShape(language), start, stop, step, len);
     }
 
     public static PLongRangeIterator createLongRangeIterator(PythonLanguage language, long start, long step, long length) {
-        return new PLongRangeIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), start, step, length);
+        PythonBuiltinClassType iteratorType = PythonBuiltinClassType.PLongrangeIterator;
+        return new PLongRangeIterator(iteratorType, iteratorType.getInstanceShape(language), start, step, length);
     }
 
     public static PArrayIterator createArrayIterator(PythonLanguage language, PArray array) {
@@ -1071,7 +1096,8 @@ public final class PFactory {
     }
 
     public static PBaseSetIterator createBaseSetIterator(PythonLanguage language, PBaseSet set, HashingStorageNodes.HashingStorageIterator iterator, int initialSize) {
-        return new PBaseSetIterator(PythonBuiltinClassType.PIterator, PythonBuiltinClassType.PIterator.getInstanceShape(language), set, iterator, initialSize);
+        PythonBuiltinClassType iteratorType = PythonBuiltinClassType.PSetIterator;
+        return new PBaseSetIterator(iteratorType, iteratorType.getInstanceShape(language), set, iterator, initialSize);
     }
 
     public static PDictItemIterator createDictItemIterator(PythonLanguage language, Object owner, HashingStorageNodes.HashingStorageIterator iterator, HashingStorage hashingStorage, int initialSize) {

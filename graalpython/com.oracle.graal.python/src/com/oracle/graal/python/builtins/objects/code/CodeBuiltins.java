@@ -523,7 +523,7 @@ public final class CodeBuiltins extends PythonBuiltins {
             } else {
                 tuple = PFactory.createEmptyTuple(language);
             }
-            return PFactory.createSequenceIterator(language, tuple);
+            return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PTupleIterator, tuple);
         }
     }
 

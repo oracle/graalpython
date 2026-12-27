@@ -40,7 +40,6 @@
  */
 package com.oracle.graal.python.builtins.objects.iterator;
 
-import static com.oracle.graal.python.builtins.PythonBuiltinClassType.PIterator;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.ValueError;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.T___LENGTH_HINT__;
@@ -228,6 +227,11 @@ public abstract class IteratorNodes {
         }
     }
 
+    public static boolean isSequenceStorageIterator(PBuiltinIterator iterator) {
+        return iterator instanceof PSequenceIterator || iterator instanceof PIntegerSequenceIterator || iterator instanceof PLongSequenceIterator ||
+                        iterator instanceof PDoubleSequenceIterator || iterator instanceof PObjectSequenceIterator;
+    }
+
     @ImportStatic(PGuards.class)
     @GenerateInline
     @GenerateCached(false)
@@ -243,7 +247,7 @@ public abstract class IteratorNodes {
          * or if the iterator is not pointing to the first item in the storage.
          */
         public final SequenceStorage execute(Node inliningTarget, PBuiltinIterator iterator) {
-            assert GetPythonObjectClassNode.executeUncached(iterator) == PIterator;
+            assert isSequenceStorageIterator(iterator);
             assert iterator.index == 0 && !iterator.isExhausted();
             return executeInternal(inliningTarget, iterator);
         }
@@ -295,7 +299,7 @@ public abstract class IteratorNodes {
          * available and rewrites itself to generic fallback that always returns {@code -1}.
          */
         public final int execute(Node inliningTarget, PBuiltinIterator iterator) {
-            assert GetPythonObjectClassNode.executeUncached(iterator) == PIterator;
+            assert iterator instanceof PBuiltinIterator;
             return executeInternal(inliningTarget, iterator);
         }
 

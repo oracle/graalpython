@@ -143,7 +143,8 @@ public final class TakewhileBuiltins extends PythonBuiltins {
             Object it = self.getIterable();
             Object value = callIterNext.execute(frame, inliningTarget, getSlots.execute(inliningTarget, it).tp_iternext(), it);
             if (!isTrue.execute(frame, callNode.execute(frame, self.getPredicate(), value))) {
-                self.setIterable(PFactory.createSequenceIterator(language, PFactory.createList(language, PythonUtils.EMPTY_OBJECT_ARRAY)));
+                self.setIterable(PFactory.createSequenceIterator(language, PythonBuiltinClassType.PListIterator,
+                                PFactory.createList(language, PythonUtils.EMPTY_OBJECT_ARRAY)));
                 throw iteratorExhausted();
             }
             return value;

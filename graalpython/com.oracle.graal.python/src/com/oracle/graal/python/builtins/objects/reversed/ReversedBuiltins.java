@@ -32,6 +32,7 @@ import static com.oracle.graal.python.nodes.SpecialMethodNames.J___REDUCE__;
 import static com.oracle.graal.python.nodes.SpecialMethodNames.J___SETSTATE__;
 import static com.oracle.graal.python.runtime.exception.PythonErrorType.TypeError;
 import static com.oracle.graal.python.util.PythonUtils.TS_ENCODING;
+import static com.oracle.graal.python.util.PythonUtils.toTruffleStringUncached;
 import static com.oracle.graal.python.util.PythonUtils.addExact;
 import static com.oracle.graal.python.util.PythonUtils.multiplyExact;
 import static com.oracle.graal.python.util.PythonUtils.negateExact;
@@ -77,6 +78,7 @@ import com.oracle.graal.python.nodes.function.builtins.PythonUnaryBuiltinNode;
 import com.oracle.graal.python.nodes.object.BuiltinClassProfiles.IsBuiltinObjectProfile;
 import com.oracle.graal.python.nodes.object.GetClassNode;
 import com.oracle.graal.python.nodes.util.CastToTruffleStringNode;
+import com.oracle.graal.python.runtime.PythonContext;
 import com.oracle.graal.python.runtime.exception.PException;
 import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.util.OverflowException;
@@ -93,7 +95,7 @@ import com.oracle.truffle.api.profiles.InlinedBranchProfile;
 import com.oracle.truffle.api.profiles.InlinedConditionProfile;
 import com.oracle.truffle.api.strings.TruffleString;
 
-@CoreFunctions(extendClasses = PythonBuiltinClassType.PReverseIterator)
+@CoreFunctions(extendClasses = {PythonBuiltinClassType.PReverseIterator, PythonBuiltinClassType.PListReverseIterator})
 public final class ReversedBuiltins extends PythonBuiltins {
 
     /*
@@ -314,7 +316,10 @@ public final class ReversedBuiltins extends PythonBuiltins {
         }
 
         private static PTuple reduceInternal(Node inliningTarget, Object self, Object arg, Object state, GetClassNode getClassNode, PythonLanguage language) {
-            Object revIter = getClassNode.execute(inliningTarget, self);
+            Object selfClass = getClassNode.execute(inliningTarget, self);
+            Object revIter = selfClass == PythonBuiltinClassType.PListReverseIterator
+                            ? PythonContext.get(inliningTarget).getBuiltins().getAttribute(toTruffleStringUncached(J_REVERSED))
+                            : selfClass;
             PTuple args = PFactory.createTuple(language, new Object[]{arg});
             // callable, args, state (optional)
             if (state != null) {

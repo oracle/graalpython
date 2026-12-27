@@ -924,25 +924,25 @@ public final class ListBuiltins extends PythonBuiltins {
         @Specialization(guards = {"isIntStorage(primary)"})
         static PIntegerSequenceIterator doPListInt(PList primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createIntegerSequenceIterator(language, (IntSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createIntegerSequenceIterator(language, PythonBuiltinClassType.PListIterator, (IntSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"isLongStorage(primary)"})
         static PLongSequenceIterator doPListLong(PList primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createLongSequenceIterator(language, (LongSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createLongSequenceIterator(language, PythonBuiltinClassType.PListIterator, (LongSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Specialization(guards = {"isDoubleStorage(primary)"})
         static PDoubleSequenceIterator doPListDouble(PList primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createDoubleSequenceIterator(language, (DoubleSequenceStorage) primary.getSequenceStorage(), primary);
+            return PFactory.createDoubleSequenceIterator(language, PythonBuiltinClassType.PListIterator, (DoubleSequenceStorage) primary.getSequenceStorage(), primary);
         }
 
         @Fallback
         static PSequenceIterator doOther(Object primary,
                         @Bind PythonLanguage language) {
-            return PFactory.createSequenceIterator(language, primary);
+            return PFactory.createSequenceIterator(language, PythonBuiltinClassType.PListIterator, primary);
         }
     }
 
@@ -955,7 +955,7 @@ public final class ListBuiltins extends PythonBuiltins {
                         @Cached GetListStorageNode getStorage,
                         @Bind PythonLanguage language) {
             int len = getStorage.execute(inliningTarget, self).length();
-            return PFactory.createSequenceReverseIterator(language, self, len);
+            return PFactory.createListReverseIterator(language, self, len);
         }
     }
 
