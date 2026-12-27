@@ -200,15 +200,9 @@ public final class SocketBuiltins extends PythonBuiltins {
                 }
                 try {
                     context.getPosixSupport().setInheritable(fd, false);
-                    sockInit(context, self, fd, family, type, proto);
+                    SocketUtils.initializeSocket(context, self, fd, family, type, proto);
                 } catch (Exception e) {
-                    // If we failed before giving the fd to python-land, close it
-                    CompilerDirectives.transferToInterpreterAndInvalidate();
-                    try {
-                        context.getPosixSupport().close(fd);
-                    } catch (PosixException posixException) {
-                        // ignore
-                    }
+                    SocketUtils.closeFdOnFailure(context, fd);
                     throw e;
                 }
             } catch (PosixException e) {
@@ -256,25 +250,11 @@ public final class SocketBuiltins extends PythonBuiltins {
                 } else {
                     proto = 0;
                 }
-                sockInit(context, self, fd, family, type, proto);
+                SocketUtils.initializeSocket(context, self, fd, family, type, proto);
             } catch (PosixException e) {
                 throw constructAndRaiseNode.get(inliningTarget).raiseOSErrorFromPosixException(frame, e);
             }
             return PNone.NONE;
-        }
-
-        private static void sockInit(PythonContext context,
-                        PSocket self, int fd, int family, int type, int proto) throws PosixException {
-            self.setFd(fd);
-            self.setFamily(family);
-            // TODO remove SOCK_CLOEXEC and SOCK_NONBLOCK
-            self.setType(type);
-            self.setProto(proto);
-            long defaultTimeout = context.lookupBuiltinModule(T__SOCKET).getModuleState(Long.class);
-            self.setTimeoutNs(defaultTimeout);
-            if (defaultTimeout >= 0) {
-                context.getPosixSupport().setBlocking(fd, false);
-            }
         }
 
         private static int getIntSockopt(PosixSupport posixSupport, int fd, int level, int option) throws PosixException {

@@ -2481,6 +2481,12 @@ GP_EXPORT int32_t call_socket(int32_t family, int32_t type, int32_t protocol) {
     return win_alloc_socket_fd(s, 1);
 }
 
+GP_EXPORT int32_t call_socketpair(int32_t family, int32_t type, int32_t protocol, int32_t *sv) {
+    errno = ENOSYS;
+    capture_errno();
+    return -1;
+}
+
 GP_EXPORT int32_t call_accept(int32_t sockfd, int8_t *addr, int32_t *addr_len) {
     int len = sizeof(struct sockaddr_storage);
     SOCKET s = accept(win_socket_from_fd(sockfd), (struct sockaddr *) addr, &len);
@@ -3642,6 +3648,29 @@ void call_msync(int64_t address, int64_t offset, int64_t length) {
 
 int32_t call_socket(int32_t family, int32_t type, int32_t protocol) {
     CAPTURE_ERRNO_AND_RETURN(-1, socket(family, type, protocol));
+}
+
+int32_t call_socketpair(int32_t family, int32_t type, int32_t protocol, int32_t *sv) {
+    int ret;
+#ifdef SOCK_CLOEXEC
+    ret = socketpair(family, type | SOCK_CLOEXEC, protocol, sv);
+    if (ret < 0 && errno == EINVAL) {
+        ret = socketpair(family, type, protocol, sv);
+    }
+#else
+    ret = socketpair(family, type, protocol, sv);
+#endif
+    if (ret == 0) {
+        if (set_inheritable(sv[0], 0) < 0 || set_inheritable(sv[1], 0) < 0) {
+            close(sv[0]);
+            close(sv[1]);
+            capture_errno();
+            return -1;
+        }
+        return 0;
+    }
+    capture_errno();
+    return -1;
 }
 
 // On Java side, socket addresses are stored in a Java byte[] (here represented by a int8_t *).
