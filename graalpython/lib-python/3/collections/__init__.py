@@ -536,6 +536,10 @@ def namedtuple(typename, field_names, *, rename=False, defaults=None, module=Non
 
 def _count_elements(mapping, iterable):
     'Tally elements from the iterable.'
+    # GraalPy change: get the iterator before looking up mapping.get, to
+    # match CPython's _collections._count_elements error ordering, since
+    # GraalPy does not provide the C helper and uses this fallback.
+    iterable = iter(iterable)
     mapping_get = mapping.get
     for elem in iterable:
         mapping[elem] = mapping_get(elem, 0) + 1
