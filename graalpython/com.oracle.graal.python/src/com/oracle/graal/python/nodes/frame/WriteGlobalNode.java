@@ -40,9 +40,9 @@
  */
 package com.oracle.graal.python.nodes.frame;
 
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PArguments;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectSetItem;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.truffle.api.CompilerAsserts;
@@ -90,14 +90,14 @@ public abstract class WriteGlobalNode extends PNodeWithContext {
     void writeDictObjectCached(VirtualFrame frame, Object globals, TruffleString attributeId, Object value,
                     @Bind Node inliningTarget,
                     @Cached(value = "getDictOrNull(globals)", weak = true) PDict cachedGlobals,
-                    @Shared("setItemDict") @Cached HashingCollectionNodes.SetItemNode storeNode) {
+                    @Shared("setItemDict") @Cached PyDictSetItem storeNode) {
         storeNode.execute(frame, inliningTarget, cachedGlobals, attributeId, value);
     }
 
     @Specialization(replaces = "writeDictObjectCached", guards = "isBuiltinDict(globals)")
     void writeDictObject(VirtualFrame frame, PDict globals, TruffleString attributeId, Object value,
                     @Bind Node inliningTarget,
-                    @Shared("setItemDict") @Cached HashingCollectionNodes.SetItemNode storeNode) {
+                    @Shared("setItemDict") @Cached PyDictSetItem storeNode) {
         storeNode.execute(frame, inliningTarget, globals, attributeId, value);
     }
 

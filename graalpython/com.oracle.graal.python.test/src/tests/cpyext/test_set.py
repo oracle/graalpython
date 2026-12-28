@@ -77,6 +77,8 @@ def _reference_discard(args):
     if not (isinstance(s, set)):
         raise SystemError
 
+    # PySet_Discard requires a hashable key even when Python would convert a set to a frozenset.
+    hash(args[1])
     if args[1] in s:
         s.discard(args[1])
         return 1
@@ -265,6 +267,7 @@ class TestPySet(CPyExtTestCase):
         lambda: ((set(),1),
             (set([1, 2, 3]),1),
             (set([1, 2, 3]),None),
+            ({frozenset({1})}, {1}),
             (set({'a', 'b'}),1),
             (frozenset([1, 2, 3]),1),
             (FrozenSetSubclass(),1),

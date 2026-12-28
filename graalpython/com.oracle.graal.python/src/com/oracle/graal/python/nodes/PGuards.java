@@ -54,6 +54,7 @@ import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.PythonNativeClass;
 import com.oracle.graal.python.builtins.objects.cext.PythonNativeObject;
 import com.oracle.graal.python.builtins.objects.code.PCode;
+import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
@@ -226,6 +227,10 @@ public abstract class PGuards {
 
     public static boolean isList(Object o) {
         return o instanceof PList;
+    }
+
+    public static boolean isDynamicStorage(HashingStorage storage) {
+        return storage instanceof DynamicObjectStorage;
     }
 
     public static boolean isEconomicMapOrEmpty(HashingStorage self) {

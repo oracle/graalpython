@@ -57,6 +57,7 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotGetAttr.GetAttr
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotHashFun.HashBuiltinNode;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSetAttr.SetAttrBuiltinNode;
 import com.oracle.graal.python.lib.PyObjectReprAsObjectNode;
+import com.oracle.graal.python.lib.PySetAdd;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -291,7 +292,7 @@ public final class ForeignObjectBuiltins extends PythonBuiltins {
                         @Cached InlinedConditionProfile profile,
                         @Cached GetClassNode getClassNode,
                         @Cached TypeBuiltins.DirNode typeDirNode,
-                        @Cached SetNodes.AddNode addNode,
+                        @Cached PySetAdd addNode,
                         @Cached ListBuiltins.ListSortNode sortNode,
                         @Cached SetNodes.ConstructSetNode constructSetNode,
                         @Cached ListNodes.ConstructListNode constructListNode) {
@@ -316,7 +317,7 @@ public final class ForeignObjectBuiltins extends PythonBuiltins {
                     for (long i = 0; i < size; i++) {
                         TruffleString memberString = stringInterop.asTruffleString(arrayInterop.readArrayElement(members, i));
                         memberString = switchEncodingNode.execute(memberString, TS_ENCODING);
-                        addNode.execute(frame, attributes, memberString);
+                        addNode.execute(frame, inliningTarget, attributes, memberString);
                     }
                     LoopNode.reportLoopCount(inliningTarget, (int) Math.min(Integer.MAX_VALUE, Math.max(0L, size)));
                 } catch (UnsupportedMessageException | InvalidArrayIndexException e) {

@@ -62,7 +62,6 @@ import com.oracle.graal.python.builtins.Python3Core;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.exception.PBaseException;
@@ -75,6 +74,7 @@ import com.oracle.graal.python.builtins.objects.tuple.PTuple;
 import com.oracle.graal.python.builtins.objects.tuple.StructSequence;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyLongCheckNode;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
@@ -432,7 +432,7 @@ public final class ThreadModuleBuiltins extends PythonBuiltins {
     }
 
     private static void removeDummyThread(PythonContext context, CallNode callNode) {
-        Object threadingModule = GetItemNode.executeUncached(context.getSysModules(), T_THREADING);
+        Object threadingModule = PyDictGetItem.executeUncached(context.getSysModules(), T_THREADING);
         if (threadingModule != null) {
             Object callback = ReadAttributeFromObjectNode.getUncached().execute(null, threadingModule, T_GRAALPY_THREAD_EXIT);
             if (callback != PNone.NO_VALUE) {

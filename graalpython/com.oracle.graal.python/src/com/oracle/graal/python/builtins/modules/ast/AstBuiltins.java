@@ -67,7 +67,6 @@ import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.modules.WarningsModuleBuiltins;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
@@ -78,12 +77,14 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.types.PGenericAlias;
 import com.oracle.graal.python.builtins.objects.types.PUnionType;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectLookupAttr;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.lib.PyObjectSetAttrO;
 import com.oracle.graal.python.lib.PySequenceContainsNode;
 import com.oracle.graal.python.lib.PySequenceGetItemNode;
 import com.oracle.graal.python.lib.PySequenceSizeNode;
+import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PRaiseNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
@@ -139,10 +140,10 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached PySequenceSizeNode sequenceSizeNode,
                         @Cached PySequenceGetItemNode getItemNode,
                         @Cached SetNodes.ConstructSetNode constructSetNode,
-                        @Cached SetNodes.DiscardNode discardNode,
+                        @Cached PySetDiscard discardNode,
                         @Cached PySequenceContainsNode containsNode,
                         @Cached PyObjectSetAttrO setAttrNode,
-                        @Cached GetItemNode getDictItemNode,
+                        @Cached PyDictGetItem getDictItemNode,
                         @Cached HashingStorageLen storageLenNode,
                         @Bind PythonLanguage language,
                         @Bind PythonContext context,
@@ -158,13 +159,13 @@ public final class AstBuiltins extends PythonBuiltins {
             for (int i = 0; i < args.length; ++i) {
                 Object field = getItemNode.execute(frame, fieldsObj, i);
                 setAttrNode.execute(frame, inliningTarget, self, field, args[i]);
-                discardNode.execute(frame, remainingFields, field);
+                discardNode.execute(frame, inliningTarget, remainingFields, field);
             }
             LoopNode.reportLoopCount(inliningTarget, args.length);
             Object selfType = getClassNode.execute(inliningTarget, self);
             for (PKeyword kwArg : kwArgs) {
                 if (containsNode.execute(frame, inliningTarget, fieldsObj, kwArg.getName())) {
-                    if (!discardNode.execute(frame, remainingFields, kwArg.getName())) {
+                    if (!discardNode.execute(frame, inliningTarget, remainingFields, kwArg.getName())) {
                         throw raiseNode.raise(inliningTarget, TypeError, P_GOT_MULTIPLE_VALUES_FOR_ARGUMENT_S, self, kwArg.getName());
                     }
                 } else {
@@ -242,7 +243,7 @@ public final class AstBuiltins extends PythonBuiltins {
                         @Cached PyObjectLookupAttr lookupAttr,
                         @Cached PySequenceSizeNode sequenceSizeNode,
                         @Cached PySequenceGetItemNode getItemNode,
-                        @Cached GetItemNode getDictItemNode,
+                        @Cached PyDictGetItem getDictItemNode,
                         @Bind PythonLanguage language) {
             Object clazz = getClassNode.execute(inliningTarget, self);
             Object dict = lookupAttr.execute(frame, inliningTarget, self, T___DICT__);

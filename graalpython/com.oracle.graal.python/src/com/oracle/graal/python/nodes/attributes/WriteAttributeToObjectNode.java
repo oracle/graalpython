@@ -50,8 +50,6 @@ import com.oracle.graal.python.builtins.objects.PNone;
 import com.oracle.graal.python.builtins.objects.cext.PythonAbstractNativeObject;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.object.ObjectBuiltins;
 import com.oracle.graal.python.builtins.objects.object.PythonObject;
@@ -61,6 +59,8 @@ import com.oracle.graal.python.builtins.objects.type.PythonManagedClass;
 import com.oracle.graal.python.builtins.objects.type.TpSlots.GetCachedTpSlotsNode;
 import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.IsTypeNode;
+import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PNodeWithContext;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -129,7 +129,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
             if (dict == null) {
                 return writeToDynamicStorageManagedClass(klass, key, value, DynamicObject.PutNode.getUncached());
             } else {
-                return writeToDictManagedClass(klass, dict, key, value, null, SetItemNode.getUncached());
+                return writeToDictManagedClass(klass, dict, key, value, null, PyDictSetItem.getUncached());
             }
         }
     }
@@ -165,7 +165,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
                     @Bind Node inliningTarget,
                     @SuppressWarnings("unused") @Shared("getDict") @Cached GetDictIfExistsNode getDict,
                     @Bind("getDict.execute(object)") PDict dict,
-                    @Shared("setHashingStorageItem") @Cached SetItemNode setHashingStorageItem) {
+                    @Shared("setHashingStorageItem") @Cached PyDictSetItem setHashingStorageItem) {
         assert object.checkDictFlags(dict);
         return writeToDict(dict, key, value, inliningTarget, setHashingStorageItem);
     }
@@ -175,7 +175,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
                     @Bind Node inliningTarget,
                     @SuppressWarnings("unused") @Shared("getDict") @Cached GetDictIfExistsNode getDict,
                     @Bind("getDict.execute(klass)") PDict dict,
-                    @Shared("setHashingStorageItem") @Cached SetItemNode setHashingStorageItem) {
+                    @Shared("setHashingStorageItem") @Cached PyDictSetItem setHashingStorageItem) {
         assert klass.checkDictFlags(dict);
         return writeToDictManagedClass(klass, dict, key, value, inliningTarget, setHashingStorageItem);
     }
@@ -186,10 +186,10 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
                     @Bind Node inliningTarget,
                     @SuppressWarnings("unused") @Shared("getDict") @Cached GetDictIfExistsNode getDict,
                     @Bind("getDict.execute(obj)") PDict dict,
-                    @Cached DelItemNode delItem) {
+                    @Cached PyDictDelItem.IfExists delItem) {
         assert obj.checkDictFlags(dict);
         try {
-            return delItem.execute(inliningTarget, dict, key);
+            return delItem.execute(null, inliningTarget, dict, key);
         } finally {
             if (obj instanceof PythonManagedClass klass) {
                 klass.onAttributeUpdate(key, value);
@@ -198,7 +198,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
     }
 
     private static boolean writeToDictManagedClass(PythonManagedClass klass, PDict dict, TruffleString key, Object value, Node inliningTarget,
-                    SetItemNode setHashingStorageItem) {
+                    PyDictSetItem setHashingStorageItem) {
         CompilerAsserts.partialEvaluationConstant(klass.getClass());
         try {
             return writeToDict(dict, key, value, inliningTarget, setHashingStorageItem);
@@ -209,7 +209,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
 
     static boolean writeToDict(PDict dict, TruffleString key, Object value,
                     Node inliningTarget,
-                    SetItemNode setHashingStorageItem) {
+                    PyDictSetItem setHashingStorageItem) {
         assert dict != null;
         setHashingStorageItem.execute(inliningTarget, dict, key, value);
         return true;
@@ -229,7 +229,7 @@ public abstract class WriteAttributeToObjectNode extends PNodeWithContext {
                     @Cached InlinedConditionProfile isTypeProfile,
                     @Shared("getDict") @Cached GetDictIfExistsNode getDict,
                     @Cached CStructAccess.ReadObjectNode getNativeDict,
-                    @Exclusive @Cached SetItemNode setHashingStorageItem,
+                    @Exclusive @Cached PyDictSetItem setHashingStorageItem,
                     @Exclusive @Cached IsTypeNode isTypeNode,
                     @Exclusive @Cached PRaiseNode raiseNode) {
         boolean isType = isTypeProfile.profile(inliningTarget, isTypeNode.execute(inliningTarget, object));

@@ -177,6 +177,13 @@ def test_set_remove():
     assert s == {1, 2}
 
 
+def test_remove_and_discard_mutable_set_key():
+    for method in (set.remove, set.discard):
+        s = {frozenset({1})}
+        method(s, {1})
+        assert not s
+
+
 def test_set_le():
     assert set("a") <= set("abc")
 

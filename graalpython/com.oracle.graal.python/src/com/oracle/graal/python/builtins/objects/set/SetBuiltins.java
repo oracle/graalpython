@@ -70,6 +70,8 @@ import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
+import com.oracle.graal.python.lib.PySetAdd;
+import com.oracle.graal.python.lib.PySetDiscard;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
@@ -207,8 +209,9 @@ public final class SetBuiltins extends PythonBuiltins {
 
         @Specialization
         public static Object add(VirtualFrame frame, PSet self, Object o,
-                        @Cached SetNodes.AddNode addNode) {
-            addNode.execute(frame, self, o);
+                        @Bind Node inliningTarget,
+                        @Cached PySetAdd addNode) {
+            addNode.execute(frame, inliningTarget, self, o);
             return PNone.NONE;
         }
     }
@@ -269,10 +272,10 @@ public final class SetBuiltins extends PythonBuiltins {
     @GenerateInline(false)       // footprint reduction 108 -> 90
     public abstract static class UpdateSingleNode extends Node {
 
-        public abstract void execute(VirtualFrame frame, PHashingCollection collection, Object other);
+        public abstract void execute(VirtualFrame frame, PBaseSet collection, Object other);
 
         @Specialization
-        static void update(VirtualFrame frame, PHashingCollection collection, PHashingCollection other,
+        static void update(VirtualFrame frame, PBaseSet collection, PHashingCollection other,
                         @Bind Node inliningTarget,
                         @Shared("addAll") @Cached HashingStorageAddAllToCollection addAllToOther) {
             HashingStorage dictStorage = other.getDictStorage();
@@ -285,7 +288,7 @@ public final class SetBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "!hasManagedDict(other)")
-        static void update(VirtualFrame frame, PHashingCollection collection, PDictView.PDictKeysView other,
+        static void update(VirtualFrame frame, PBaseSet collection, PDictView.PDictKeysView other,
                         @Bind Node inliningTarget,
                         @Shared("addAll") @Cached HashingStorageAddAllToCollection addAllToOther) {
             HashingStorage dictStorage = other.getWrappedStorage();
@@ -303,13 +306,13 @@ public final class SetBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isBuiltinDictMappingproxy(other) || isManagedDictKeysView(other)")
-        static void updateDictKeys(VirtualFrame frame, PHashingCollection collection, Object other,
+        static void updateDictKeys(VirtualFrame frame, PBaseSet collection, Object other,
                         @Bind Node inliningTarget,
                         @Cached HashingStorageGetIterator getStorageIter,
                         @Cached HashingStorageIteratorNext storageIterNext,
                         @Cached HashingStorageIteratorKey storageIterKey,
                         @Cached HashingStorageLen lenNode,
-                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem,
+                        @Exclusive @Cached PySetAdd addNode,
                         @Exclusive @Cached InlinedBranchProfile storageChanged,
                         @Exclusive @Cached InlinedBranchProfile mutationDetected,
                         @Cached PRaiseNode raiseNode) {
@@ -341,7 +344,7 @@ public final class SetBuiltins extends PythonBuiltins {
                 }
                 seen++;
                 Object key = storageIterKey.execute(inliningTarget, source, iterator);
-                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
+                addNode.execute(frame, inliningTarget, collection, key);
             }
             LoopNode.reportLoopCount(inliningTarget, seen);
         }
@@ -352,12 +355,12 @@ public final class SetBuiltins extends PythonBuiltins {
         }
 
         @Specialization(guards = "isBuiltinSequence(inliningTarget, other, getClassNode)", limit = "1")
-        static void doBuiltin(VirtualFrame frame, PHashingCollection collection, @SuppressWarnings("unused") PSequence other,
+        static void doBuiltin(VirtualFrame frame, PBaseSet collection, @SuppressWarnings("unused") PSequence other,
                         @Bind Node inliningTarget,
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached SequenceNodes.GetSequenceStorageNode getSequenceStorageNode,
                         @Cached SequenceStorageNodes.GetItemScalarNode getItemScalarNode,
-                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
+                        @Exclusive @Cached PySetAdd addNode) {
             int i = 0;
             while (true) {
                 // Hashing or comparing a key can resize the source list or replace its storage.
@@ -366,7 +369,7 @@ public final class SetBuiltins extends PythonBuiltins {
                     break;
                 }
                 Object key = getItemScalarNode.execute(inliningTarget, sequenceStorage, i);
-                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
+                addNode.execute(frame, inliningTarget, collection, key);
                 i++;
             }
             LoopNode.reportLoopCount(inliningTarget, i);
@@ -374,12 +377,12 @@ public final class SetBuiltins extends PythonBuiltins {
 
         @Specialization(guards = {"!isPHashingCollection(other)", "!isDictKeysView(other)", "!isBuiltinDictMappingproxy(other)",
                         "!isBuiltinSequence(inliningTarget, other, getClassNode)"}, limit = "1")
-        static void doIterable(VirtualFrame frame, PHashingCollection collection, Object other,
+        static void doIterable(VirtualFrame frame, PBaseSet collection, Object other,
                         @Bind Node inliningTarget,
                         @SuppressWarnings("unused") @Exclusive @Cached GetPythonObjectClassNode getClassNode,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode,
-                        @Exclusive @Cached HashingCollectionNodes.SetItemNode setStorageItem) {
+                        @Exclusive @Cached PySetAdd addNode) {
             Object iterator = getIter.execute(frame, inliningTarget, other);
             while (true) {
                 Object key;
@@ -388,7 +391,7 @@ public final class SetBuiltins extends PythonBuiltins {
                 } catch (IteratorExhausted e) {
                     return;
                 }
-                setStorageItem.execute(frame, inliningTarget, collection, key, PNone.NONE);
+                addNode.execute(frame, inliningTarget, collection, key);
             }
         }
 
@@ -778,9 +781,10 @@ public final class SetBuiltins extends PythonBuiltins {
         @Specialization
         static Object remove(VirtualFrame frame, PSet self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode discardNode,
+                        @Cached BaseSetBuiltins.ConvertKeyNode conv,
+                        @Cached PySetDiscard discardNode,
                         @Cached PRaiseNode raiseNode) {
-            if (!discardNode.execute(frame, self, key)) {
+            if (!discardNode.execute(frame, inliningTarget, self, conv.execute(inliningTarget, key))) {
                 throw raiseNode.raise(inliningTarget, PythonErrorType.KeyError, new Object[]{key});
             }
             return PNone.NONE;
@@ -792,8 +796,10 @@ public final class SetBuiltins extends PythonBuiltins {
     abstract static class DiscardNode extends PythonBinaryBuiltinNode {
         @Specialization
         static Object discard(VirtualFrame frame, PSet self, Object key,
-                        @Cached com.oracle.graal.python.builtins.objects.set.SetNodes.DiscardNode discardNode) {
-            discardNode.execute(frame, self, key);
+                        @Bind Node inliningTarget,
+                        @Cached BaseSetBuiltins.ConvertKeyNode conv,
+                        @Cached PySetDiscard discardNode) {
+            discardNode.execute(frame, inliningTarget, self, conv.execute(inliningTarget, key));
             return PNone.NONE;
         }
     }

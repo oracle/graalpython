@@ -33,15 +33,15 @@ import static com.oracle.graal.python.util.PythonUtils.builtinClassToType;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.common.EconomicMapStorage;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddAllToCollection;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.KeywordsStorage;
 import com.oracle.graal.python.builtins.objects.common.PHashingCollection;
 import com.oracle.graal.python.builtins.objects.function.PKeyword;
+import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectHashNode;
@@ -79,15 +79,15 @@ public class PDict extends PHashingCollection {
     }
 
     public Object getItem(Object key) {
-        return GetItemNode.executeUncached(this, key);
+        return PyDictGetItem.executeUncached(this, key);
     }
 
     public void setItem(Object key, Object value) {
-        SetItemNode.executeUncached(this, key, value);
+        PyDictSetItem.executeUncached(this, key, value);
     }
 
     public void delItem(Object key) {
-        DelItemNode.executeUncached(this, key);
+        PyDictDelItem.IfExists.executeUncached(this, key);
     }
 
     public static HashingStorage createNewStorage(int expectedSize) {
@@ -134,7 +134,7 @@ public class PDict extends PHashingCollection {
     static boolean isHashEntryReadable(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Shared("getItem") @Cached GetItemNode getItem,
+                    @Shared("getItem") @Cached PyDictGetItem getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) {
         boolean mustRelease = gil.acquire();
         try {
@@ -148,7 +148,7 @@ public class PDict extends PHashingCollection {
     static Object readHashValue(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Exclusive @Cached GetItemNode getItem,
+                    @Exclusive @Cached PyDictGetItem getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) throws UnknownKeyException {
         Object value = null;
         boolean mustRelease = gil.acquire();
@@ -169,7 +169,7 @@ public class PDict extends PHashingCollection {
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
                     @Cached PyObjectHashNode hashNode,
-                    @Exclusive @Cached GetItemNode getItem,
+                    @Exclusive @Cached PyDictGetItem getItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) {
         boolean mustRelease = gil.acquire();
         try {
@@ -195,7 +195,7 @@ public class PDict extends PHashingCollection {
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
                     @Cached IsBuiltinObjectProfile errorProfile,
-                    @Cached SetItemNode setItem,
+                    @Cached PyDictSetItem setItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeKey,
                     @Exclusive @Cached PForeignToPTypeNode convertNodeValue) throws UnsupportedTypeException {
         boolean mustRelease = gil.acquire();
@@ -214,7 +214,7 @@ public class PDict extends PHashingCollection {
     static void removeHashEntry(PDict self, Object key,
                     @Bind Node inliningTarget,
                     @Exclusive @Cached GilNode gil,
-                    @Cached DelItemNode delItem,
+                    @Cached PyDictDelItem.IfExists delItem,
                     @Exclusive @Cached PForeignToPTypeNode convertNode) throws UnknownKeyException {
         boolean mustRelease = gil.acquire();
         try {

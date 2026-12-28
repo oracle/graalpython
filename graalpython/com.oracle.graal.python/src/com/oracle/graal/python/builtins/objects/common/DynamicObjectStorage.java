@@ -326,7 +326,7 @@ public final class DynamicObjectStorage extends HashingStorage {
             return string(inliningTarget, self, key, readKey, noValueProfile);
         }
 
-        static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, ReadAttributeFromPythonObjectNode readKey, InlinedConditionProfile noValueProfile) {
+        public static Object string(Node inliningTarget, DynamicObjectStorage self, TruffleString key, ReadAttributeFromPythonObjectNode readKey, InlinedConditionProfile noValueProfile) {
             Object result = readKey.execute(inliningTarget, self.store, key, PNone.NO_VALUE);
             return noValueProfile.profile(inliningTarget, result == PNone.NO_VALUE) ? null : result;
         }

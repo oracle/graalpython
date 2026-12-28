@@ -110,18 +110,14 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
         return null;
     }
 
-    public static Shape getGlobalsStorageShape(VirtualFrame frame) {
+    public static DynamicObjectStorage getGlobalsStorage(VirtualFrame frame) {
         Object obj = PArguments.getGlobalsNoCast(frame);
-        if (obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom) {
-            return dom.getStore().getShape();
-        }
-        return null;
+        return obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom ? dom : null;
     }
 
-    public static Shape getGlobalsStorageShapeIfPropMissing(VirtualFrame frame, TruffleString name) {
-        Object obj = PArguments.getGlobalsNoCast(frame);
-        if (obj instanceof PDict dict && dict.getDictStorage() instanceof DynamicObjectStorage dom) {
-            Shape shape = dom.getStore().getShape();
+    public static Shape getGlobalsStorageShapeIfPropMissing(DynamicObjectStorage storage, TruffleString name) {
+        if (storage != null) {
+            Shape shape = storage.getStore().getShape();
             if (!shape.hasProperty(name)) {
                 return shape;
             }
@@ -140,7 +136,7 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
                     @Bind Node inliningTarget,
                     @Cached("getGlobals(frame)") Object cachedGlobals,
                     @Cached("getGlobalsOwner(frame)") PythonModule globalsOwner,
-                    @Cached("getGlobalsStorageShapeIfPropMissing(frame, attributeId)") Shape globalsShape,
+                    @Cached("getGlobalsStorageShapeIfPropMissing(getGlobalsStorage(frame), attributeId)") Shape globalsShape,
                     @Cached("getBuiltins(inliningTarget)") PythonModule builtins,
                     @Cached("getBuiltinGetter(builtins, attributeId)") PropertyGetter builtinGetter,
                     @Bind("getValue(builtins, builtinGetter)") Object result) {
@@ -163,10 +159,11 @@ public abstract class ReadGlobalOrBuiltinNode extends Node {
 
     @ForceQuickening
     @StoreBytecodeIndex
-    @Specialization(guards = {"cachedGlobalsShape != null", "cachedGlobalsShape == getGlobalsStorageShape(frame)"}, //
+    @Specialization(guards = {"cachedGlobalsShape != null", "storage != null", "cachedGlobalsShape == storage.getStore().getShape()"}, //
                     replaces = "readBuiltinFastPath", excludeForUncached = true, limit = "1")
     public static Object readBuiltinFromStorage(VirtualFrame frame, TruffleString attributeId,
-                    @Cached("getGlobalsStorageShapeIfPropMissing(frame, attributeId)") Shape cachedGlobalsShape,
+                    @Bind("getGlobalsStorage(frame)") DynamicObjectStorage storage,
+                    @Cached("getGlobalsStorageShapeIfPropMissing(storage, attributeId)") Shape cachedGlobalsShape,
                     @Shared("readFromBuiltinsNode") @Cached ReadBuiltinNode readFromBuiltinsNode) {
         return readFromBuiltinsNode.execute(frame, attributeId);
     }

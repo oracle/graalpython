@@ -53,7 +53,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.CExtNodes;
 import com.oracle.graal.python.builtins.objects.common.EmptyStorage;
 import com.oracle.graal.python.builtins.objects.common.ForeignHashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.DelItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageAddKeywords;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageClear;
@@ -77,7 +76,11 @@ import com.oracle.graal.python.builtins.objects.type.slots.TpSlotRichCompare.Ric
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotSqContains.SqContainsBuiltinNode;
 import com.oracle.graal.python.lib.IteratorExhausted;
 import com.oracle.graal.python.lib.PyDictCheckNode;
+import com.oracle.graal.python.lib.PyDictDelItem;
+import com.oracle.graal.python.lib.PyDictGetItem;
+import com.oracle.graal.python.lib.PyDictPop;
 import com.oracle.graal.python.lib.PyDictSetDefault;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectSetItem;
@@ -238,9 +241,9 @@ public final class DictBuiltins extends PythonBuiltins {
         static Object popDefault(VirtualFrame frame, Object dict, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
                         @Cached InlinedConditionProfile hasKeyProfile,
-                        @Cached DelItemNode delItem,
+                        @Cached PyDictPop popNode,
                         @Cached PRaiseNode raiseNode) {
-            Object retVal = delItem.executePop(frame, inliningTarget, dict, key);
+            Object retVal = popNode.execute(frame, inliningTarget, dict, key);
             if (hasKeyProfile.profile(inliningTarget, retVal != null)) {
                 return retVal;
             } else {
@@ -317,7 +320,7 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static Object doWithDefault(VirtualFrame frame, Object self, Object key, Object defaultValue,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+                        @Cached PyDictGetItem getItem) {
             final Object value = getItem.execute(frame, inliningTarget, self, key);
             return value != null ? value : (defaultValue == PNone.NO_VALUE ? PNone.NONE : defaultValue);
         }
@@ -332,7 +335,7 @@ public final class DictBuiltins extends PythonBuiltins {
         Object getItem(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
                         @Cached InlinedConditionProfile notFoundProfile,
-                        @Cached HashingCollectionNodes.GetItemNode getItem,
+                        @Cached PyDictGetItem getItem,
                         @Cached PRaiseNode raiseNode) {
             final Object result = getItem.execute(frame, inliningTarget, self, key);
             if (notFoundProfile.profile(inliningTarget, result == null)) {
@@ -379,18 +382,15 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization(guards = "!isNoValue(value)")
         static void run(VirtualFrame frame, Object self, Object key, Object value,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.SetItemNode setItemNode) {
+                        @Cached PyDictSetItem setItemNode) {
             setItemNode.execute(frame, inliningTarget, self, key, value);
         }
 
         @Specialization(guards = "isNoValue(value)")
         static void run(VirtualFrame frame, Object self, Object key, @SuppressWarnings("unused") Object value,
                         @Bind Node inliningTarget,
-                        @Cached DelItemNode delItem,
-                        @Cached PRaiseNode raiseNode) {
-            if (!delItem.execute(frame, inliningTarget, self, key)) {
-                throw raiseNode.raise(inliningTarget, KeyError, new Object[]{key});
-            }
+                        @Cached PyDictDelItem delItem) {
+            delItem.execute(frame, inliningTarget, self, key);
         }
     }
 
@@ -460,7 +460,7 @@ public final class DictBuiltins extends PythonBuiltins {
         @Specialization
         static boolean run(VirtualFrame frame, Object self, Object key,
                         @Bind Node inliningTarget,
-                        @Cached HashingCollectionNodes.GetItemNode getItem) {
+                        @Cached PyDictGetItem getItem) {
             return getItem.hasKey(frame, inliningTarget, self, key);
         }
     }

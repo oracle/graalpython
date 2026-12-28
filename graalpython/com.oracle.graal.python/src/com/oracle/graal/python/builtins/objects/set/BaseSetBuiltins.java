@@ -60,7 +60,6 @@ import com.oracle.graal.python.builtins.CoreFunctions;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.PythonBuiltins;
 import com.oracle.graal.python.builtins.objects.PNotImplemented;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
 import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetSetLookupOperandNode;
 import com.oracle.graal.python.builtins.objects.common.HashingStorage;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes;
@@ -87,6 +86,7 @@ import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
 import com.oracle.graal.python.lib.PyObjectGetStateNode;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
+import com.oracle.graal.python.lib.PySetContains;
 import com.oracle.graal.python.lib.RichCmpOp;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -305,8 +305,8 @@ public final class BaseSetBuiltins extends PythonBuiltins {
         static boolean contains(VirtualFrame frame, PBaseSet self, Object key,
                         @Bind Node inliningTarget,
                         @Cached ConvertKeyNode conv,
-                        @Cached GetItemNode getItem) {
-            return getItem.hasKey(frame, inliningTarget, self, conv.execute(inliningTarget, key));
+                        @Cached PySetContains contains) {
+            return contains.execute(frame, inliningTarget, self, conv.execute(inliningTarget, key));
         }
     }
 
@@ -454,10 +454,14 @@ public final class BaseSetBuiltins extends PythonBuiltins {
             return disjointNode.execute(frame, inliningTarget, self, other);
         }
 
-        @Fallback
-        static boolean isDisjointGeneric(VirtualFrame frame, Object self, Object other,
+        static boolean useGeneric(PBaseSet self, Object other) {
+            return self != other && !(other instanceof PBaseSet set && PGuards.isBuiltinAnySet(set));
+        }
+
+        @Specialization(guards = "useGeneric(self, other)")
+        static boolean isDisjointGeneric(VirtualFrame frame, PBaseSet self, Object other,
                         @Bind Node inliningTarget,
-                        @Cached GetItemNode getHashingStorageItem,
+                        @Cached PySetContains contains,
                         @Cached PyObjectGetIter getIter,
                         @Cached PyIterNextNode nextNode) {
             Object iterator = getIter.execute(frame, inliningTarget, other);
@@ -468,7 +472,7 @@ public final class BaseSetBuiltins extends PythonBuiltins {
                 } catch (IteratorExhausted e) {
                     return true;
                 }
-                if (getHashingStorageItem.hasKey(frame, inliningTarget, self, nextValue)) {
+                if (contains.execute(frame, inliningTarget, self, nextValue)) {
                     return false;
                 }
             }

@@ -54,10 +54,10 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 import com.oracle.graal.python.PythonLanguage;
 import com.oracle.graal.python.builtins.PythonBuiltinClassType;
 import com.oracle.graal.python.builtins.objects.PNone;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.module.PythonModule;
 import com.oracle.graal.python.builtins.objects.str.StringUtils;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyObjectCallMethodObjArgs;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectGetItem;
@@ -236,7 +236,7 @@ public abstract class AbstractImportNode extends PNodeWithContext {
                         @SuppressWarnings("unused") int level,
                         @Bind Node inliningTarget,
                         @Exclusive @Cached PRaiseNode raiseNode,
-                        @Exclusive @Cached GetItemStringKeyNode getModuleNode,
+                        @Exclusive @Cached PyDictGetItem.StringKey getModuleNode,
                         @Exclusive @Cached EnsureInitializedNode ensureInitialized,
                         @Exclusive @Cached FindAndLoad findAndLoad,
                         @Exclusive @Cached @SuppressWarnings("unused") TruffleString.CodePointLengthNode codePointLengthNode,
@@ -272,7 +272,7 @@ public abstract class AbstractImportNode extends PNodeWithContext {
                         @Bind Node inliningTarget,
                         @Cached ResolveName resolveName,
                         @Exclusive @Cached PRaiseNode raiseNode,
-                        @Exclusive @Cached GetItemStringKeyNode getModuleNode,
+                        @Exclusive @Cached PyDictGetItem.StringKey getModuleNode,
                         @Exclusive @Cached EnsureInitializedNode ensureInitialized,
                         @Cached PyObjectLookupAttr getPathNode,
                         @Cached PyObjectCallMethodObjArgs callHandleFromlist,
@@ -350,7 +350,7 @@ public abstract class AbstractImportNode extends PNodeWithContext {
 
         static Object genericImportRecursion(VirtualFrame frame, Node inliningTarget, PythonContext context, ModuleFront front,
                         PRaiseNode raiseNode,
-                        GetItemStringKeyNode getModuleNode,
+                        PyDictGetItem.StringKey getModuleNode,
                         EnsureInitializedNode ensureInitialized,
                         FindAndLoad findAndLoad,
                         TruffleString.CodePointLengthNode codePointLengthNode,
@@ -468,8 +468,8 @@ public abstract class AbstractImportNode extends PNodeWithContext {
         TruffleString resolveName(VirtualFrame frame, TruffleString name, PDict globals, int level,
                         @Bind Node inliningTarget,
                         @Cached PConstructAndRaiseNode constructAndRaiseNode,
-                        @Cached GetItemStringKeyNode getPackageOrNameNode,
-                        @Cached GetItemStringKeyNode getSpecNode,
+                        @Cached PyDictGetItem.StringKey getPackageOrNameNode,
+                        @Cached PyDictGetItem.StringKey getSpecNode,
                         @Cached PyObjectGetAttr getParent,
                         @Cached CastToTruffleStringNode castPackageNode,
                         @Cached TruffleString.CodePointLengthNode codePointLengthNode,

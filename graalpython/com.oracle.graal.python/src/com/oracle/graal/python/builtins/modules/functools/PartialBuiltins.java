@@ -44,7 +44,6 @@ import static com.oracle.graal.python.builtins.PythonBuiltinClassType.FutureWarn
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.nodes.ErrorMessages.INVALID_PARTIAL_STATE;
 import static com.oracle.graal.python.nodes.ErrorMessages.S_ARG_MUST_BE_CALLABLE;
-import static com.oracle.graal.python.nodes.ErrorMessages.TYPE_S_TAKES_AT_LEAST_ONE_ARGUMENT;
 import static com.oracle.graal.python.nodes.ErrorMessages.WARN_PARTIAL_WILL_BE_METHOD_DESCRIPTOR;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.J___DICT__;
 import static com.oracle.graal.python.nodes.SpecialAttributeNames.T___MODULE__;
@@ -77,8 +76,8 @@ import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.Hashi
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageGetIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIterator;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorKey;
-import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorNext;
+import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageIteratorValue;
 import com.oracle.graal.python.builtins.objects.common.HashingStorageNodes.HashingStorageLen;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes;
 import com.oracle.graal.python.builtins.objects.common.SequenceStorageNodes;
@@ -89,8 +88,8 @@ import com.oracle.graal.python.builtins.objects.type.TpSlots;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.slots.TpSlotDescrGet.DescrGetBuiltinNode;
 import com.oracle.graal.python.lib.PyCallableCheckNode;
-import com.oracle.graal.python.lib.PyDictCheckNode;
 import com.oracle.graal.python.lib.PyDictCheckExactNode;
+import com.oracle.graal.python.lib.PyDictCheckNode;
 import com.oracle.graal.python.lib.PyObjectGetAttr;
 import com.oracle.graal.python.lib.PyObjectReprAsTruffleStringNode;
 import com.oracle.graal.python.lib.PyObjectStrAsTruffleStringNode;
@@ -100,7 +99,7 @@ import com.oracle.graal.python.lib.PyTupleGetItem;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PRaiseNode;
-import com.oracle.graal.python.nodes.argument.keywords.ExpandKeywordStarargsNode;
+import com.oracle.graal.python.nodes.argument.keywords.MappingToKeywordsNode.HashingStorageToKeywords;
 import com.oracle.graal.python.nodes.builtins.TupleNodes;
 import com.oracle.graal.python.nodes.call.CallNode;
 import com.oracle.graal.python.nodes.function.PythonBuiltinBaseNode;
@@ -119,8 +118,6 @@ import com.oracle.graal.python.runtime.object.PFactory;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.dsl.Bind;
 import com.oracle.truffle.api.dsl.Cached;
-import com.oracle.truffle.api.dsl.Cached.Exclusive;
-import com.oracle.truffle.api.dsl.Cached.Shared;
 import com.oracle.truffle.api.dsl.Fallback;
 import com.oracle.truffle.api.dsl.GenerateNodeFactory;
 import com.oracle.truffle.api.dsl.ImportStatic;
@@ -139,16 +136,12 @@ import com.oracle.truffle.api.strings.TruffleStringBuilderUTF32;
 @CoreFunctions(extendClasses = PythonBuiltinClassType.PPartial)
 public final class PartialBuiltins extends PythonBuiltins {
     public static Object[] getNewPartialArgs(PPartial partial, Object[] args, Node inliningTarget, InlinedConditionProfile hasArgsProfile) {
-        return getNewPartialArgs(partial, args, inliningTarget, hasArgsProfile, 0);
-    }
-
-    public static Object[] getNewPartialArgs(PPartial partial, Object[] args, Node inliningTarget, InlinedConditionProfile hasArgsProfile, int offset) {
         Object[] newArgs;
         Object[] pArgs = partial.getArgs();
-        if (hasArgsProfile.profile(inliningTarget, args.length > offset)) {
-            newArgs = new Object[pArgs.length + args.length - offset];
+        if (hasArgsProfile.profile(inliningTarget, args.length > 0)) {
+            newArgs = new Object[pArgs.length + args.length];
             PythonUtils.arraycopy(pArgs, 0, newArgs, 0, pArgs.length);
-            PythonUtils.arraycopy(args, offset, newArgs, pArgs.length, args.length - offset);
+            PythonUtils.arraycopy(args, 0, newArgs, pArgs.length, args.length);
         } else {
             newArgs = pArgs;
         }
@@ -177,113 +170,47 @@ public final class PartialBuiltins extends PythonBuiltins {
 
     // functools.partial(func, /, *args, **keywords)
     @Slot(value = SlotKind.tp_new, isComplex = true)
-    @SlotSignature(name = "partial", minNumOfPositionalArgs = 1, takesVarArgs = true, takesVarKeywordArgs = true)
+    @SlotSignature(name = "partial", minNumOfPositionalArgs = 2, numOfPositionalOnlyArgs = 2, parameterNames = {"$cls", "func"}, takesVarArgs = true, takesVarKeywordArgs = true)
     @GenerateNodeFactory
     public abstract static class PartialNewNode extends PythonBuiltinNode {
-        protected boolean isPartialWithoutDict(Node inliningTarget, GetDictIfExistsNode getDict, Object[] args, HashingStorageLen lenNode, boolean withKwDict) {
-            return isPartialWithoutDict(getDict, args) && withKwDict == ((PPartial) args[0]).hasKw(inliningTarget, lenNode);
-        }
-
-        protected boolean isPartialWithoutDict(GetDictIfExistsNode getDict, Object[] args) {
-            return getDict.execute(args[0]) == null && args[0] instanceof PPartial;
-        }
-
-        protected boolean withKeywords(PKeyword[] keywords) {
-            return keywords.length > 0;
-        }
-
-        protected boolean atLeastOneArg(Object[] args) {
-            return args.length >= 1;
-        }
-
-        @Specialization(guards = {"atLeastOneArg(args)", "isPartialWithoutDict(inliningTarget, getDict, args, lenNode, false)"}, limit = "1")
-        static Object createFromPartialWoDictWoKw(Object cls, Object[] args, PKeyword[] keywords,
+        @Specialization
+        static Object createPartial(VirtualFrame frame, Object cls, Object function, Object[] args, PKeyword[] keywords,
                         @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Exclusive @Cached GetDictIfExistsNode getDict,
-                        @Exclusive @Cached InlinedConditionProfile hasArgsProfile,
-                        @Exclusive @Cached InlinedConditionProfile hasKeywordsProfile,
-                        @Exclusive @SuppressWarnings("unused") @Cached HashingStorageLen lenNode,
                         @Bind PythonLanguage language,
-                        @Shared @Cached TypeNodes.GetInstanceShape getInstanceShape) {
-            assert args[0] instanceof PPartial;
-            final PPartial function = (PPartial) args[0];
-            Object[] funcArgs = getNewPartialArgs(function, args, inliningTarget, hasArgsProfile, 1);
-
-            PDict funcKwDict;
-            if (hasKeywordsProfile.profile(inliningTarget, keywords.length > 0)) {
-                funcKwDict = PFactory.createDict(language, keywords);
-            } else {
-                funcKwDict = PFactory.createDict(language);
-            }
-
-            return PFactory.createPartial(cls, getInstanceShape.execute(cls), function.getFn(), funcArgs, funcKwDict);
-        }
-
-        @Specialization(guards = {"atLeastOneArg(args)", "isPartialWithoutDict(inliningTarget, getDict, args, lenNode, true)", "!withKeywords(keywords)"}, limit = "1")
-        static Object createFromPartialWoDictWKw(Object cls, Object[] args, @SuppressWarnings("unused") PKeyword[] keywords,
-                        @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Exclusive @Cached GetDictIfExistsNode getDict,
-                        @Exclusive @Cached InlinedConditionProfile hasArgsProfile,
-                        @Exclusive @SuppressWarnings("unused") @Cached HashingStorageLen lenNode,
-                        @Exclusive @Cached HashingStorageCopy copyNode,
-                        @Bind PythonLanguage language,
-                        @Shared @Cached TypeNodes.GetInstanceShape getInstanceShape) {
-            assert args[0] instanceof PPartial;
-            final PPartial function = (PPartial) args[0];
-            Object[] funcArgs = getNewPartialArgs(function, args, inliningTarget, hasArgsProfile, 1);
-            return PFactory.createPartial(cls, getInstanceShape.execute(cls), function.getFn(), funcArgs, function.getKwCopy(inliningTarget, language, copyNode));
-        }
-
-        @Specialization(guards = {"atLeastOneArg(args)", "isPartialWithoutDict(inliningTarget, getDict, args, lenNode, true)", "withKeywords(keywords)"}, limit = "1")
-        static Object createFromPartialWoDictWKwKw(VirtualFrame frame, Object cls, Object[] args, PKeyword[] keywords,
-                        @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Exclusive @Cached GetDictIfExistsNode getDict,
-                        @Exclusive @Cached InlinedConditionProfile hasArgsProfile,
-                        @Exclusive @SuppressWarnings("unused") @Cached HashingStorageLen lenNode,
-                        @Exclusive @Cached HashingStorageCopy copyHashingStorageNode,
+                        @Cached GetDictIfExistsNode getDict,
+                        @Cached InlinedConditionProfile flattenProfile,
+                        @Cached InlinedConditionProfile hasArgsProfile,
+                        @Cached InlinedConditionProfile hasExistingKeywordsProfile,
+                        @Cached InlinedConditionProfile hasKeywordsProfile,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached HashingStorageCopy copyNode,
                         @Cached HashingStorageAddKeywords addKeywordsNode,
-                        @Bind PythonLanguage language,
-                        @Shared @Cached TypeNodes.GetInstanceShape getInstanceShape) {
-            assert args[0] instanceof PPartial;
-            final PPartial function = (PPartial) args[0];
-            Object[] funcArgs = getNewPartialArgs(function, args, inliningTarget, hasArgsProfile, 1);
-
-            HashingStorage storage = copyHashingStorageNode.execute(inliningTarget, function.getKw().getDictStorage());
-            PDict result = PFactory.createDict(language, storage);
-            addKeywordsNode.execute(frame, inliningTarget, keywords, result);
-
-            return PFactory.createPartial(cls, getInstanceShape.execute(cls), function.getFn(), funcArgs, result);
-        }
-
-        @Specialization(guards = {"atLeastOneArg(args)", "!isPartialWithoutDict(getDict, args)"}, limit = "1")
-        static Object createGeneric(Object cls, Object[] args, PKeyword[] keywords,
-                        @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Exclusive @Cached GetDictIfExistsNode getDict,
-                        @Exclusive @Cached InlinedConditionProfile hasKeywordsProfile,
                         @Cached PyCallableCheckNode callableCheckNode,
-                        @Bind PythonLanguage language,
-                        @Shared @Cached TypeNodes.GetInstanceShape getInstanceShape,
+                        @Cached TypeNodes.GetInstanceShape getInstanceShape,
                         @Cached PRaiseNode raiseNode) {
-            Object function = args[0];
-            if (!callableCheckNode.execute(inliningTarget, function)) {
+            HashingStorage kwStorage = null;
+            if (flattenProfile.profile(inliningTarget, function instanceof PPartial && getDict.execute(function) == null)) {
+                PPartial partial = (PPartial) function;
+                function = partial.getFn();
+                args = getNewPartialArgs(partial, args, inliningTarget, hasArgsProfile);
+                kwStorage = partial.getKw().getDictStorage();
+            } else if (!callableCheckNode.execute(inliningTarget, function)) {
                 throw raiseNode.raise(inliningTarget, PythonBuiltinClassType.TypeError, S_ARG_MUST_BE_CALLABLE, "the first");
             }
 
-            final Object[] funcArgs = PythonUtils.arrayCopyOfRange(args, 1, args.length);
+            boolean hasKeywords = hasKeywordsProfile.profile(inliningTarget, keywords.length > 0);
             PDict funcKwDict;
-            if (hasKeywordsProfile.profile(inliningTarget, keywords.length > 0)) {
+            if (hasExistingKeywordsProfile.profile(inliningTarget, kwStorage != null && lenNode.execute(inliningTarget, kwStorage) > 0)) {
+                funcKwDict = PFactory.createDict(language, copyNode.execute(inliningTarget, kwStorage));
+                if (hasKeywords) {
+                    addKeywordsNode.execute(frame, inliningTarget, keywords, funcKwDict);
+                }
+            } else if (hasKeywords) {
                 funcKwDict = PFactory.createDict(language, keywords);
             } else {
                 funcKwDict = PFactory.createDict(language);
             }
-            return PFactory.createPartial(cls, getInstanceShape.execute(cls), function, funcArgs, funcKwDict);
-        }
-
-        @Specialization(guards = "!atLeastOneArg(args)")
-        @SuppressWarnings("unused")
-        static Object noCallable(Object cls, Object[] args, PKeyword[] keywords,
-                        @Bind Node inliningTarget) {
-            throw PRaiseNode.raiseStatic(inliningTarget, PythonBuiltinClassType.TypeError, TYPE_S_TAKES_AT_LEAST_ONE_ARGUMENT, "partial");
+            return PFactory.createPartial(cls, getInstanceShape.execute(cls), function, args, funcKwDict);
         }
     }
 
@@ -445,67 +372,29 @@ public final class PartialBuiltins extends PythonBuiltins {
     @SlotSignature(minNumOfPositionalArgs = 1, takesVarArgs = true, takesVarKeywordArgs = true)
     @GenerateNodeFactory
     protected abstract static class PartialCallNode extends PythonVarargsBuiltinNode {
-        private static int indexOf(PKeyword[] keywords, PKeyword kw) {
-            for (int i = 0; i < keywords.length; i++) {
-                if (keywords[i].getName().equals(kw.getName())) {
-                    return i;
-                }
-            }
-            return -1;
-        }
-
-        protected boolean withKeywords(PKeyword[] keywords) {
-            return keywords.length > 0;
-        }
-
-        @Specialization(guards = "!self.hasKw(inliningTarget, lenNode)")
-        static Object callWoDict(VirtualFrame frame, PPartial self, Object[] args, PKeyword[] keywords,
+        @Specialization
+        static Object call(VirtualFrame frame, PPartial self, Object[] args, PKeyword[] keywords,
                         @Bind Node inliningTarget,
-                        @Shared @Cached InlinedConditionProfile hasArgsProfile,
-                        @Shared @Cached CallNode callNode,
-                        @SuppressWarnings("unused") @Shared @Cached HashingStorageLen lenNode) {
+                        @Bind PythonLanguage language,
+                        @Cached InlinedConditionProfile hasArgsProfile,
+                        @Cached InlinedConditionProfile hasStoredKeywordsProfile,
+                        @Cached InlinedConditionProfile hasKeywordsProfile,
+                        @Cached HashingStorageLen lenNode,
+                        @Cached HashingStorageCopy copyNode,
+                        @Cached HashingStorageAddKeywords addKeywordsNode,
+                        @Cached HashingStorageToKeywords toKeywords,
+                        @Cached CallNode callNode) {
             Object[] callArgs = getNewPartialArgs(self, args, inliningTarget, hasArgsProfile);
+            HashingStorage kwStorage = self.getKw().getDictStorage();
+            if (hasStoredKeywordsProfile.profile(inliningTarget, lenNode.execute(inliningTarget, kwStorage) > 0)) {
+                if (hasKeywordsProfile.profile(inliningTarget, keywords.length > 0)) {
+                    PDict merged = PFactory.createDict(language, copyNode.execute(inliningTarget, kwStorage));
+                    addKeywordsNode.execute(frame, inliningTarget, keywords, merged);
+                    kwStorage = merged.getDictStorage();
+                }
+                keywords = toKeywords.execute(frame, inliningTarget, kwStorage);
+            }
             return callNode.execute(frame, self.getFn(), callArgs, keywords);
-        }
-
-        @Specialization(guards = {"self.hasKw(inliningTarget, lenNode)", "!withKeywords(keywords)"})
-        static Object callWDictWoKw(VirtualFrame frame, PPartial self, Object[] args, @SuppressWarnings("unused") PKeyword[] keywords,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached ExpandKeywordStarargsNode starargsNode,
-                        @Shared @Cached InlinedConditionProfile hasArgsProfile,
-                        @Shared @Cached CallNode callNode,
-                        @SuppressWarnings("unused") @Shared @Cached HashingStorageLen lenNode) {
-            Object[] callArgs = getNewPartialArgs(self, args, inliningTarget, hasArgsProfile);
-            return callNode.execute(frame, self.getFn(), callArgs, starargsNode.execute(inliningTarget, self.getKw()));
-        }
-
-        @Specialization(guards = {"self.hasKw(inliningTarget, lenNode)", "withKeywords(keywords)"})
-        static Object callWDictWKw(VirtualFrame frame, PPartial self, Object[] args, PKeyword[] keywords,
-                        @Bind Node inliningTarget,
-                        @Shared @Cached ExpandKeywordStarargsNode starargsNode,
-                        @Shared @Cached InlinedConditionProfile hasArgsProfile,
-                        @Shared @Cached CallNode callNode,
-                        @SuppressWarnings("unused") @Shared @Cached HashingStorageLen lenNode) {
-            Object[] callArgs = getNewPartialArgs(self, args, inliningTarget, hasArgsProfile);
-
-            final PKeyword[] pKeywords = starargsNode.execute(inliningTarget, self.getKw());
-            PKeyword[] callKeywords = PKeyword.create(pKeywords.length + keywords.length);
-            PythonUtils.arraycopy(pKeywords, 0, callKeywords, 0, pKeywords.length);
-            int kwIndex = pKeywords.length;
-            // check for overriding keywords and store the new ones
-            for (PKeyword kw : keywords) {
-                int idx = indexOf(pKeywords, kw);
-                if (idx == -1) {
-                    callKeywords[kwIndex] = kw;
-                    kwIndex += 1;
-                } else {
-                    callKeywords[idx] = kw;
-                }
-            }
-            LoopNode.reportLoopCount(inliningTarget, keywords.length);
-            callKeywords = PythonUtils.arrayCopyOfRange(callKeywords, 0, kwIndex);
-
-            return callNode.execute(frame, self.getFn(), callArgs, callKeywords);
         }
     }
 

@@ -98,9 +98,6 @@ import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.ReadObjectNode;
 import com.oracle.graal.python.builtins.objects.common.DynamicObjectStorage;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.GetItemStringKeyNode;
-import com.oracle.graal.python.builtins.objects.common.HashingCollectionNodes.SetItemNode;
 import com.oracle.graal.python.builtins.objects.common.SequenceNodes.GetObjectArrayNode;
 import com.oracle.graal.python.builtins.objects.dict.PDict;
 import com.oracle.graal.python.builtins.objects.function.PBuiltinFunction;
@@ -117,7 +114,9 @@ import com.oracle.graal.python.builtins.objects.type.TypeFlags;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesAsArrayNode;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetSubclassesNode;
+import com.oracle.graal.python.lib.PyDictGetItem;
 import com.oracle.graal.python.lib.PyDictSetDefault;
+import com.oracle.graal.python.lib.PyDictSetItem;
 import com.oracle.graal.python.lib.PyUnicodeCheckNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.HiddenAttr;
@@ -208,7 +207,7 @@ public final class PythonCextTypeBuiltins {
         CompilerAsserts.neverPartOfCompilation();
         if ((type.getFlags() & TypeFlags.HEAPTYPE) != 0) {
             PDict dict = (PDict) ReadObjectNode.getUncached().readFromObj(type, CFields.PyTypeObject__tp_dict);
-            Object module = GetItemNode.executeUncached(dict, T___MODULE__);
+            Object module = PyDictGetItem.executeUncached(dict, T___MODULE__);
             if (module == null) {
                 throw PRaiseNode.raiseStatic(null, PythonBuiltinClassType.AttributeError, T___MODULE__);
             }
@@ -263,8 +262,8 @@ public final class PythonCextTypeBuiltins {
                         @Cached GetDictIfExistsNode getDictIfExistsNode,
                         @Cached DynamicObject.GetNode getNode,
                         @Cached DynamicObject.PutNode putNode,
-                        @Cached GetItemStringKeyNode getItem,
-                        @Cached SetItemNode setItem) {
+                        @Cached PyDictGetItem.StringKey getItem,
+                        @Cached PyDictSetItem setItem) {
             TruffleString key = castToTruffleStringNode.castKnownString(inliningTarget, name);
             MroSequenceStorage mro = getMroStorageNode.execute(inliningTarget, type);
             for (int i = 0; i < mro.length(); i++) {
