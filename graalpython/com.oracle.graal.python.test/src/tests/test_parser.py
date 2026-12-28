@@ -73,6 +73,21 @@ def test_incomplete_input_error():
             assert False, "SyntaxError was not raised"
 
 
+def test_syntax_error_args():
+    import pickle
+
+    for source, error in ("a b", SyntaxError), ("x = (\n", SyntaxError), ("if 1:\nx", IndentationError), ("if 1:\n\ta\n        b", TabError):
+        try:
+            compile(source, "file.py", "exec")
+        except SyntaxError as e:
+            assert type(e) is error
+            assert e.args == (e.msg, (e.filename, e.lineno, e.offset, e.text, e.end_lineno, e.end_offset)), e.args
+            copy = pickle.loads(pickle.dumps(e))
+            assert (copy.filename, copy.lineno, copy.args) == ("file.py", e.lineno, e.args)
+        else:
+            assert False, "SyntaxError was not raised"
+
+
 def test_compile_unrecognised_flags_message():
     try:
         compile("1", "<input>", "exec", 0x7fffffff)

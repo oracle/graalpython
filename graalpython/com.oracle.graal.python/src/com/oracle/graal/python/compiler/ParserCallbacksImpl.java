@@ -46,6 +46,7 @@ import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 import static com.oracle.truffle.api.CompilerDirectives.shouldNotReachHere;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import com.oracle.graal.python.PythonLanguage;
@@ -202,6 +203,12 @@ public class ParserCallbacksImpl implements ParserCallbacks {
         excAttrs[SyntaxErrorBuiltins.IDX_MSG] = message;
         excAttrs[SyntaxErrorBuiltins.IDX_TEXT] = text;
         instance.setExceptionAttributes(excAttrs);
+        if (cls != PythonBuiltinClassType.SystemError) {
+            // like CPython: (msg, (filename, lineno, offset, text, end_lineno, end_offset))
+            PythonLanguage language = PythonLanguage.get(null);
+            Object details = PFactory.createTuple(language, Arrays.copyOfRange(excAttrs, SyntaxErrorBuiltins.IDX_FILENAME, SyntaxErrorBuiltins.IDX_END_OFFSET + 1));
+            instance.setArgs(PFactory.createTuple(language, new Object[]{message, details}));
+        }
         throw PException.fromObject(instance, location, withJavaStackTrace);
     }
 
