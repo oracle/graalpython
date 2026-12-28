@@ -43,7 +43,6 @@ package com.oracle.graal.python.builtins.modules.datetime;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.TypeError;
 import static com.oracle.graal.python.builtins.PythonBuiltinClassType.ValueError;
 import static com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess.readByteField;
-import static com.oracle.graal.python.util.PythonUtils.tsLiteral;
 
 import java.lang.ref.Reference;
 
@@ -59,7 +58,6 @@ import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransi
 import com.oracle.graal.python.builtins.objects.cext.capi.transitions.CApiTransitions.NativeToPythonInternalNode;
 import com.oracle.graal.python.builtins.objects.cext.structs.CFields;
 import com.oracle.graal.python.builtins.objects.cext.structs.CStructAccess;
-import com.oracle.graal.python.builtins.objects.function.PKeyword;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes;
 import com.oracle.graal.python.builtins.objects.type.TypeNodes.GetInstanceShape;
 import com.oracle.graal.python.lib.PyLongAsIntNode;
@@ -82,7 +80,6 @@ import com.oracle.truffle.api.dsl.Specialization;
 import com.oracle.truffle.api.frame.VirtualFrame;
 import com.oracle.truffle.api.nodes.Node;
 import com.oracle.truffle.api.object.Shape;
-import com.oracle.truffle.api.strings.TruffleString;
 
 public class TimeNodes {
 
@@ -220,8 +217,6 @@ public class TimeNodes {
     @GenerateCached(false)
     public abstract static class SubclassNewNode extends Node {
 
-        private static final TruffleString T_FOLD = tsLiteral("fold");
-
         public abstract Object execute(VirtualFrame frame, Node inliningTarget, Object cls, Object hour, Object minute, Object second, Object microsecond, Object tzInfo, Object fold);
 
         public static Object executeUncached(Object cls, Object hour, Object minute, Object second, Object microsecond, Object tzInfo, Object fold) {
@@ -239,11 +234,9 @@ public class TimeNodes {
         @Fallback
         static Object newTimeGeneric(VirtualFrame frame, Object cls, Object hourObject, Object minuteObject, Object secondObject, Object microsecondObject, Object tzInfoObject, Object foldObject,
                         @Cached CallNode callNode) {
-            Object[] arguments = new Object[]{hourObject, minuteObject, secondObject, microsecondObject, tzInfoObject};
-            PKeyword foldKeyword = new PKeyword(T_FOLD, foldObject);
-            PKeyword[] keywords = new PKeyword[]{foldKeyword};
+            Object[] arguments = new Object[]{hourObject, minuteObject, secondObject, microsecondObject, tzInfoObject != null ? tzInfoObject : PNone.NONE};
 
-            return callNode.execute(frame, cls, arguments, keywords);
+            return callNode.execute(frame, cls, arguments, DateTimeNodes.SubclassNewNode.createFoldKeywords(foldObject));
         }
 
         static boolean isBuiltinClass(Object cls) {

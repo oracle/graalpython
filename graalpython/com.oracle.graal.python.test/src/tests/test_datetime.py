@@ -705,6 +705,20 @@ class DateTest(unittest.TestCase):
 
 class TimeTest(unittest.TestCase):
 
+    def test_subclass_constructor_arguments(self):
+        class Recorder(datetime.time):
+            calls = []
+
+            # no fold parameter
+            def __new__(cls, *args):
+                cls.calls.append(args)
+                return super().__new__(cls, *args)
+
+        self.assertIs(type(Recorder(1, 2).replace(hour=3)), Recorder)
+        self.assertEqual(Recorder.calls[-1], (3, 2, 0, 0, None))
+        self.assertIs(type(Recorder.fromisoformat("01:02")), Recorder)
+        self.assertEqual(Recorder.calls[-1], (1, 2, 0, 0, None))
+
     def test_new(self):
         # validation
 
@@ -1476,6 +1490,44 @@ class TimeDeltaTest(unittest.TestCase):
         self.assertAlmostEqual(datetime.timedelta(days=106751992).total_seconds(), 9223372108800.0)
 
 class DateTimeTest(unittest.TestCase):
+
+    def test_subclass_constructor_arguments(self):
+        class Recorder(datetime.datetime):
+            calls = []
+
+            # no fold parameter
+            def __new__(cls, year, month, day, *args):
+                cls.calls.append((year, month, day, *args))
+                return super().__new__(cls, year, month, day, *args)
+
+        d = Recorder(2020, 1, 2)
+        utc = datetime.timezone.utc
+        for name, func, expected in [
+            ("+", lambda: d + datetime.timedelta(1), (2020, 1, 3, 0, 0, 0, 0, None)),
+            ("-", lambda: d - datetime.timedelta(1), (2020, 1, 1, 0, 0, 0, 0, None)),
+            ("replace", lambda: d.replace(day=5), (2020, 1, 5, 0, 0, 0, 0, None)),
+            ("fromordinal", lambda: Recorder.fromordinal(1), (1, 1, 1)),
+            ("fromisocalendar", lambda: Recorder.fromisocalendar(2020, 1, 3), (2020, 1, 1)),
+            ("fromisoformat", lambda: Recorder.fromisoformat("2020-01-02T03:04"), (2020, 1, 2, 3, 4, 0, 0, None)),
+            ("fromtimestamp", lambda: Recorder.fromtimestamp(0, utc), (1970, 1, 1, 0, 0, 0, 0, utc)),
+            ("combine", lambda: Recorder.combine(datetime.date(2020, 1, 2), datetime.time(3)), (2020, 1, 2, 3, 0, 0, 0, None)),
+        ]:
+            with self.subTest(name):
+                Recorder.calls.clear()
+                self.assertIs(type(func()), Recorder)
+                self.assertEqual(Recorder.calls[-1], expected)
+
+    def test_subclass_constructor_fold(self):
+        class D(datetime.datetime):
+            pass
+
+        for cls in datetime.datetime, D:
+            d = cls(2020, 1, 2, fold=1)
+            self.assertEqual(d.replace(day=3).fold, 1)
+            self.assertEqual(cls.combine(d, datetime.time(3, fold=1)).fold, 1)
+            # PEP 495: the result of an addition or subtraction always has fold 0
+            self.assertEqual((d + datetime.timedelta(1)).fold, 0)
+            self.assertEqual((d - datetime.timedelta(1)).fold, 0)
 
     def test_utcfromtimestamp_index(self):
         class Index:
