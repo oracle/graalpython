@@ -63,7 +63,7 @@ test.test_dict.DictTest.test_reverseitemiterator_pickling @ darwin-arm64,linux-a
 test.test_dict.DictTest.test_reverseiterator_pickling @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dict.DictTest.test_reversevaluesiterator_pickling @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dict.DictTest.test_setdefault @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_dict.DictTest.test_setdefault_atomic @ linux-x86_64-github
+test.test_dict.DictTest.test_setdefault_atomic @ linux-aarch64-github,linux-x86_64-github
 test.test_dict.DictTest.test_setitem_atomic_at_resize @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dict.DictTest.test_split_table_insert_with_str_subclass @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_dict.DictTest.test_split_table_update_with_str_subclass @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
