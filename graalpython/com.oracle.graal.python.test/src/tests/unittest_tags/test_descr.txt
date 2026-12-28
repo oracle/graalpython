@@ -115,7 +115,7 @@ test.test_descr.DictProxyTests.test_iter_keys @ darwin-arm64,linux-aarch64,linux
 test.test_descr.DictProxyTests.test_iter_values @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_descr.DictProxyTests.test_repr @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_descr.MiscTests.test_type_lookup_mro_reference @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
-test.test_descr.MroTest.test_disappearing_custom_mro @ linux-aarch64-github,linux-x86_64-github
+test.test_descr.MroTest.test_disappearing_custom_mro @ linux-aarch64-github,linux-x86_64-github,win32-AMD64-github
 test.test_descr.MroTest.test_incomplete_extend @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_descr.MroTest.test_incomplete_set_bases_on_self @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
 test.test_descr.MroTest.test_incomplete_super @ darwin-arm64,linux-aarch64,linux-aarch64-github,linux-x86_64,linux-x86_64-github,win32-AMD64,win32-AMD64-github
