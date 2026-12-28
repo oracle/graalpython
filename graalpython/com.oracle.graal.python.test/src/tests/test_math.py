@@ -1834,6 +1834,21 @@ class MathLogTests(unittest.TestCase):
         self.assertRaises(ValueError, math.log, IntSubclass(0), 2)
         self.assertRaises(ValueError, math.log, IntSubclass(0), IntSubclass(2))
 
+    def test_log_int_same_as_float(self):
+        def power(base, exp):
+            return base ** exp
+
+        power(2, 80)  # on GraalPy, small results are now stored as big integers, too
+        for n in power(2, 2), power(10, 2), 1 << 47, power(2, 65), power(10, 20), power(3, 100), power(2, 1023):
+            with self.subTest(n=n):
+                self.assertEqual(math.log(n), math.log(float(n)))
+                self.assertEqual(math.log(n, 2), math.log(float(n), 2.0))
+                self.assertEqual(math.log(7, n), math.log(7.0, float(n)))
+                self.assertEqual(math.log2(n), math.log2(float(n)))
+                self.assertEqual(math.log10(n), math.log10(float(n)))
+        self.assertEqual(math.log(power(2, 2), 2), 2.0)
+        self.assertAlmostEqual(math.log(power(2, 2000), 2), 2000)
+
 
 class GcdLcmSingleArgumentTests(unittest.TestCase):
     def test_gcd_index_only_argument(self):
