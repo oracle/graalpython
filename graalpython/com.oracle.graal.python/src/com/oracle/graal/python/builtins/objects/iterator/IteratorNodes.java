@@ -75,7 +75,6 @@ import com.oracle.graal.python.lib.PyIndexCheckNode;
 import com.oracle.graal.python.lib.PyIterNextNode;
 import com.oracle.graal.python.lib.PyNumberAsSizeNode;
 import com.oracle.graal.python.lib.PyObjectGetIter;
-import com.oracle.graal.python.lib.PyTupleCheckNode;
 import com.oracle.graal.python.nodes.ErrorMessages;
 import com.oracle.graal.python.nodes.PGuards;
 import com.oracle.graal.python.nodes.PNodeWithContext;
@@ -88,6 +87,7 @@ import com.oracle.graal.python.nodes.object.GetClassNode;
 import com.oracle.graal.python.nodes.object.GetClassNode.GetPythonObjectClassNode;
 import com.oracle.graal.python.nodes.util.CastBuiltinStringToTruffleStringNode;
 import com.oracle.graal.python.runtime.exception.PException;
+import com.oracle.graal.python.runtime.sequence.PSequence;
 import com.oracle.graal.python.runtime.sequence.storage.SequenceStorage;
 import com.oracle.graal.python.util.PythonUtils;
 import com.oracle.truffle.api.CompilerDirectives;
@@ -346,7 +346,13 @@ public abstract class IteratorNodes {
     public abstract static class ToArrayNode extends Node {
         public abstract Object[] execute(VirtualFrame frame, Object iterable);
 
-        @Specialization(guards = "isString(iterableObj)")
+        // A subclass can override __iter__, __len__ or __length_hint__, so like PySequence_Tuple
+        // only the exact builtin types skip the generic protocol.
+        static boolean isBuiltinString(Object obj) {
+            return obj instanceof TruffleString || obj instanceof PString string && PGuards.isBuiltinPString(string);
+        }
+
+        @Specialization(guards = "isBuiltinString(iterableObj)")
         static Object[] doString(Object iterableObj,
                         @Bind Node inliningTarget,
                         @Cached CastBuiltinStringToTruffleStringNode castToStringNode,
@@ -368,10 +374,9 @@ public abstract class IteratorNodes {
             return result;
         }
 
-        @Specialization(guards = "isPSequence(seq) || tupleCheckNode.execute(inliningTarget, seq)", limit = "1")
-        static Object[] doSequenceWithStorage(Object seq,
+        @Specialization(guards = "isBuiltinSequence(seq)")
+        static Object[] doSequenceWithStorage(PSequence seq,
                         @Bind Node inliningTarget,
-                        @SuppressWarnings("unused") @Cached PyTupleCheckNode tupleCheckNode,
                         @Cached GetSequenceStorageNode getStorageNode,
                         @Cached SequenceStorageNodes.ToArrayNode toArrayNode) {
             SequenceStorage storage = getStorageNode.execute(inliningTarget, seq);
@@ -382,8 +387,11 @@ public abstract class IteratorNodes {
         static Object[] doGeneric(VirtualFrame frame, Object iterable,
                         @Bind Node inliningTarget,
                         @Cached PyObjectGetIter getIter,
+                        @Cached GetLength lenNode,
                         @Cached PyIterNextNode nextNode) {
             Object it = getIter.execute(frame, inliningTarget, iterable);
+            // an invalid length or length hint is reported before the first item is requested
+            lenNode.execute(frame, inliningTarget, iterable);
             ArrayList<Object> result = new ArrayList<>();
             while (true) {
                 try {
